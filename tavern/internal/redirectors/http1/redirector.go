@@ -3,6 +3,7 @@ package http1
 import (
 	"context"
 	"crypto/tls"
+	"net"
 	"net/http"
 
 	"google.golang.org/grpc"
@@ -37,9 +38,10 @@ func (r *Redirector) Redirect(ctx context.Context, listenOn string, upstream *gr
 	})
 
 	srv := &http.Server{
-		Addr:      listenOn,
-		Handler:   closeConnectionMiddleware(mux),
-		TLSConfig: tlsConfig,
+		Addr:        listenOn,
+		Handler:     closeConnectionMiddleware(ingressGate(ctx, mux)),
+		BaseContext: func(net.Listener) context.Context { return ctx },
+		TLSConfig:   tlsConfig,
 	}
 	srv.SetKeepAlivesEnabled(false)
 

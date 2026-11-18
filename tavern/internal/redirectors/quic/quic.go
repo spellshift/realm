@@ -86,6 +86,11 @@ func (r *Redirector) handleConnection(ctx context.Context, conn *quic.Conn, upst
 			// Connection closed or context cancelled
 			return
 		}
+		if !redirectors.Allowed(ctx) {
+			stream.CancelRead(0)
+			stream.CancelWrite(0)
+			continue
+		}
 
 		go func(stream *quic.Stream) {
 			defer stream.Close()
