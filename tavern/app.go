@@ -176,6 +176,26 @@ func newApp(ctx context.Context) (app *cli.App) {
 				if transport == "" {
 					transport = "grpc"
 				}
+				if c.Bool("managed") {
+					managementURL, err := managed.ManagementURL(c.String("management-url"), upstream)
+					if err != nil {
+						return err
+					}
+					cfg := managed.Config{Upstream: managementURL, Transport: transport, Domains: c.StringSlice("domain"), Token: os.Getenv("REALM_REDIRECTOR_ENROLLMENT_TOKEN"), IdentityFile: c.String("identity-file"), IdentitySecret: c.String("identity-secret")}
+					if len(cfg.Domains) == 0 {
+						return fmt.Errorf("managed redirector requires at least one --domain")
+					}
+					store, closeStore, err := managed.OpenStore(ctx, cfg)
+					if err != nil {
+						return err
+					}
+					defer closeStore()
+					identity, err := managed.EnsureIdentity(ctx, cfg, store)
+					if err != nil {
+						return err
+					}
+					go managed.RunCheckins(ctx, managementURL, identity)
+				}
 
 				var tlsCfg *tls.Config
 				if tlsHostname != "" {

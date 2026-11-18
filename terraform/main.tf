@@ -668,6 +668,31 @@ resource "google_service_account" "svctavern_redirector" {
   description = "The service account Realm's Tavern Redirector uses to connect to GCP based services. Managed by Terraform."
 }
 
+resource "google_secret_manager_secret" "redirector_identity" {
+  count     = local.redirector_deployment_count
+  secret_id = "realm-redirector-identity-${count.index}"
+  replication {
+    auto {}
+  }
+  depends_on = [google_project_service.secret_manager]
+}
+
+resource "google_secret_manager_secret_iam_member" "redirector_identity_read" {
+  count     = local.redirector_deployment_count
+  project   = var.gcp_project
+  secret_id = google_secret_manager_secret.redirector_identity[count.index].secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.svctavern_redirector.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "redirector_identity_write" {
+  count     = local.redirector_deployment_count
+  project   = var.gcp_project
+  secret_id = google_secret_manager_secret.redirector_identity[count.index].secret_id
+  role      = "roles/secretmanager.secretVersionAdder"
+  member    = "serviceAccount:${google_service_account.svctavern_redirector.email}"
+}
+
 resource "google_project_iam_member" "redirector-metricwriter-binding" {
   project = var.gcp_project
   role    = "roles/monitoring.metricWriter"
@@ -931,7 +956,7 @@ resource "google_dns_record_set" "redir_dns_record_dns_ns" {
 }
 
 locals {
-  gce_def = yamlencode({
+  gce_def = length(local.dns_redirectors) > 0 ? yamlencode({
     spec = {
       containers = [{
         image   = var.tavern_container_image
@@ -961,7 +986,7 @@ locals {
       }]
       restartPolicy = "Always"
     }
-  })
+  }) : ""
   user_data_def = <<EOT
 #cloud-config
 
