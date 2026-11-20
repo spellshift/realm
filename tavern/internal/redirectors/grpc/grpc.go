@@ -57,6 +57,9 @@ func (r *Redirector) Redirect(ctx context.Context, listenOn string, upstream *gr
 
 func (r *Redirector) handler(upstream *grpc.ClientConn) grpc.StreamHandler {
 	return func(srv any, ss grpc.ServerStream) error {
+		if len(gateContext) > 0 && !redirectors.Allowed(gateContext[0]) {
+			return status.Error(codes.Unavailable, "service unavailable")
+		}
 		ctx, _, _ := logging.ExtractGRPCTrace(ss.Context())
 
 		fullMethodName, ok := grpc.MethodFromServerStream(ss)
