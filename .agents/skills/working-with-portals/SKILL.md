@@ -166,7 +166,28 @@ In `tavern/internal/c2/api_create_portal.go`:
 
 ---
 
-## 4. Timeout Hierarchy & Deadlines
+## 4. Wisp v1 Portal Bridge (`tavern/internal/portals/wisp/`)
+
+The Wisp v1 adapter exposes `/portals/wisp/ws` (requiring standard Tavern authentication and account activation) to multiplex TCP and UDP streams from browser clients (such as Ghost Shell / `unkernel`) strictly over an active Realm portal (`PORTAL_IN_<id>` / `PORTAL_OUT_<id>`).
+
+### 4.1 Portal Resolution & Auto-Upgrade
+- Parses `portal_id` from the query string and resolves `ent.Portal` from the database (rejecting missing/invalid IDs with `400` and missing portals with `404`).
+- If the requested portal is closed (`!p.ClosedAt.IsZero()`), looks up the beacon's newest open portal (`ClosedAtIsNil()`, ordered by `Desc(portal.FieldID)`) and auto-upgrades to it (matching `tavern/internal/portals/ssh/websocket.go`). If none is open, rejects with `410 Gone`.
+
+### 4.2 Stream ID Decoupling & Wire Mapping
+- **Never reuse Wisp's numeric `uint32` `stream_id` as a portal `Mote.StreamId`**: Each `0x01 CONNECT` allocates a fresh UUID v4 `portalStreamID` with an independent `stream.OrderedWriter` (0-based monotonic `seq_id`) and `stream.OrderedReader`.
+- **Handshake & Flow Control (`0x03 CONTINUE`)**: Immediately after WebSocket upgrade and `PORTAL_OUT_<id>` subscription, sends `CONTINUE(stream_id=0, buffer_remaining=128)`. For active TCP streams, tracks forwarded client `DATA` frames and replenishes `CONTINUE(stream_id=wispID, buffer_remaining=128)` once `64` packets are forwarded. UDP streams do not use `CONTINUE`.
+- **TCP (`0x01`)**: `CONNECT` immediately publishes an empty `TCPPayload{Data: nil, DstAddr, DstPort}` (`seq_id = 0`) on `PORTAL_IN_<id>` so `imix` dials immediately. Outbound agent `TCPPayload` motes from `PORTAL_OUT_<id>` are ordered via `OrderedReader` and sent as `0x02 DATA` frames split into chunks `<= 64 KiB`.
+- **UDP (`0x02`)**: `CONNECT` records `(dstAddr, dstPort)` without sending an empty mote; client `0x02 DATA` publishes `UDPPayload` motes and agent `UDPPayload` motes return as `0x02 DATA` frames.
+- **Per-Stream vs Global Close**:
+  - Client `0x04 CLOSE` removes the stream and publishes per-stream `BytesPayload{Kind: BYTES_PAYLOAD_KIND_CLOSE}` with `stream_id = portalStreamID`.
+  - Agent `BYTES_PAYLOAD_KIND_CLOSE` with `stream_id == portalStreamID` removes only that stream and sends `0x04 CLOSE` with reason mapped from payload text (empty/`"EOF"` → `0x02`, `"timeout"` → `0x43`, `"refused"` → `0x44`, `"unreachable"` → `0x42`, other → `0x03`).
+  - Global portal `BYTES_PAYLOAD_KIND_CLOSE` with **`mote.StreamId == ""`** notifies every active Wisp stream with `0x04 CLOSE` (`0x03`) and closes the WebSocket cleanly.
+  - On WebSocket disconnect, remaining open streams emit per-stream `BYTES_PAYLOAD_KIND_CLOSE` motes onto `PORTAL_IN_<id>` before unsubscribing and releasing `OpenPortal`.
+
+---
+
+## 5. Timeout Hierarchy & Deadlines
 
 A major source of `i/o timeout` during the SSH handshake is deadline mismatch.
 
@@ -184,9 +205,9 @@ A major source of `i/o timeout` during the SSH handshake is deadline mismatch.
 
 ---
 
-## 5. Agent (`imix`) Handling (`implants/imix/src/portal/`)
+## 6. Agent (`imix`) Handling (`implants/imix/src/portal/`)
 
-### 5.1 Keepalive Filtering
+### 6.1 Keepalive Filtering
 Tavern sends periodic keepalive pings (`BytesPayloadKind::Keepalive`) every 5 seconds to keep the gRPC stream alive.
 - In `implants/imix/src/portal/run.rs`, keepalive motes **must be dropped immediately** in the outer loop before stream dispatch:
   ```rust
@@ -196,12 +217,12 @@ Tavern sends periodic keepalive pings (`BytesPayloadKind::Keepalive`) every 5 se
   ```
 - Failure to drop them causes Imix to allocate an empty stream for `stream_id = ""` and log sequence warnings.
 
-### 5.2 Outgoing Sequence Generation
+### 6.2 Outgoing Sequence Generation
 Imix uses `PayloadSequencer::new(stream_id)` in `portal-stream`. Each call to `new_tcp_mote` or `new_bytes_mote` increments an atomic `seq_id` starting at `0`. When routing back to Tavern, Tavern's `stream.NewOrderedReader` verifies these sequence IDs.
 
 ---
 
-## 6. Development & Testing Checklist
+## 7. Development & Testing Checklist
 
 When modifying any portal or SSH pivoting code:
 
@@ -214,6 +235,9 @@ When modifying any portal or SSH pivoting code:
    ```bash
    # Go portal SSH tests (covers stream decoupling, timeouts, credential parsing, multi-instance PubSub)
    go test -count=1 -v ./tavern/internal/portals/ssh/...
+
+   # Go portal Wisp v1 bridge integration tests (TCP/UDP, credit replenishment, close mapping, auth, auto-upgrade)
+   go test -race -count=1 -v ./tavern/internal/portals/wisp/...
 
    # Go C2 stream tests
    go test -v ./tavern/internal/c2/...
