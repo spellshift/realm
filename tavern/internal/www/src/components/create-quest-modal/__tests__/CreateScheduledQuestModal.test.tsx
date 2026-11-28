@@ -73,17 +73,17 @@ describe("CreateScheduledQuestModal", () => {
         expect(tomeHeading.compareDocumentPosition(nameField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     };
 
-    it("places form action buttons above the form fields on every step", async () => {
+    it("places form action buttons below the form fields on every step", async () => {
         openTrigger();
         const triggerContinue = screen.getByRole("button", { name: "Continue" });
         const triggerGroup = screen.getByRole("radiogroup", { name: "Quest trigger" });
-        expect(triggerContinue.compareDocumentPosition(triggerGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(triggerGroup.compareDocumentPosition(triggerContinue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
         await goToTome();
         const tomeContinue = screen.getByRole("button", { name: "Continue" });
         const selectTomeButton = screen.getByRole("button", { name: "Select test tome" });
         expect(tomeContinue).toBeDisabled();
-        expect(tomeContinue.compareDocumentPosition(selectTomeButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(selectTomeButton.compareDocumentPosition(tomeContinue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
         fireEvent.click(selectTomeButton);
         expect(tomeContinue).toBeEnabled();
@@ -91,8 +91,8 @@ describe("CreateScheduledQuestModal", () => {
         await screen.findByRole("heading", { name: "Confirm scheduled quest" });
 
         const submitButton = screen.getByRole("button", { name: "Create scheduled quest" });
-        const triggerHeading = screen.getByRole("heading", { name: "Trigger" });
-        expect(submitButton.compareDocumentPosition(triggerHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const nameField = screen.getByRole("textbox", { name: "Quest name" });
+        expect(nameField.compareDocumentPosition(submitButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it.each([

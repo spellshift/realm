@@ -39,10 +39,6 @@ export const ScheduledQuestTriggerStep = ({ trigger, setTrigger, schedule, setSc
             <h2 className="text-xl font-semibold text-gray-900">Choose a trigger</h2>
             <p className="text-sm text-gray-700 italic">Choose when this quest should run</p>
         </div>
-        <div className="flex gap-2">
-            <Button buttonVariant="ghost" onClick={onCancel}>Cancel</Button>
-            <Button onClick={onNext}>Continue</Button>
-        </div>
         <SegmentedControl label="Quest trigger" options={TRIGGER_OPTIONS} value={trigger} onChange={setTrigger} />
         {trigger === "schedule" && (
             <div className="flex flex-col gap-4">
@@ -75,6 +71,10 @@ export const ScheduledQuestTriggerStep = ({ trigger, setTrigger, schedule, setSc
         {trigger === "newBeacon" && (
             <p className="text-sm text-gray-700">This quest runs only when a new beacon checks in for the first time.</p>
         )}
+        <div className="flex gap-2">
+            <Button buttonVariant="ghost" onClick={onCancel}>Cancel</Button>
+            <Button onClick={onNext}>Continue</Button>
+        </div>
     </div>
 );
 
@@ -93,12 +93,6 @@ export const ScheduledQuestConfirmStep = ({ formik, trigger, schedule, scheduled
     return (
         <div className="flex flex-col gap-6">
             <h2 className="text-xl font-semibold text-gray-900">Confirm scheduled quest</h2>
-            <div className="flex gap-2">
-                <Button buttonVariant="ghost" onClick={onBack} disabled={loading}>Back</Button>
-                <Button type="submit" disabled={loading}>
-                    {loading ? "Creating..." : "Create scheduled quest"}
-                </Button>
-            </div>
             <div className="flex flex-col gap-3">
                 <Heading size="sm">Trigger</Heading>
                 <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-3 text-sm">
@@ -130,6 +124,12 @@ export const ScheduledQuestConfirmStep = ({ formik, trigger, schedule, scheduled
                     onBlur={() => formik.setFieldTouched("name", true)}
                 />
                 {formik.touched.name && formik.errors.name && <p className="text-sm text-red-600">{formik.errors.name}</p>}
+            </div>
+            <div className="flex gap-2">
+                <Button buttonVariant="ghost" onClick={onBack} disabled={loading}>Back</Button>
+                <Button type="submit" disabled={loading}>
+                    {loading ? "Creating..." : "Create scheduled quest"}
+                </Button>
             </div>
         </div>
     );
