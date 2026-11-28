@@ -150,6 +150,8 @@ type fakeDockerClient struct {
 
 	info      system.Info
 	infoErr   error
+	infoCalls int
+	infoFn    func(call int) (system.Info, error)
 	createErr []error
 	created   []*container.HostConfig
 	exitCode  int64
@@ -157,6 +159,10 @@ type fakeDockerClient struct {
 }
 
 func (f *fakeDockerClient) Info(ctx context.Context) (system.Info, error) {
+	f.infoCalls++
+	if f.infoFn != nil {
+		return f.infoFn(f.infoCalls)
+	}
 	return f.info, f.infoErr
 }
 
@@ -251,6 +257,50 @@ func TestDockerExecutor_ConfigureMemoryBudget_AppliesContainerLimits(t *testing.
 		require.Equal(t, budget.PerBuildMemoryBytes, fake.created[0].Resources.Memory)
 		require.Equal(t, int64(0), fake.created[0].Resources.MemorySwap)
 		require.Equal(t, DefaultOomScoreAdj, fake.created[0].OomScoreAdj)
+	})
+
+	t.Run("memory limit unsupported falls back to 1 build without memory cap", func(t *testing.T) {
+		fake := &fakeDockerClient{
+			info: system.Info{MemTotal: 16 * giB, MemoryLimit: false, SwapLimit: true},
+		}
+		exec := NewDockerExecutor(fake)
+
+		budget := exec.ConfigureMemoryBudget(context.Background(), DefaultMinBuildMemoryBytes, DefaultMaxConcurrentBuilds)
+		require.Equal(t, 1, budget.MaxConcurrentBuilds)
+		require.Equal(t, int64(0), budget.PerBuildMemoryBytes)
+
+		outCh := make(chan string, 4)
+		errCh := make(chan string, 4)
+		_, err := exec.Build(context.Background(), BuildSpec{TaskID: 4, BuildImage: "alpine:latest", BuildScript: "true"}, outCh, errCh)
+		require.NoError(t, err)
+		require.Len(t, fake.created, 1)
+		require.Equal(t, int64(0), fake.created[0].Resources.Memory)
+		require.Equal(t, int64(0), fake.created[0].Resources.MemorySwap)
+	})
+
+	t.Run("transient docker info failure retries lazily before first build", func(t *testing.T) {
+		fake := &fakeDockerClient{
+			infoFn: func(call int) (system.Info, error) {
+				if call == 1 {
+					return system.Info{}, errors.New("daemon starting")
+				}
+				return system.Info{MemTotal: 4 * giB, MemoryLimit: true, SwapLimit: true}, nil
+			},
+		}
+		exec := NewDockerExecutor(fake)
+
+		budget := exec.ConfigureMemoryBudget(context.Background(), DefaultMinBuildMemoryBytes, DefaultMaxConcurrentBuilds)
+		require.Equal(t, 1, budget.MaxConcurrentBuilds)
+		require.Equal(t, int64(0), budget.PerBuildMemoryBytes)
+
+		outCh := make(chan string, 4)
+		errCh := make(chan string, 4)
+		_, err := exec.Build(context.Background(), BuildSpec{TaskID: 5, BuildImage: "alpine:latest", BuildScript: "true"}, outCh, errCh)
+		require.NoError(t, err)
+		require.Equal(t, 2, fake.infoCalls)
+		require.Len(t, fake.created, 1)
+		require.Equal(t, 3*giB, fake.created[0].Resources.Memory)
+		require.Equal(t, 3*giB, fake.created[0].Resources.MemorySwap)
 	})
 
 	t.Run("docker info error falls back to 1 build and sets OomScoreAdj", func(t *testing.T) {

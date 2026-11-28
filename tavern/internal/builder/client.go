@@ -126,6 +126,9 @@ func Run(ctx context.Context, cfg *Config, exec executor.Executor) error {
 		return err
 	}
 	concurrency := resolveBuildConcurrency(ctx, cfg, exec)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	clientLog.InfoContext(ctx, "builder started",
 		"id", identity.ID,

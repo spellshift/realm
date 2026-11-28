@@ -170,6 +170,8 @@ func TestParseConfigBytes_ConcurrencyAndMemorySettings(t *testing.T) {
 		{"null concurrency", "max_concurrent_builds: null\n", "max_concurrent_builds must not be null"},
 		{"zero min memory", "min_build_memory_mb: 0\n", "min_build_memory_mb"},
 		{"too small min memory", "min_build_memory_mb: 32\n", "min_build_memory_mb"},
+		{"above max min memory", "min_build_memory_mb: 16777217\n", "min_build_memory_mb"},
+		{"shift overflow min memory", "min_build_memory_mb: 17592186044417\n", "min_build_memory_mb"},
 		{"null min memory", "min_build_memory_mb: null\n", "min_build_memory_mb must not be null"},
 	}
 	for _, tt := range tests {

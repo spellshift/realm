@@ -28,6 +28,10 @@ const DefaultMinBuildMemoryMB = int(executor.DefaultMinBuildMemoryBytes / (1 << 
 // MinBuildMemoryMBFloor is the smallest explicit min_build_memory_mb allowed.
 const MinBuildMemoryMBFloor = 64
 
+// MaxMinBuildMemoryMB is the largest min_build_memory_mb allowed (16 TiB in MiB),
+// preventing int64 overflow when converting MiB to bytes.
+const MaxMinBuildMemoryMB = 1 << 24
+
 // MaxStaleAge is the longest a builder can go without checking in and still be
 // considered healthy, even at MaxPollInterval. Callers that need to bound a
 // freshness query at the database layer (before BuilderHealthy's per-builder
@@ -70,7 +74,7 @@ func (cfg *Config) effectiveMaxConcurrentBuilds() int {
 }
 
 func (cfg *Config) effectiveMinBuildMemoryBytes() int64 {
-	if cfg.MinBuildMemoryMB <= 0 {
+	if cfg.MinBuildMemoryMB <= 0 || cfg.MinBuildMemoryMB > MaxMinBuildMemoryMB {
 		return executor.DefaultMinBuildMemoryBytes
 	}
 	return int64(cfg.MinBuildMemoryMB) << 20
@@ -164,8 +168,8 @@ func parseConfigBytes(data []byte, executor *string) (*Config, error) {
 	if _, present := fields["max_concurrent_builds"]; present && cfg.MaxConcurrentBuilds < 1 {
 		return nil, fmt.Errorf("max_concurrent_builds must be at least 1")
 	}
-	if _, present := fields["min_build_memory_mb"]; present && cfg.MinBuildMemoryMB < MinBuildMemoryMBFloor {
-		return nil, fmt.Errorf("min_build_memory_mb must be at least %d", MinBuildMemoryMBFloor)
+	if _, present := fields["min_build_memory_mb"]; present && (cfg.MinBuildMemoryMB < MinBuildMemoryMBFloor || cfg.MinBuildMemoryMB > MaxMinBuildMemoryMB) {
+		return nil, fmt.Errorf("min_build_memory_mb must be between %d and %d", MinBuildMemoryMBFloor, MaxMinBuildMemoryMB)
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -214,8 +218,8 @@ func (cfg *Config) validate() error {
 	if cfg.MaxConcurrentBuilds < 0 {
 		return fmt.Errorf("max_concurrent_builds must be at least 1")
 	}
-	if cfg.MinBuildMemoryMB < 0 || (cfg.MinBuildMemoryMB > 0 && cfg.MinBuildMemoryMB < MinBuildMemoryMBFloor) {
-		return fmt.Errorf("min_build_memory_mb must be at least %d", MinBuildMemoryMBFloor)
+	if cfg.MinBuildMemoryMB < 0 || (cfg.MinBuildMemoryMB > 0 && (cfg.MinBuildMemoryMB < MinBuildMemoryMBFloor || cfg.MinBuildMemoryMB > MaxMinBuildMemoryMB)) {
+		return fmt.Errorf("min_build_memory_mb must be between %d and %d", MinBuildMemoryMBFloor, MaxMinBuildMemoryMB)
 	}
 	return nil
 }
