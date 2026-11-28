@@ -51,6 +51,7 @@ import (
 	"realm.pub/tavern/internal/portals/pty"
 	"realm.pub/tavern/internal/portals/ssh"
 	"realm.pub/tavern/internal/redirectors"
+	"realm.pub/tavern/internal/redirectors/managed"
 	"realm.pub/tavern/internal/scheduler"
 	"realm.pub/tavern/internal/secrets"
 	"realm.pub/tavern/internal/www"
