@@ -621,15 +621,6 @@ func waitForInitialCheckin(ctx context.Context, retry time.Duration, check func(
 	}
 }
 
-// RefreshGate changes ingress state only after a successful check-in.
-func RefreshGate(ctx context.Context, upstream string, identity *Identity, gate *redirectors.Gate) error {
-	enabled, err := CheckinEnabled(ctx, upstream, identity)
-	if err != nil {
-		return err
-	}
-	gate.SetEnabled(enabled)
-	return nil
-}
 
 func RunCheckins(ctx context.Context, upstream string, identity *Identity) {
 	RunCheckinsWithStore(ctx, upstream, identity, nil)
