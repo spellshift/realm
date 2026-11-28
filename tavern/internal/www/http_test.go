@@ -40,14 +40,31 @@ func TestWWWEmbeddedRangeAndSPAFallback(t *testing.T) {
 	indexBytes, err := www.Content.ReadFile("build/index.html")
 	require.NoError(t, err)
 
-	spaResp, err := srv.Client().Get(srv.URL + "/quests/nonexistent-route")
-	require.NoError(t, err)
-	defer spaResp.Body.Close()
+	for _, spaPath := range []string{"/quests/nonexistent-route", "/shells/123", "/hosts/web01.corp.local"} {
+		spaResp, err := srv.Client().Get(srv.URL + spaPath)
+		require.NoError(t, err)
+		spaBody, err := io.ReadAll(spaResp.Body)
+		spaResp.Body.Close()
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, spaResp.StatusCode, spaPath)
+		assert.Equal(t, indexBytes, spaBody, spaPath)
+	}
 
-	spaBody, err := io.ReadAll(spaResp.Body)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, spaResp.StatusCode)
-	assert.Equal(t, indexBytes, spaBody)
+	for _, missingAsset := range []string{
+		"/wasm/nonexistent.wasm",
+		"/wasm/nonexistent.erofs",
+		"/build/wasm/eldritch_wasm_bg.wasm",
+		"/assets/missing.mjs",
+		"/assets/missing.wasm.gz",
+		"/assets/missing.js",
+		"/assets/missing.css",
+		"/assets/missing.js.map",
+	} {
+		missResp, err := srv.Client().Get(srv.URL + missingAsset)
+		require.NoError(t, err)
+		missResp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, missResp.StatusCode, missingAsset)
+	}
 
 	rootResp, err := srv.Client().Get(srv.URL + "/")
 	require.NoError(t, err)

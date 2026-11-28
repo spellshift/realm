@@ -58,6 +58,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.ServeContent(w, r, filePath, info.ModTime(), bytes.NewReader(content))
 			return
 		}
+		if isStaticAssetPath(rel) {
+			http.NotFound(w, r)
+			return
+		}
 	}
 
 	wwwLog.DebugContext(r.Context(), "serving SPA index.html fallback", "requested_path", r.URL.Path)
@@ -70,6 +74,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(index)
+}
+
+func isStaticAssetPath(rel string) bool {
+	lower := strings.ToLower(rel)
+	if lower == "wasm" || strings.HasPrefix(lower, "wasm/") {
+		return true
+	}
+	for _, ext := range []string{".wasm", ".wasm.gz", ".mjs", ".erofs", ".js", ".css", ".map"} {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
 }
 
 func setContentType(w http.ResponseWriter, filePath string) {
