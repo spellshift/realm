@@ -74,12 +74,12 @@ func TestSetSecretsAddFile(t *testing.T) {
 }
 
 func TestSetSecretsEmptyExistingFile(t *testing.T) {
-	// Regression test: a pre-created but empty secrets file (e.g. from `touch`) reads back as
+	// Regression test: a pre-created but empty secrets file reads back as
 	// (0, io.EOF), which must be treated the same as "no secrets yet" rather than an error -
 	// otherwise SetValue can never write the first secret into such a file.
 	tmpDir := t.TempDir()
 	path := path.Join(tmpDir, "secrets.yaml")
-	if err := os.WriteFile(path, []byte{}, 0644); err != nil {
+	if err := os.WriteFile(path, []byte{}, 0600); err != nil {
 		t.Fatalf("failed to create empty secrets file: %v", err)
 	}
 
