@@ -147,7 +147,7 @@ Hand one token to the builder operator through a secure channel. Set it on the b
 
 The Terraform token stays the same across applies. With a persistent database, reapplying or restarting Tavern does not make a consumed token usable again; the Terraform deployment uses MySQL for this. To enroll another builder, explicitly rotate the token with `terraform apply -var-file=deployment.tfvars -replace=random_password.builder_enrollment`, using the same variable file as the original deployment. If you supplied values through `-var` or `TF_VAR_*` instead, supply those same values during rotation. Then retrieve the new output and hand it to that builder. Rotation adds the new token to Tavern; it does not revoke an unused old token already stored in Tavern. Revoke an unused old token from Tavern's database if needed.
 
-For a manual deployment, set `REALM_BUILDER_ENROLLMENT_TOKENS` on Tavern to a comma-separated list of raw tokens. Tavern trims whitespace around each item and rejects blank items. It stores only token hashes in its database and seeds missing hashes at startup. Use a persistent database to preserve consumed-token state across restarts. Tavern's default in-memory SQLite database loses that state on restart, allowing configured tokens to be seeded again. Keep raw tokens out of logs and share each token only with its intended builder.
+For a manual deployment, set `REALM_BUILDER_ENROLLMENT_TOKENS` on Tavern to a comma-separated list of raw tokens. Tavern trims whitespace around each item and rejects blank items. It stores only token hashes in its database and seeds missing hashes at startup. Use a persistent database to preserve consumed-token state across restarts. Tavern's default temporary SQLite database loses that state on restart, allowing configured tokens to be seeded again. Keep raw tokens out of logs and share each token only with its intended builder.
 
 ### Builder VM
 
@@ -403,7 +403,7 @@ SECRETS_FILE_PATH="/tmp/secrets" go run ./tavern/
 
 ### MySQL
 
-By default, Tavern operates an in-memory SQLite database. To persist data, a MySQL backend is supported. In order to configure Tavern to use MySQL, the `MYSQL_ADDR` environment variable must be set to the `host[:port]` of the database (e.g. `127.0.0.1`, `mydb.com`, or `mydb.com:3306`). You can reference the [mysql.Config](https://pkg.go.dev/github.com/go-sql-driver/mysql#Config) for additional information about Tavern's MySQL configuration.
+By default, Tavern operates a temporary SQLite database. To persist data, a MySQL backend is supported. In order to configure Tavern to use MySQL, the `MYSQL_ADDR` environment variable must be set to the `host[:port]` of the database (e.g. `127.0.0.1`, `mydb.com`, or `mydb.com:3306`). You can reference the [mysql.Config](https://pkg.go.dev/github.com/go-sql-driver/mysql#Config) for additional information about Tavern's MySQL configuration.
 
 The following environment variables are currently supported for additional MySQL Configuration:
 
@@ -426,7 +426,7 @@ MYSQL_USER="admin" MYSQL_ADDR="127.0.0.1:3306" go run ./tavern
 
 When no value is set for `MYSQL_ADDR`, the default SQLite backend is used:
 
-Tavern keeps one connection open for this in-memory SQLite database for its lifetime to avoid shared-cache locking errors and data loss when a connection expires. Database pool size and connection lifetime settings continue to apply to MySQL.
+Tavern creates a private SQLite file in the system temporary directory, enables WAL mode, and removes the file on graceful shutdown. The file is not reused on restart. Database pool size and connection lifetime settings apply to both SQLite and MySQL.
 
 ```sh
 MYSQL_USER="admin" go run ./tavern/

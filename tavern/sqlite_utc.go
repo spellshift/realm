@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"entgo.io/ent/dialect"
@@ -17,6 +18,22 @@ import (
 // comparisons to fail when running in non-UTC timezones.
 type utcDriver struct {
 	*sql.Driver
+}
+
+// temporarySQLiteDriver removes the ephemeral database after all connections close.
+type temporarySQLiteDriver struct {
+	*utcDriver
+	path string
+}
+
+func (d *temporarySQLiteDriver) Close() error {
+	err := d.utcDriver.Close()
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if removeErr := os.Remove(d.path + suffix); removeErr != nil && !os.IsNotExist(removeErr) && err == nil {
+			err = removeErr
+		}
+	}
+	return err
 }
 
 var _ dialect.Driver = (*utcDriver)(nil)

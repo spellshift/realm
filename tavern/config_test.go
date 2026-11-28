@@ -48,6 +48,7 @@ func TestDefaultSQLiteConcurrentWrites(t *testing.T) {
 func TestDefaultSQLiteSurvivesConfiguredConnectionLifetime(t *testing.T) {
 	const lifetime = 11 * time.Second // Smallest value accepted by Connect.
 	t.Setenv(EnvDBMaxConnLifetime.Key, "11")
+	t.Setenv(EnvDBMaxIdleConns.Key, "0")
 	client, err := (&Config{}).Connect()
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
@@ -60,7 +61,7 @@ func TestDefaultSQLiteSurvivesConfiguredConnectionLifetime(t *testing.T) {
 	time.Sleep(lifetime + 250*time.Millisecond)
 
 	count, err := client.Tag.Query().Where(tag.NameEQ(name)).Count(ctx)
-	require.NoError(t, err, "the in-memory schema must survive connection lifetime settings")
+	require.NoError(t, err, "the temporary schema must survive connection replacement")
 	require.Equal(t, 1, count)
 }
 

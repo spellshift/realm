@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	yaml "gopkg.in/yaml.v3"
@@ -19,7 +20,6 @@ import (
 	entbuilder "realm.pub/tavern/internal/ent/builder"
 	"realm.pub/tavern/internal/ent/buildtask"
 	"realm.pub/tavern/internal/logging"
-	"realm.pub/tavern/internal/namegen"
 )
 
 var serverLog = logging.For("builder.server")
@@ -493,7 +493,7 @@ func ArtifactAssetName(targetOS c2pb.Host_Platform, targetFormat builderpb.Targe
 	profileName = strings.ReplaceAll(strings.ToLower(profileName), " ", "-")
 	osName := strings.ToLower(strings.TrimPrefix(targetOS.String(), "PLATFORM_"))
 	formatName := strings.ToLower(strings.TrimPrefix(targetFormat.String(), "TARGET_FORMAT_"))
-	return fmt.Sprintf("build/%s/%s/imix-%s-%s", osName, formatName, profileName, namegen.NewSimple())
+	return fmt.Sprintf("build/%s/%s/imix-%s-%s", osName, formatName, profileName, uuid.NewString())
 }
 
 // DownloadTome streams a tome's packaged content (tar.gz) to the builder client in chunks.
