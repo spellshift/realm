@@ -369,10 +369,12 @@ func TestManagedRedirectorFullStackSecurityIntegration(t *testing.T) {
 	require.NotNil(t, rec.LastSeenAt)
 	require.WithinDuration(t, time.Now(), *rec.LastSeenAt, 5*time.Second)
 
-	// 4. Disable redirector in DB and verify check-in STILL succeeds (204) and advances last_seen_at.
+	// 4. Disable redirector in DB and verify check-in returns the disabled state and advances last_seen_at.
 	olderLastSeen := time.Now().Add(-10 * time.Minute)
 	require.NoError(t, graph.Redirector.UpdateOneID(rec.ID).SetEnabled(false).SetLastSeenAt(olderLastSeen).Exec(ctx))
-	require.NoError(t, managed.Checkin(ctx, server.URL, enrolled))
+	enabled, err := managed.CheckinEnabled(ctx, server.URL, enrolled)
+	require.NoError(t, err)
+	require.False(t, enabled)
 	recAfterDisable, err := graph.Redirector.Query().Where(redirector.Identifier(enrolled.ID)).Only(ctx)
 	require.NoError(t, err)
 	require.False(t, recAfterDisable.Enabled)
