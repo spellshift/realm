@@ -203,3 +203,48 @@ func TestClaimAndExecuteTasks_DoesNotBlockWhenAtCapacity(t *testing.T) {
 		t.Fatal("queued build never started after semaphore slot became available")
 	}
 }
+
+type fakeMemoryAwareExecutor struct {
+	executor.MockExecutor
+	gotMinMemBytes int64
+	gotMaxConc     int
+	budget         executor.BuildMemoryBudget
+}
+
+func (f *fakeMemoryAwareExecutor) ConfigureMemoryBudget(ctx context.Context, minBuildMemBytes int64, maxConcurrency int) executor.BuildMemoryBudget {
+	f.gotMinMemBytes = minBuildMemBytes
+	f.gotMaxConc = maxConcurrency
+	return f.budget
+}
+
+func TestResolveBuildConcurrency(t *testing.T) {
+	t.Run("non-memory-aware executor uses configured or default max", func(t *testing.T) {
+		cfg := DefaultConfig()
+		if got := resolveBuildConcurrency(context.Background(), cfg, executor.NewMockExecutor()); got != DefaultMaxConcurrentBuilds {
+			t.Fatalf("resolveBuildConcurrency() = %d, want %d", got, DefaultMaxConcurrentBuilds)
+		}
+		cfg.MaxConcurrentBuilds = 2
+		if got := resolveBuildConcurrency(context.Background(), cfg, executor.NewMockExecutor()); got != 2 {
+			t.Fatalf("resolveBuildConcurrency() = %d, want 2", got)
+		}
+	})
+
+	t.Run("memory-aware executor derives concurrency from memory budget", func(t *testing.T) {
+		cfg := DefaultConfig()
+		cfg.MaxConcurrentBuilds = 3
+		cfg.MinBuildMemoryMB = 6144
+		exec := &fakeMemoryAwareExecutor{
+			budget: executor.BuildMemoryBudget{MaxConcurrentBuilds: 1, PerBuildMemoryBytes: 3 << 30},
+		}
+		got := resolveBuildConcurrency(context.Background(), cfg, exec)
+		if got != 1 {
+			t.Fatalf("resolveBuildConcurrency() = %d, want 1", got)
+		}
+		if exec.gotMaxConc != 3 {
+			t.Fatalf("gotMaxConc = %d, want 3", exec.gotMaxConc)
+		}
+		if exec.gotMinMemBytes != 6144<<20 {
+			t.Fatalf("gotMinMemBytes = %d, want %d", exec.gotMinMemBytes, int64(6144)<<20)
+		}
+	})
+}

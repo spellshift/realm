@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"realm.pub/tavern/internal/builder/executor"
 )
 
 // DefaultPollInterval is the builder polling interval in seconds.
@@ -16,6 +18,15 @@ const DefaultPollInterval = 5
 
 // MaxPollInterval is the largest poll_interval (in seconds) ParseConfig accepts.
 const MaxPollInterval = 86400
+
+// DefaultMaxConcurrentBuilds is the default upper bound on concurrent builds.
+const DefaultMaxConcurrentBuilds = executor.DefaultMaxConcurrentBuilds
+
+// DefaultMinBuildMemoryMB is the default minimum RAM budget per build in MiB.
+const DefaultMinBuildMemoryMB = int(executor.DefaultMinBuildMemoryBytes / (1 << 20))
+
+// MinBuildMemoryMBFloor is the smallest explicit min_build_memory_mb allowed.
+const MinBuildMemoryMBFloor = 64
 
 // MaxStaleAge is the longest a builder can go without checking in and still be
 // considered healthy, even at MaxPollInterval. Callers that need to bound a
@@ -40,6 +51,29 @@ type Config struct {
 	// CacheDir is a host directory shared with Docker and bind-mounted into builds.
 	// An empty value disables caching.
 	CacheDir string `yaml:"cache_dir"`
+
+	// MaxConcurrentBuilds caps how many builds may run simultaneously. Zero uses
+	// DefaultMaxConcurrentBuilds. With the Docker executor, effective concurrency
+	// may be reduced further based on host RAM and MinBuildMemoryMB.
+	MaxConcurrentBuilds int `yaml:"max_concurrent_builds,omitempty"`
+
+	// MinBuildMemoryMB is the minimum RAM budget (in MiB) targeted per build when
+	// deriving concurrency from host memory. Zero uses DefaultMinBuildMemoryMB.
+	MinBuildMemoryMB int `yaml:"min_build_memory_mb,omitempty"`
+}
+
+func (cfg *Config) effectiveMaxConcurrentBuilds() int {
+	if cfg.MaxConcurrentBuilds <= 0 {
+		return DefaultMaxConcurrentBuilds
+	}
+	return cfg.MaxConcurrentBuilds
+}
+
+func (cfg *Config) effectiveMinBuildMemoryBytes() int64 {
+	if cfg.MinBuildMemoryMB <= 0 {
+		return executor.DefaultMinBuildMemoryBytes
+	}
+	return int64(cfg.MinBuildMemoryMB) << 20
 }
 
 func defaultCacheDir() string {
@@ -102,12 +136,12 @@ func parseConfigBytes(data []byte, executor *string) (*Config, error) {
 	}
 	for name := range fields {
 		switch name {
-		case "identity_file", "supported_targets", "upstream", "executor", "poll_interval", "cache_dir":
+		case "identity_file", "supported_targets", "upstream", "executor", "poll_interval", "cache_dir", "max_concurrent_builds", "min_build_memory_mb":
 		default:
 			return nil, fmt.Errorf("unknown builder config field %q", name)
 		}
 	}
-	for _, name := range []string{"identity_file", "supported_targets", "upstream", "poll_interval", "cache_dir"} {
+	for _, name := range []string{"identity_file", "supported_targets", "upstream", "poll_interval", "cache_dir", "max_concurrent_builds", "min_build_memory_mb"} {
 		if value, present := fields[name]; present && value == nil {
 			return nil, fmt.Errorf("%s must not be null", name)
 		}
@@ -126,6 +160,12 @@ func parseConfigBytes(data []byte, executor *string) (*Config, error) {
 	}
 	if executor != nil {
 		cfg.Executor = *executor
+	}
+	if _, present := fields["max_concurrent_builds"]; present && cfg.MaxConcurrentBuilds < 1 {
+		return nil, fmt.Errorf("max_concurrent_builds must be at least 1")
+	}
+	if _, present := fields["min_build_memory_mb"]; present && cfg.MinBuildMemoryMB < MinBuildMemoryMBFloor {
+		return nil, fmt.Errorf("min_build_memory_mb must be at least %d", MinBuildMemoryMBFloor)
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -170,6 +210,12 @@ func (cfg *Config) validate() error {
 	}
 	if cfg.CacheDir != "" && !filepath.IsAbs(cfg.CacheDir) {
 		return fmt.Errorf("cache_dir must be an absolute path")
+	}
+	if cfg.MaxConcurrentBuilds < 0 {
+		return fmt.Errorf("max_concurrent_builds must be at least 1")
+	}
+	if cfg.MinBuildMemoryMB < 0 || (cfg.MinBuildMemoryMB > 0 && cfg.MinBuildMemoryMB < MinBuildMemoryMBFloor) {
+		return fmt.Errorf("min_build_memory_mb must be at least %d", MinBuildMemoryMBFloor)
 	}
 	return nil
 }

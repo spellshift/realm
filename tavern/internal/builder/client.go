@@ -25,12 +25,20 @@ import (
 var clientLog = logging.For("builder.client")
 
 const (
-	// maxConcurrentBuilds is the maximum number of builds that can run simultaneously.
-	maxConcurrentBuilds = 4
-
 	maxOutputChSize = 64
 	maxErrorChSize  = 64
 )
+
+func resolveBuildConcurrency(ctx context.Context, cfg *Config, exec executor.Executor) int {
+	concurrency := cfg.effectiveMaxConcurrentBuilds()
+	if memExec, ok := exec.(executor.MemoryAwareExecutor); ok {
+		budget := memExec.ConfigureMemoryBudget(ctx, cfg.effectiveMinBuildMemoryBytes(), concurrency)
+		if budget.MaxConcurrentBuilds >= 1 {
+			concurrency = budget.MaxConcurrentBuilds
+		}
+	}
+	return concurrency
+}
 
 // builderCredentials implements grpc.PerRPCCredentials for mTLS authentication.
 type builderCredentials struct {
@@ -117,10 +125,13 @@ func Run(ctx context.Context, cfg *Config, exec executor.Executor) error {
 	if err != nil {
 		return err
 	}
+	concurrency := resolveBuildConcurrency(ctx, cfg, exec)
+
 	clientLog.InfoContext(ctx, "builder started",
 		"id", identity.ID,
 		"supported_targets", cfg.SupportedTargets,
 		"upstream", cfg.Upstream,
+		"max_concurrent_builds", concurrency,
 	)
 
 	creds, err := NewCredentialsFromConfig(cfg)
@@ -163,7 +174,7 @@ func Run(ctx context.Context, cfg *Config, exec executor.Executor) error {
 	client := builderpb.NewBuilderClient(conn)
 
 	// Semaphore limits concurrent builds.
-	sem := semaphore.NewWeighted(maxConcurrentBuilds)
+	sem := semaphore.NewWeighted(int64(concurrency))
 
 	// Check for tasks immediately, then poll on interval
 	if err := claimAndExecuteTasks(ctx, cfg.CacheDir, client, exec, sem); err != nil {
@@ -178,7 +189,7 @@ func Run(ctx context.Context, cfg *Config, exec executor.Executor) error {
 		case <-ctx.Done():
 			// Wait for all in-flight builds to finish by acquiring all slots.
 			//nolint:errcheck // context is already cancelled; use background to drain.
-			sem.Acquire(context.Background(), maxConcurrentBuilds)
+			sem.Acquire(context.Background(), int64(concurrency))
 			return ctx.Err()
 		case <-ticker.C:
 			if err := claimAndExecuteTasks(ctx, cfg.CacheDir, client, exec, sem); err != nil {
