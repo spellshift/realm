@@ -26,7 +26,7 @@ export const PageWrapper = () => {
         }
         <MobileNav currNavItem={currNavItem} sidebarOpen={sidebarOpen} handleSidebarOpen={setSidebarOpen} />
 
-        <main className={classNames("py-4", sidebarMinimized ? "lg:ml-24" : "lg:ml-72")}>
+        <main className={classNames("py-4", sidebarMinimized ? "lg:ml-12" : "lg:ml-64")}>
           <div className="px-4 sm:px-6 xl:px-8 flex flex-col gap-4">
             <FilterProvider>
               <SortsProvider>
