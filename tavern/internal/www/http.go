@@ -3,12 +3,12 @@ package www
 import (
 	"bytes"
 	"embed"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
 	"path"
 	"strings"
-	"time"
 
 	"realm.pub/tavern/internal/logging"
 )
@@ -31,20 +31,31 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rel := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 	if rel != "" {
 		filePath := "build/" + rel
-		info, err := fs.Stat(fsys, filePath)
+		f, err := fsys.Open(filePath)
 		if err == nil {
+			defer f.Close()
+			info, statErr := f.Stat()
+			if statErr != nil {
+				wwwLog.ErrorContext(r.Context(), "failed to stat embedded asset", "path", filePath, "error", statErr)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
 			if info.IsDir() {
 				http.NotFound(w, r)
 				return
 			}
-			content, readErr := fs.ReadFile(fsys, filePath)
+			setContentType(w, filePath)
+			if rs, ok := f.(io.ReadSeeker); ok {
+				http.ServeContent(w, r, filePath, info.ModTime(), rs)
+				return
+			}
+			content, readErr := io.ReadAll(f)
 			if readErr != nil {
 				wwwLog.ErrorContext(r.Context(), "failed to read embedded asset", "path", filePath, "error", readErr)
 				w.WriteHeader(http.StatusInternalServerError)
 				return
 			}
-			setContentType(w, filePath)
-			http.ServeContent(w, r, filePath, time.Time{}, bytes.NewReader(content))
+			http.ServeContent(w, r, filePath, info.ModTime(), bytes.NewReader(content))
 			return
 		}
 	}
@@ -62,14 +73,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func setContentType(w http.ResponseWriter, filePath string) {
+	lower := strings.ToLower(filePath)
 	switch {
-	case strings.HasSuffix(filePath, ".css"):
+	case strings.HasSuffix(lower, ".css"):
 		w.Header().Set("Content-Type", "text/css")
-	case strings.HasSuffix(filePath, ".js"), strings.HasSuffix(filePath, ".mjs"):
+	case strings.HasSuffix(lower, ".js"), strings.HasSuffix(lower, ".mjs"):
 		w.Header().Set("Content-Type", "application/javascript")
-	case strings.HasSuffix(filePath, ".wasm"):
+	case strings.HasSuffix(lower, ".wasm"):
 		w.Header().Set("Content-Type", "application/wasm")
-	case strings.HasSuffix(filePath, ".erofs"), strings.HasSuffix(filePath, ".wasm.gz"):
+	case strings.HasSuffix(lower, ".erofs"), strings.HasSuffix(lower, ".wasm.gz"):
 		w.Header().Set("Content-Type", "application/octet-stream")
 	}
 }

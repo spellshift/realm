@@ -21,10 +21,14 @@ const (
 	closeReasonUnreachable  byte = 0x42
 	closeReasonTimeout      byte = 0x43
 	closeReasonRefused      byte = 0x44
+	closeReasonThrottled    byte = 0x49
 
 	initialBufferSize uint32 = 128
 	continueThreshold uint32 = 64
 	maxTCPChunkSize          = 64 * 1024
+	maxWSReadLimit    int64  = 1 << 20
+	maxDstAddrLen            = 253
+	maxActiveStreams         = 512
 )
 
 func encodeContinue(streamID uint32, bufferRemaining uint32) []byte {
@@ -64,7 +68,7 @@ func parseConnect(payload []byte) (byte, string, uint16, bool) {
 		return 0, "", 0, false
 	}
 	dstAddr := string(payload[3:])
-	if dstAddr == "" || !utf8.ValidString(dstAddr) {
+	if dstAddr == "" || len(dstAddr) > maxDstAddrLen || !utf8.ValidString(dstAddr) {
 		return 0, "", 0, false
 	}
 	return streamType, dstAddr, dstPort, true
@@ -72,7 +76,7 @@ func parseConnect(payload []byte) (byte, string, uint16, bool) {
 
 func mapCloseReason(data []byte) byte {
 	msg := strings.TrimSpace(string(data))
-	if msg == "" || msg == "EOF" {
+	if msg == "" || strings.EqualFold(msg, "EOF") {
 		return closeReasonVoluntary
 	}
 	lower := strings.ToLower(msg)

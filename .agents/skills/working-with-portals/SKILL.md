@@ -172,10 +172,11 @@ The Wisp v1 adapter exposes `/portals/wisp/ws` (requiring standard Tavern authen
 
 ### 4.1 Portal Resolution & Auto-Upgrade
 - Parses `portal_id` from the query string and resolves `ent.Portal` from the database (rejecting missing/invalid IDs with `400` and missing portals with `404`).
-- If the requested portal is closed (`!p.ClosedAt.IsZero()`), looks up the beacon's newest open portal (`ClosedAtIsNil()`, ordered by `Desc(portal.FieldID)`) and auto-upgrades to it (matching `tavern/internal/portals/ssh/websocket.go`). If none is open, rejects with `410 Gone`.
+- Whenever the portal has an associated beacon, looks up the beacon's newest open portal (`ClosedAtIsNil()`, ordered by `Desc(portal.FieldID)`) and upgrades to it if one exists (matching `tavern/internal/portals/ssh/websocket.go`). If the resolved portal is still closed, rejects with `410 Gone`.
 
-### 4.2 Stream ID Decoupling & Wire Mapping
-- **Never reuse Wisp's numeric `uint32` `stream_id` as a portal `Mote.StreamId`**: Each `0x01 CONNECT` allocates a fresh UUID v4 `portalStreamID` with an independent `stream.OrderedWriter` (0-based monotonic `seq_id`) and `stream.OrderedReader`.
+### 4.2 Stream ID Decoupling, Limits & Wire Mapping
+- **Never reuse Wisp's numeric `uint32` `stream_id` as a portal `Mote.StreamId`**: Each `0x01 CONNECT` allocates a fresh UUID v4 `portalStreamID` with an independent `stream.OrderedWriter` (0-based monotonic `seq_id`, serialized per-stream with a write mutex) and `stream.OrderedReader`.
+- **Bounds & Backpressure**: WebSocket reads are capped at 1 MiB, `dstAddr` is capped at 253 bytes (`0x41`), and active streams per session are capped at `512` (excess `CONNECT` frames rejected with `0x04 CLOSE` reason `0x49` throttled). Outbound portal demuxing uses non-blocking delivery to per-stream channels so a stalled stream is evicted cleanly without head-of-line blocking other streams.
 - **Handshake & Flow Control (`0x03 CONTINUE`)**: Immediately after WebSocket upgrade and `PORTAL_OUT_<id>` subscription, sends `CONTINUE(stream_id=0, buffer_remaining=128)`. For active TCP streams, tracks forwarded client `DATA` frames and replenishes `CONTINUE(stream_id=wispID, buffer_remaining=128)` once `64` packets are forwarded. UDP streams do not use `CONTINUE`.
 - **TCP (`0x01`)**: `CONNECT` immediately publishes an empty `TCPPayload{Data: nil, DstAddr, DstPort}` (`seq_id = 0`) on `PORTAL_IN_<id>` so `imix` dials immediately. Outbound agent `TCPPayload` motes from `PORTAL_OUT_<id>` are ordered via `OrderedReader` and sent as `0x02 DATA` frames split into chunks `<= 64 KiB`.
 - **UDP (`0x02`)**: `CONNECT` records `(dstAddr, dstPort)` without sending an empty mote; client `0x02 DATA` publishes `UDPPayload` motes and agent `UDPPayload` motes return as `0x02 DATA` frames.

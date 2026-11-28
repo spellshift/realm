@@ -85,6 +85,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		log.ErrorContext(ctx, "failed to upgrade wisp websocket", "portal_id", portalID, "error", err)
 		return
 	}
+	wsConn.SetReadLimit(maxWSReadLimit)
 
 	baseCtx := logging.DetachContext(ctx)
 	sessionCtx, cancelSession := context.WithCancel(baseCtx)
@@ -131,7 +132,7 @@ func (h *Handler) resolvePortal(ctx context.Context, portalID int) (*ent.Portal,
 	if err != nil {
 		return nil, err
 	}
-	if p.ClosedAt.IsZero() || p.Edges.Beacon == nil {
+	if p.Edges.Beacon == nil {
 		return p, nil
 	}
 
@@ -161,12 +162,14 @@ type wispStream struct {
 	dstPort    uint32
 	consumed   uint32
 
-	ctx      context.Context
-	cancel   context.CancelFunc
-	inCh     chan *portalpb.Mote
-	reader   *stream.OrderedReader
-	writer   *stream.OrderedWriter
-	stopOnce sync.Once
+	ctx       context.Context
+	cancel    context.CancelFunc
+	inCh      chan *portalpb.Mote
+	reader    *stream.OrderedReader
+	writer    *stream.OrderedWriter
+	writeMu   sync.Mutex
+	closeSent bool
+	stopOnce  sync.Once
 }
 
 func (s *wispStream) stop() {
@@ -174,6 +177,34 @@ func (s *wispStream) stop() {
 		s.cancel()
 		_ = s.reader.Close()
 	})
+}
+
+func (s *wispStream) writeTCP(data []byte) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if s.closeSent {
+		return context.Canceled
+	}
+	return s.writer.WriteTCP(data, s.dstAddr, s.dstPort)
+}
+
+func (s *wispStream) writeUDP(data []byte) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if s.closeSent {
+		return context.Canceled
+	}
+	return s.writer.WriteUDP(data, s.dstAddr, s.dstPort)
+}
+
+func (s *wispStream) writeClose() error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if s.closeSent {
+		return nil
+	}
+	s.closeSent = true
+	return s.writer.WriteBytes(nil, portalpb.BytesPayloadKind_BYTES_PAYLOAD_KIND_CLOSE)
 }
 
 type session struct {
@@ -259,6 +290,22 @@ func (sess *session) handleConnect(wispID uint32, payload []byte) {
 		return
 	}
 
+	sess.mu.Lock()
+	if sess.closed {
+		sess.mu.Unlock()
+		return
+	}
+	if _, exists := sess.byWispID[wispID]; exists {
+		sess.mu.Unlock()
+		_ = sess.writeBinary(encodeClose(wispID, closeReasonInvalidInfo))
+		return
+	}
+	if len(sess.byWispID) >= maxActiveStreams {
+		sess.mu.Unlock()
+		_ = sess.writeBinary(encodeClose(wispID, closeReasonThrottled))
+		return
+	}
+
 	portalStreamID := uuid.NewString()
 	streamCtx, streamCancel := context.WithCancel(sess.ctx)
 	inCh := make(chan *portalpb.Mote, 1024)
@@ -282,19 +329,6 @@ func (sess *session) handleConnect(wispID uint32, payload []byte) {
 			}
 		}),
 	}
-
-	sess.mu.Lock()
-	if sess.closed {
-		sess.mu.Unlock()
-		s.stop()
-		return
-	}
-	if _, exists := sess.byWispID[wispID]; exists {
-		sess.mu.Unlock()
-		s.stop()
-		_ = sess.writeBinary(encodeClose(wispID, closeReasonInvalidInfo))
-		return
-	}
 	sess.byWispID[wispID] = s
 	sess.byPortalID[portalStreamID] = s
 	sess.wg.Add(1)
@@ -303,7 +337,7 @@ func (sess *session) handleConnect(wispID uint32, payload []byte) {
 	go sess.runStreamReader(s)
 
 	if streamType == streamTypeTCP {
-		if err := s.writer.WriteTCP(nil, dstAddr, uint32(dstPort)); err != nil {
+		if err := s.writeTCP(nil); err != nil {
 			if sess.removeStream(s) {
 				s.stop()
 				_ = sess.writeBinary(encodeClose(wispID, closeReasonNetworkError))
@@ -320,14 +354,16 @@ func (sess *session) handleData(wispID uint32, payload []byte) {
 		return
 	}
 
-	data := append([]byte(nil), payload...)
 	if s.streamType == streamTypeTCP {
-		if err := s.writer.WriteTCP(data, s.dstAddr, s.dstPort); err != nil {
-			if sess.removeStream(s) {
-				s.stop()
-				_ = sess.writeBinary(encodeClose(wispID, closeReasonNetworkError))
+		if len(payload) > 0 {
+			data := append([]byte(nil), payload...)
+			if err := s.writeTCP(data); err != nil {
+				if sess.removeStream(s) {
+					s.stop()
+					_ = sess.writeBinary(encodeClose(wispID, closeReasonNetworkError))
+				}
+				return
 			}
-			return
 		}
 		s.consumed++
 		if s.consumed >= continueThreshold {
@@ -337,7 +373,11 @@ func (sess *session) handleData(wispID uint32, payload []byte) {
 		return
 	}
 
-	if err := s.writer.WriteUDP(data, s.dstAddr, s.dstPort); err != nil {
+	if len(payload) == 0 {
+		return
+	}
+	data := append([]byte(nil), payload...)
+	if err := s.writeUDP(data); err != nil {
 		if sess.removeStream(s) {
 			s.stop()
 			_ = sess.writeBinary(encodeClose(wispID, closeReasonNetworkError))
@@ -351,7 +391,7 @@ func (sess *session) handleClientClose(wispID uint32) {
 		return
 	}
 	s.stop()
-	_ = s.writer.WriteBytes(nil, portalpb.BytesPayloadKind_BYTES_PAYLOAD_KIND_CLOSE)
+	_ = s.writeClose()
 }
 
 func (sess *session) runPortalOutput() {
@@ -388,9 +428,19 @@ func (sess *session) runPortalOutput() {
 
 			select {
 			case s.inCh <- m:
-			case <-s.ctx.Done():
-			case <-sess.ctx.Done():
-				return
+			default:
+				if sess.ctx.Err() != nil {
+					return
+				}
+				if sess.removeStream(s) {
+					s.stop()
+					sess.wg.Add(1)
+					go func(st *wispStream) {
+						defer sess.wg.Done()
+						_ = st.writeClose()
+						_ = sess.writeBinary(encodeClose(st.wispID, closeReasonNetworkError))
+					}(s)
+				}
 			}
 		}
 	}
@@ -407,7 +457,7 @@ func (sess *session) runStreamReader(s *wispStream) {
 				return
 			}
 			if sess.removeStream(s) {
-				_ = s.writer.WriteBytes(nil, portalpb.BytesPayloadKind_BYTES_PAYLOAD_KIND_CLOSE)
+				_ = s.writeClose()
 				_ = sess.writeBinary(encodeClose(s.wispID, closeReasonNetworkError))
 			}
 			return
@@ -455,7 +505,7 @@ func (sess *session) shutdown() {
 	streams := sess.drainStreams()
 	for _, s := range streams {
 		s.stop()
-		_ = s.writer.WriteBytes(nil, portalpb.BytesPayloadKind_BYTES_PAYLOAD_KIND_CLOSE)
+		_ = s.writeClose()
 	}
 	sess.cancel()
 	sess.recvCleanup()

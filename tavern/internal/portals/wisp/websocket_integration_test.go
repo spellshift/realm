@@ -356,6 +356,12 @@ func TestWispAgentErrorCloseMappingAndStreamIsolation(t *testing.T) {
 	assert.Equal(t, uint32(5), sid)
 	assert.Equal(t, []byte{0x41}, payload)
 
+	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, makeConnectFrame(6, 0x01, 22, strings.Repeat("a", 254))))
+	pktType, sid, payload = readWSFrame(t, conn)
+	assert.Equal(t, byte(0x04), pktType)
+	assert.Equal(t, uint32(6), sid)
+	assert.Equal(t, []byte{0x41}, payload)
+
 	closeCases := []struct {
 		wispID     uint32
 		errMsg     string
@@ -383,6 +389,7 @@ func TestWispAgentErrorCloseMappingAndStreamIsolation(t *testing.T) {
 		assert.Equal(t, []byte{tc.wantReason}, payload)
 	}
 
+	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, makeDataFrame(1, nil)))
 	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, makeDataFrame(1, []byte("still-alive"))))
 	aliveIn := readMote(t, agentIn)
 	assert.Equal(t, portalStreamIDs[1], aliveIn.StreamId)
