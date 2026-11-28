@@ -1,9 +1,11 @@
 import React from "react";
+import { gzipSync } from "zlib";
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom";
 import {
     GhostCreateKernelConfig,
+    UNKERNEL_KERNEL_PATH,
     UnkernelInstance,
     UnkernelPty,
     UnkernelPtyEnd,
@@ -25,6 +27,8 @@ interface MockTerminalRecord {
 }
 
 const terminalRecords: MockTerminalRecord[] = [];
+const SAMPLE_WASM_BYTES = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+const SAMPLE_WASM_GZ_BYTES = new Uint8Array(gzipSync(SAMPLE_WASM_BYTES));
 
 vi.mock("@xterm/xterm", () => {
     class MockTerminal {
@@ -183,6 +187,19 @@ function createMockPtyFixture(cols = 80, rows = 24) {
     };
 }
 
+function createGzipKernelResponse(): Response {
+    const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+            controller.enqueue(SAMPLE_WASM_GZ_BYTES);
+            controller.close();
+        },
+    });
+    return new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" },
+    });
+}
+
 beforeAll(() => {
     if (typeof globalThis.ResizeObserver === "undefined") {
         globalThis.ResizeObserver = class {
@@ -194,9 +211,14 @@ beforeAll(() => {
 });
 
 describe("GhostTerminal integration", () => {
+    const mockKernelFetch = () =>
+        vi.spyOn(globalThis, "fetch").mockImplementation(async () => createGzipKernelResponse());
+    let fetchSpy: ReturnType<typeof mockKernelFetch>;
+
     beforeEach(() => {
         terminalRecords.length = 0;
         setUnkernelModuleLoader(null);
+        fetchSpy = mockKernelFetch();
     });
 
     afterEach(() => {
@@ -204,7 +226,7 @@ describe("GhostTerminal integration", () => {
         vi.restoreAllMocks();
     });
 
-    it("boots unkernel in UP worker mode with strictly portal-only Wisp networking", async () => {
+    it("decompresses unkernel.wasm.gz and boots unkernel in UP worker mode with strictly portal-only Wisp networking", async () => {
         const ptyFixture = createMockPtyFixture();
         const createKernelSpy = vi.fn(
             async (_opts: GhostCreateKernelConfig): Promise<UnkernelInstance> => ({
@@ -233,12 +255,22 @@ describe("GhostTerminal integration", () => {
             expect(createKernelSpy).toHaveBeenCalledTimes(1);
         });
 
+        expect(fetchSpy).toHaveBeenCalledWith(
+            UNKERNEL_KERNEL_PATH,
+            expect.objectContaining({ cache: "no-cache" })
+        );
+
         const passedConfig = createKernelSpy.mock.calls[0][0];
         const expectedScheme = window.location.protocol === "https:" ? "wss" : "ws";
         const expectedWispUrl = `${expectedScheme}://${window.location.host}/portals/wisp/ws?portal_id=42`;
 
         expect(passedConfig.worker).toBe(true);
-        expect(passedConfig.kernel).toBe("/wasm/unkernel/unkernel.wasm.gz");
+        expect(passedConfig.kernel).toBeInstanceOf(Response);
+        const kernelResp = passedConfig.kernel as Response;
+        expect(kernelResp.headers.get("content-type")).toBe("application/wasm");
+        const decompressed = new Uint8Array(await kernelResp.arrayBuffer());
+        expect(Array.from(decompressed)).toEqual(Array.from(SAMPLE_WASM_BYTES));
+
         expect(passedConfig.distro).toBe("/wasm/unkernel/alpine.erofs");
         expect(passedConfig.memoryMiB).toBe(512);
         expect(passedConfig.net).toEqual({
@@ -356,9 +388,9 @@ describe("GhostTerminal integration", () => {
         expect(output).toContain("Chrome/Edge 137+");
     });
 
-    it("handles portalId transitioning to 0 by reporting disconnected without crashing or unmounting", async () => {
+    it("tears down PTY and VM when portalId transitions to 0 while keeping terminal readable", async () => {
         const ptyFixture = createMockPtyFixture();
-        const stopSpy = vi.fn(async () => ({ code: 0, kind: "stopped", reason: "unmounted" }));
+        const stopSpy = vi.fn(async () => ({ code: 0, kind: "stopped", reason: "portal_closed" }));
 
         setUnkernelModuleLoader(async () => ({
             checkSupport: async () => ({
@@ -401,11 +433,98 @@ describe("GhostTerminal integration", () => {
 
         const term = terminalRecords[0];
         expect(term.disposed).toBe(false);
-        expect(stopSpy).not.toHaveBeenCalled();
+        expect(ptyFixture.killSpy).toHaveBeenCalledTimes(1);
+        expect(ptyFixture.closeSpy).toHaveBeenCalledTimes(1);
+        expect(stopSpy).toHaveBeenCalledTimes(1);
+        expect(stopSpy).toHaveBeenCalledWith({ reason: "portal_closed" });
         expect(container.querySelector('[data-xterm-mounted="true"]')).toBeInTheDocument();
         expect(term.writes.join("")).toContain("Active portal closed");
 
         unmount();
+        expect(stopSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops the VM without leaking when vm.spawn fails", async () => {
+        const stopSpy = vi.fn(async () => ({ code: 0, kind: "stopped", reason: "boot_failed" }));
+        const spawnSpy = vi.fn(async () => {
+            throw new Error("kwtty handshake failed");
+        });
+
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({
+                ok: true,
+                wasm: true,
+                bigint: true,
+                jspi: true,
+                problems: [],
+            }),
+            createKernel: async () => ({
+                spawn: spawnSpy,
+                stop: stopSpy,
+            }),
+        }));
+
+        const statuses: string[] = [];
+        const { unmount } = render(
+            <GhostTerminal
+                portalId={42}
+                isActive={true}
+                onStatusChange={(s) => statuses.push(s)}
+            />
+        );
+
+        await waitFor(() => {
+            expect(statuses).toEqual(["connecting", "disconnected"]);
+        });
+
+        expect(stopSpy).toHaveBeenCalledTimes(1);
+        expect(terminalRecords[0].writes.join("")).toContain("kwtty handshake failed");
+
+        unmount();
+        expect(stopSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not leak or orphan VMs under React StrictMode double-mount", async () => {
+        const ptyFixture = createMockPtyFixture();
+        const stopSpy = vi.fn(async () => ({ code: 0, kind: "stopped", reason: "unmounted" }));
+        const createKernelSpy = vi.fn(
+            async (): Promise<UnkernelInstance> => ({
+                spawn: vi.fn(async () => ptyFixture.pty),
+                stop: stopSpy,
+            })
+        );
+
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({
+                ok: true,
+                wasm: true,
+                bigint: true,
+                jspi: true,
+                problems: [],
+            }),
+            createKernel: createKernelSpy,
+        }));
+
+        const statuses: string[] = [];
+        const { unmount } = render(
+            <React.StrictMode>
+                <GhostTerminal
+                    portalId={42}
+                    isActive={true}
+                    onStatusChange={(s) => statuses.push(s)}
+                />
+            </React.StrictMode>
+        );
+
+        await waitFor(() => {
+            expect(statuses).toEqual(["connecting", "connected"]);
+        });
+
+        expect(createKernelSpy).toHaveBeenCalledTimes(1);
+        expect(stopSpy).not.toHaveBeenCalled();
+
+        unmount();
+
         expect(stopSpy).toHaveBeenCalledTimes(1);
     });
 });

@@ -28,6 +28,15 @@ export interface UseGhostTerminalOptions {
     onConnectionStatusChange?: (status: PortalStreamStatus) => void;
 }
 
+interface GhostSession {
+    vm: UnkernelInstance | null;
+    pty: UnkernelPty | null;
+    reader: ReadableStreamDefaultReader<Uint8Array> | null;
+    lastSentSize: { cols: number; rows: number };
+    cancelled: boolean;
+    teardown: (reason: string) => void;
+}
+
 function formatPtyEndDetail(end: UnkernelPtyEnd): string {
     switch (end.type) {
         case "exit":
@@ -38,6 +47,14 @@ function formatPtyEndDetail(end: UnkernelPtyEnd): string {
             return "closed";
         case "lost":
             return "connection lost";
+    }
+}
+
+function releaseReaderLock(reader: ReadableStreamDefaultReader<Uint8Array>): void {
+    try {
+        reader.releaseLock();
+    } catch {
+        return;
     }
 }
 
@@ -64,7 +81,7 @@ function syncPtyDimensions(
 
 export function useGhostTerminal({
     portalId,
-    isActive = true,
+    isActive,
     layoutKey,
     fontSize = 13,
     memoryMiB,
@@ -78,11 +95,8 @@ export function useGhostTerminal({
     const portalIdRef = useRef<number>(portalId);
     const prevPortalIdRef = useRef<number>(portalId);
     const memoryMiBRef = useRef<number | undefined>(memoryMiB);
-    const isActiveRef = useRef<boolean>(isActive);
-    const vmRef = useRef<UnkernelInstance | null>(null);
-    const ptyRef = useRef<UnkernelPty | null>(null);
-    const readerRef = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
-    const lastSentSizeRef = useRef<{ cols: number; rows: number }>({ cols: 0, rows: 0 });
+    const isActiveRef = useRef<boolean | undefined>(isActive);
+    const activeSessionRef = useRef<GhostSession | null>(null);
     const portalClosedNotifiedRef = useRef<boolean>(false);
     const onStatusChangeRef = useRef(onStatusChange);
     const onConnectionStatusChangeRef = useRef(onConnectionStatusChange);
@@ -128,7 +142,6 @@ export function useGhostTerminal({
 
         const fitAddon = new FitAddon();
         fitAddonRef.current = fitAddon;
-        lastSentSizeRef.current = { cols: 0, rows: 0 };
         portalClosedNotifiedRef.current = false;
         term.loadAddon(fitAddon);
 
@@ -142,15 +155,70 @@ export function useGhostTerminal({
             return handleTerminalCustomKeyEvent(ev, term);
         });
 
-        let cancelled = false;
         const abortController = new AbortController();
+        let startTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const stopVm = (vm: UnkernelInstance | null, reason: string) => {
+            if (!vm) return;
+            void Promise.resolve(vm.stop({ reason })).catch(() => {});
+        };
+
+        const teardownPty = (pty: UnkernelPty | null) => {
+            if (!pty) return;
+            try {
+                pty.kill("SIGTERM");
+            } catch {
+                void 0;
+            }
+            void Promise.resolve(pty.close()).catch(() => {});
+        };
+
+        const session: GhostSession = {
+            vm: null,
+            pty: null,
+            reader: null,
+            lastSentSize: { cols: 0, rows: 0 },
+            cancelled: false,
+            teardown: () => {},
+        };
+
+        const releaseResources = (reason: string) => {
+            const reader = session.reader;
+            session.reader = null;
+            if (reader) {
+                void reader
+                    .cancel()
+                    .catch(() => {})
+                    .finally(() => releaseReaderLock(reader));
+            }
+
+            const pty = session.pty;
+            session.pty = null;
+            teardownPty(pty);
+
+            const vm = session.vm;
+            session.vm = null;
+            stopVm(vm, reason);
+        };
+
+        session.teardown = (reason: string) => {
+            session.cancelled = true;
+            if (startTimer !== null) {
+                clearTimeout(startTimer);
+                startTimer = null;
+            }
+            abortController.abort();
+            releaseResources(reason);
+        };
+
+        activeSessionRef.current = session;
 
         const fitAndResize = () => {
-            if (cancelled || !isTerminalElementVisible(termRef.current)) {
+            if (session.cancelled || !isTerminalElementVisible(termRef.current)) {
                 return;
             }
             fitAddon.fit();
-            syncPtyDimensions(ptyRef.current, lastSentSizeRef.current, term.cols, term.rows);
+            syncPtyDimensions(session.pty, session.lastSentSize, term.cols, term.rows);
         };
 
         const handleWindowResize = () => {
@@ -167,28 +235,14 @@ export function useGhostTerminal({
         resizeObserver?.observe(termRef.current);
 
         const dataDisposable = term.onData((data) => {
-            if (cancelled || !ptyRef.current) return;
-            void ptyRef.current.write(data).catch(() => {});
+            if (session.cancelled || !session.pty) return;
+            void session.pty.write(data).catch(() => {});
         });
 
         const resizeDisposable = term.onResize(({ cols, rows }) => {
-            if (cancelled) return;
-            syncPtyDimensions(ptyRef.current, lastSentSizeRef.current, cols, rows);
+            if (session.cancelled) return;
+            syncPtyDimensions(session.pty, session.lastSentSize, cols, rows);
         });
-
-        const stopVm = (vm: UnkernelInstance | null) => {
-            if (!vm) return;
-            void Promise.resolve(vm.stop({ reason: "unmounted" })).catch(() => {});
-        };
-
-        const teardownPty = (pty: UnkernelPty | null) => {
-            if (!pty) return;
-            try {
-                pty.kill("SIGTERM");
-            } catch {
-            }
-            void Promise.resolve(pty.close()).catch(() => {});
-        };
 
         const startGhostShell = async () => {
             const initialPortalId = portalIdRef.current;
@@ -204,7 +258,7 @@ export function useGhostTerminal({
 
             try {
                 const support = await checkGhostSupport();
-                if (cancelled) return;
+                if (session.cancelled) return;
 
                 if (!support.ok) {
                     term.options.cursorBlink = false;
@@ -225,7 +279,7 @@ export function useGhostTerminal({
                 let announcedRootfs = false;
 
                 const onProgress = (progress: GhostBootProgress) => {
-                    if (cancelled) return;
+                    if (session.cancelled) return;
                     if (progress.stage === "start" && !announcedRootfs) {
                         announcedRootfs = true;
                         term.write("\x1b[90m[*] Mounting Alpine rootfs...\x1b[0m\r\n");
@@ -239,12 +293,12 @@ export function useGhostTerminal({
                     signal: abortController.signal,
                 });
 
-                if (cancelled) {
-                    stopVm(vm);
+                if (session.cancelled) {
+                    stopVm(vm, "unmounted");
                     return;
                 }
 
-                vmRef.current = vm;
+                session.vm = vm;
 
                 if (!announcedRootfs) {
                     announcedRootfs = true;
@@ -260,37 +314,40 @@ export function useGhostTerminal({
                 const rows = term.rows > 0 ? term.rows : 24;
                 const pty = await vm.spawn("/bin/sh", ["-l"], { cols, rows });
 
-                if (cancelled) {
+                if (session.cancelled) {
                     teardownPty(pty);
-                    vmRef.current = null;
-                    stopVm(vm);
+                    session.vm = null;
+                    stopVm(vm, "unmounted");
                     return;
                 }
 
-                ptyRef.current = pty;
-                lastSentSizeRef.current = { cols, rows };
+                session.pty = pty;
+                session.lastSentSize = { cols, rows };
 
                 term.write(`\x1b[90m[*] Ghost Shell ready (Portal #${initialPortalId})\x1b[0m\r\n\r\n`);
 
                 if (!portalIdRef.current || portalIdRef.current <= 0) {
+                    session.teardown("portal_closed");
+                    term.options.cursorBlink = false;
                     reportStatusRef.current("disconnected");
-                } else {
-                    reportStatusRef.current("connected");
-                    term.options.cursorBlink = true;
-                    if (isActiveRef.current) {
-                        term.focus();
-                    }
+                    return;
+                }
+
+                reportStatusRef.current("connected");
+                term.options.cursorBlink = true;
+                if (isActiveRef.current !== false) {
+                    term.focus();
                 }
 
                 const reader = pty.output.getReader();
-                readerRef.current = reader;
+                session.reader = reader;
                 const decoder = new TextDecoder();
 
                 void (async () => {
                     try {
-                        while (!cancelled) {
+                        while (!session.cancelled) {
                             const { value, done } = await reader.read();
-                            if (done || cancelled) break;
+                            if (done || session.cancelled) break;
                             if (value && value.byteLength > 0) {
                                 const chunk = decoder.decode(value, { stream: true });
                                 if (chunk) {
@@ -306,17 +363,25 @@ export function useGhostTerminal({
                             }
                         }
                         const remainder = decoder.decode();
-                        if (!cancelled && remainder) {
+                        if (!session.cancelled && remainder) {
                             term.write(remainder);
                         }
                     } catch {
+                        return;
+                    } finally {
+                        releaseReaderLock(reader);
+                        if (session.reader === reader) {
+                            session.reader = null;
+                        }
                     }
                 })();
 
                 void pty.ended
                     .then((end) => {
-                        if (cancelled) return;
-                        ptyRef.current = null;
+                        if (session.cancelled) return;
+                        if (session.pty === pty) {
+                            session.pty = null;
+                        }
                         term.options.cursorBlink = false;
                         term.write(
                             `\r\n\x1b[33m[*] Ghost Shell exited (${formatPtyEndDetail(end)})\x1b[0m\r\n`
@@ -324,15 +389,19 @@ export function useGhostTerminal({
                         reportStatusRef.current("disconnected");
                     })
                     .catch((err) => {
-                        if (cancelled) return;
-                        ptyRef.current = null;
+                        if (session.cancelled) return;
+                        if (session.pty === pty) {
+                            session.pty = null;
+                        }
                         term.options.cursorBlink = false;
                         const message = err instanceof Error ? err.message : String(err);
                         term.write(`\r\n\x1b[31m[-] Ghost Shell error: ${message}\x1b[0m\r\n`);
                         reportStatusRef.current("disconnected");
                     });
             } catch (err) {
-                if (cancelled) return;
+                const wasCancelled = session.cancelled;
+                releaseResources("boot_failed");
+                if (wasCancelled) return;
                 term.options.cursorBlink = false;
                 const message = err instanceof Error ? err.message : String(err);
                 term.write(`\r\n\x1b[31m[-] Failed to start Ghost Shell: ${message}\x1b[0m\r\n`);
@@ -340,35 +409,26 @@ export function useGhostTerminal({
             }
         };
 
-        const startTimer = setTimeout(() => {
+        startTimer = setTimeout(() => {
+            startTimer = null;
             void startGhostShell();
         }, 0);
 
         return () => {
-            cancelled = true;
-            clearTimeout(startTimer);
-            abortController.abort();
+            session.teardown("unmounted");
+            if (activeSessionRef.current === session) {
+                activeSessionRef.current = null;
+            }
             window.removeEventListener("resize", handleWindowResize);
             resizeObserver?.disconnect();
             dataDisposable.dispose();
             resizeDisposable.dispose();
-
-            const reader = readerRef.current;
-            readerRef.current = null;
-            if (reader) {
-                void reader.cancel().catch(() => {});
+            if (fitAddonRef.current === fitAddon) {
+                fitAddonRef.current = null;
             }
-
-            const pty = ptyRef.current;
-            ptyRef.current = null;
-            teardownPty(pty);
-
-            const vm = vmRef.current;
-            vmRef.current = null;
-            stopVm(vm);
-
-            fitAddonRef.current = null;
-            termInstance.current = null;
+            if (termInstance.current === term) {
+                termInstance.current = null;
+            }
             term.dispose();
         };
     }, []);
@@ -377,10 +437,14 @@ export function useGhostTerminal({
         const prevPortalId = prevPortalIdRef.current;
         prevPortalIdRef.current = portalId;
         if (prevPortalId > 0 && (!portalId || portalId <= 0)) {
+            activeSessionRef.current?.teardown("portal_closed");
             const term = termInstance.current;
-            if (term && !portalClosedNotifiedRef.current) {
-                portalClosedNotifiedRef.current = true;
-                term.write("\r\n\x1b[33m[*] Active portal closed — network disconnected\x1b[0m\r\n");
+            if (term) {
+                term.options.cursorBlink = false;
+                if (!portalClosedNotifiedRef.current) {
+                    portalClosedNotifiedRef.current = true;
+                    term.write("\r\n\x1b[33m[*] Active portal closed — network disconnected\x1b[0m\r\n");
+                }
             }
             reportStatusRef.current("disconnected");
         }
@@ -399,7 +463,10 @@ export function useGhostTerminal({
         if (term.rows > 0) {
             term.refresh?.(0, term.rows - 1);
         }
-        syncPtyDimensions(ptyRef.current, lastSentSizeRef.current, term.cols, term.rows);
+        const session = activeSessionRef.current;
+        if (session) {
+            syncPtyDimensions(session.pty, session.lastSentSize, term.cols, term.rows);
+        }
     }, [fontSize]);
 
     const prevIsActiveRef = useRef<boolean | undefined>(isActive);
@@ -422,7 +489,10 @@ export function useGhostTerminal({
             if (term.rows > 0) {
                 term.refresh?.(0, term.rows - 1);
             }
-            syncPtyDimensions(ptyRef.current, lastSentSizeRef.current, term.cols, term.rows);
+            const session = activeSessionRef.current;
+            if (session) {
+                syncPtyDimensions(session.pty, session.lastSentSize, term.cols, term.rows);
+            }
             if (becameActive) {
                 term.focus();
             }

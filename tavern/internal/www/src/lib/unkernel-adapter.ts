@@ -72,9 +72,11 @@ export interface GhostNetSpec {
     };
 }
 
+export type GhostKernelSource = string | Response | Uint8Array | ArrayBuffer | WebAssembly.Module;
+
 export interface GhostCreateKernelConfig {
     worker: true;
-    kernel: string;
+    kernel: GhostKernelSource;
     distro: string;
     memoryMiB: number;
     net: GhostNetSpec;
@@ -97,9 +99,150 @@ export interface GhostBootOptions {
 
 export type UnkernelModuleLoader = () => Promise<UnkernelWebModule>;
 
+type DecompressionStreamCtor = new (
+    format: "gzip" | "deflate" | "deflate-raw"
+) => TransformStream<Uint8Array, Uint8Array>;
+
+function getDecompressionStream(): DecompressionStreamCtor | undefined {
+    return (globalThis as unknown as { DecompressionStream?: DecompressionStreamCtor })
+        .DecompressionStream;
+}
+
+function hasGzipMagic(chunks: Uint8Array[]): boolean {
+    let first = -1;
+    for (const chunk of chunks) {
+        for (let i = 0; i < chunk.length; i++) {
+            if (first === -1) {
+                first = chunk[i];
+            } else {
+                return first === 0x1f && chunk[i] === 0x8b;
+            }
+        }
+    }
+    return false;
+}
+
+function releaseReaderLock(reader: ReadableStreamDefaultReader<Uint8Array>): void {
+    try {
+        reader.releaseLock();
+    } catch {
+        return;
+    }
+}
+
+export async function loadKernelSource(
+    url: string = UNKERNEL_KERNEL_PATH,
+    signal?: AbortSignal
+): Promise<Response | Uint8Array> {
+    const resp = await fetch(url, { cache: "no-cache", signal });
+    if (!resp.ok) {
+        throw new Error(`GET ${url} failed: ${resp.status} ${resp.statusText}`.trim());
+    }
+
+    const DecompressionStreamImpl = getDecompressionStream();
+
+    if (resp.body && typeof resp.body.getReader === "function") {
+        const reader = resp.body.getReader();
+        const initialChunks: Uint8Array[] = [];
+        let collectedBytes = 0;
+        let initialDone = false;
+
+        try {
+            while (collectedBytes < 2) {
+                const { value, done } = await reader.read();
+                if (done) {
+                    initialDone = true;
+                    break;
+                }
+                if (value && value.byteLength > 0) {
+                    initialChunks.push(value);
+                    collectedBytes += value.byteLength;
+                }
+            }
+        } catch (err) {
+            void reader
+                .cancel()
+                .catch(() => {})
+                .finally(() => releaseReaderLock(reader));
+            throw err;
+        }
+
+        const isGzip = hasGzipMagic(initialChunks);
+        if (isGzip && typeof DecompressionStreamImpl !== "function") {
+            void reader
+                .cancel()
+                .catch(() => {})
+                .finally(() => releaseReaderLock(reader));
+            throw new Error("Browser does not support DecompressionStream for gzipped kernel");
+        }
+
+        let chunkIndex = 0;
+        const rawStream = new ReadableStream<Uint8Array>({
+            async pull(controller) {
+                if (chunkIndex < initialChunks.length) {
+                    controller.enqueue(initialChunks[chunkIndex++]);
+                    return;
+                }
+                if (initialDone) {
+                    releaseReaderLock(reader);
+                    controller.close();
+                    return;
+                }
+                try {
+                    const { value, done } = await reader.read();
+                    if (done) {
+                        releaseReaderLock(reader);
+                        controller.close();
+                        return;
+                    }
+                    if (value && value.byteLength > 0) {
+                        controller.enqueue(value);
+                    }
+                } catch (err) {
+                    releaseReaderLock(reader);
+                    throw err;
+                }
+            },
+            cancel(reason) {
+                return reader
+                    .cancel(reason)
+                    .catch(() => {})
+                    .finally(() => releaseReaderLock(reader));
+            },
+        });
+
+        const decodedStream = isGzip
+            ? rawStream.pipeThrough(new DecompressionStreamImpl!("gzip"))
+            : rawStream;
+
+        return new Response(decodedStream, {
+            status: 200,
+            headers: { "Content-Type": "application/wasm" },
+        });
+    }
+
+    const bytes = new Uint8Array(await resp.arrayBuffer());
+    if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+        if (typeof DecompressionStreamImpl !== "function") {
+            throw new Error("Browser does not support DecompressionStream for gzipped kernel");
+        }
+        const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(bytes);
+                controller.close();
+            },
+        }).pipeThrough(new DecompressionStreamImpl("gzip"));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+
+    return bytes;
+}
+
 const defaultModuleLoader: UnkernelModuleLoader = async () => {
     const modulePath = UNKERNEL_MODULE_PATH;
-    return import(/* @vite-ignore */ /* webpackIgnore: true */ modulePath) as Promise<UnkernelWebModule>;
+    return (await import(
+        /* @vite-ignore */ /* webpackIgnore: true */ modulePath
+    )) as UnkernelWebModule;
 };
 
 let moduleLoader: UnkernelModuleLoader = defaultModuleLoader;
@@ -125,23 +268,7 @@ export function buildWispUrl(
     loc?: Pick<Location, "protocol" | "host">
 ): string {
     const encodedId = encodeURIComponent(String(portalId));
-    if (loc) {
-        const scheme = loc.protocol === "https:" ? "wss" : "ws";
-        return `${scheme}://${loc.host}/portals/wisp/ws?portal_id=${encodedId}`;
-    }
-
-    const apiEndpoint =
-        typeof process !== "undefined" ? process.env?.REACT_APP_API_ENDPOINT?.trim() : "";
-    if (apiEndpoint) {
-        try {
-            const parsed = new URL(apiEndpoint);
-            const scheme = parsed.protocol === "https:" ? "wss" : "ws";
-            return `${scheme}://${parsed.host}/portals/wisp/ws?portal_id=${encodedId}`;
-        } catch {
-        }
-    }
-
-    const activeLoc = typeof window !== "undefined" ? window.location : undefined;
+    const activeLoc = loc ?? (typeof window !== "undefined" ? window.location : undefined);
     const scheme = activeLoc?.protocol === "https:" ? "wss" : "ws";
     const host = activeLoc?.host || "localhost";
     return `${scheme}://${host}/portals/wisp/ws?portal_id=${encodedId}`;
@@ -155,7 +282,10 @@ export async function checkGhostSupport(): Promise<UnkernelSupportResult> {
 export async function createGhostKernel(
     opts: GhostBootOptions
 ): Promise<UnkernelInstance> {
-    const mod = await loadUnkernelModule();
+    const [mod, kernel] = await Promise.all([
+        loadUnkernelModule(),
+        loadKernelSource(UNKERNEL_KERNEL_PATH, opts.signal),
+    ]);
     const wispUrl = buildWispUrl(opts.portalId, opts.location);
 
     const net: GhostNetSpec = {
@@ -168,7 +298,7 @@ export async function createGhostKernel(
 
     const config: GhostCreateKernelConfig = {
         worker: true,
-        kernel: UNKERNEL_KERNEL_PATH,
+        kernel,
         distro: UNKERNEL_DISTRO_PATH,
         memoryMiB: opts.memoryMiB ?? DEFAULT_GHOST_MEMORY_MIB,
         net,
