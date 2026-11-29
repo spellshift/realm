@@ -108,18 +108,35 @@ function getDecompressionStream(): DecompressionStreamCtor | undefined {
         .DecompressionStream;
 }
 
-function hasGzipMagic(chunks: Uint8Array[]): boolean {
-    let first = -1;
+function collectHeaderBytes(chunks: Uint8Array[], maxBytes: number): Uint8Array {
+    const out = new Uint8Array(maxBytes);
+    let offset = 0;
     for (const chunk of chunks) {
-        for (let i = 0; i < chunk.length; i++) {
-            if (first === -1) {
-                first = chunk[i];
-            } else {
-                return first === 0x1f && chunk[i] === 0x8b;
-            }
+        for (let i = 0; i < chunk.length && offset < maxBytes; i++) {
+            out[offset++] = chunk[i];
         }
     }
-    return false;
+    return out.subarray(0, offset);
+}
+
+function detectKernelFormat(header: Uint8Array, url: string): "gzip" | "wasm" {
+    if (header.length < 4) {
+        throw new Error(
+            `Invalid kernel asset ${url}: empty or truncated response (${header.length} bytes)`
+        );
+    }
+    if (header[0] === 0x1f && header[1] === 0x8b) {
+        return "gzip";
+    }
+    if (
+        header[0] === 0x00 &&
+        header[1] === 0x61 &&
+        header[2] === 0x73 &&
+        header[3] === 0x6d
+    ) {
+        return "wasm";
+    }
+    throw new Error(`Invalid kernel asset ${url}: expected gzip or WebAssembly magic bytes`);
 }
 
 function releaseReaderLock(reader: ReadableStreamDefaultReader<Uint8Array>): void {
@@ -148,7 +165,7 @@ export async function loadKernelSource(
         let initialDone = false;
 
         try {
-            while (collectedBytes < 2) {
+            while (collectedBytes < 4) {
                 const { value, done } = await reader.read();
                 if (done) {
                     initialDone = true;
@@ -167,13 +184,26 @@ export async function loadKernelSource(
             throw err;
         }
 
-        const isGzip = hasGzipMagic(initialChunks);
+        let format: "gzip" | "wasm";
+        try {
+            format = detectKernelFormat(collectHeaderBytes(initialChunks, 4), url);
+        } catch (err) {
+            void reader
+                .cancel()
+                .catch(() => {})
+                .finally(() => releaseReaderLock(reader));
+            throw err;
+        }
+
+        const isGzip = format === "gzip";
         if (isGzip && typeof DecompressionStreamImpl !== "function") {
             void reader
                 .cancel()
                 .catch(() => {})
                 .finally(() => releaseReaderLock(reader));
-            throw new Error("Browser does not support DecompressionStream for gzipped kernel");
+            throw new Error(
+                `Browser does not support DecompressionStream for gzipped kernel ${url}`
+            );
         }
 
         let chunkIndex = 0;
@@ -222,9 +252,12 @@ export async function loadKernelSource(
     }
 
     const bytes = new Uint8Array(await resp.arrayBuffer());
-    if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const format = detectKernelFormat(bytes.subarray(0, 4), url);
+    if (format === "gzip") {
         if (typeof DecompressionStreamImpl !== "function") {
-            throw new Error("Browser does not support DecompressionStream for gzipped kernel");
+            throw new Error(
+                `Browser does not support DecompressionStream for gzipped kernel ${url}`
+            );
         }
         const stream = new ReadableStream<Uint8Array>({
             start(controller) {

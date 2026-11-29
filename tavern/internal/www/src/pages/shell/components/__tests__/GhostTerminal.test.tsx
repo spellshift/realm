@@ -527,4 +527,153 @@ describe("GhostTerminal integration", () => {
 
         expect(stopSpy).toHaveBeenCalledTimes(1);
     });
+
+    it("boots cleanly when portalId starts at 0 then becomes positive, and stays read-only after portal closure", async () => {
+        const ptyFixture = createMockPtyFixture();
+        const stopSpy = vi.fn(async () => ({ code: 0, kind: "stopped", reason: "portal_closed" }));
+        const createKernelSpy = vi.fn(
+            async (_opts: GhostCreateKernelConfig): Promise<UnkernelInstance> => ({
+                spawn: vi.fn(async () => ptyFixture.pty),
+                stop: stopSpy,
+            })
+        );
+
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({
+                ok: true,
+                wasm: true,
+                bigint: true,
+                jspi: true,
+                problems: [],
+            }),
+            createKernel: createKernelSpy,
+        }));
+
+        const statuses: string[] = [];
+        const { rerender, unmount } = render(
+            <GhostTerminal
+                portalId={0}
+                isActive={true}
+                onStatusChange={(s) => statuses.push(s)}
+            />
+        );
+
+        await waitFor(() => {
+            expect(statuses).toEqual(["disconnected"]);
+        });
+        expect(createKernelSpy).not.toHaveBeenCalled();
+
+        rerender(
+            <GhostTerminal
+                portalId={42}
+                isActive={true}
+                onStatusChange={(s) => statuses.push(s)}
+            />
+        );
+
+        await waitFor(() => {
+            expect(statuses).toEqual(["disconnected", "connecting", "connected"]);
+        });
+        expect(createKernelSpy).toHaveBeenCalledTimes(1);
+        expect(createKernelSpy.mock.calls[0][0].net.backend.servers).toContain("portal_id=42");
+
+        rerender(
+            <GhostTerminal
+                portalId={0}
+                isActive={true}
+                onStatusChange={(s) => statuses.push(s)}
+            />
+        );
+
+        await waitFor(() => {
+            expect(statuses).toEqual(["disconnected", "connecting", "connected", "disconnected"]);
+        });
+        expect(stopSpy).toHaveBeenCalledTimes(1);
+
+        rerender(
+            <GhostTerminal
+                portalId={99}
+                isActive={true}
+                onStatusChange={(s) => statuses.push(s)}
+            />
+        );
+
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        expect(createKernelSpy).toHaveBeenCalledTimes(1);
+        expect(terminalRecords[0].disposed).toBe(false);
+
+        unmount();
+    });
+
+    it("rejects empty or corrupt kernel responses with an error naming UNKERNEL_KERNEL_PATH", async () => {
+        const createKernelSpy = vi.fn();
+
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({
+                ok: true,
+                wasm: true,
+                bigint: true,
+                jspi: true,
+                problems: [],
+            }),
+            createKernel: createKernelSpy,
+        }));
+
+        fetchSpy.mockImplementationOnce(
+            async () =>
+                new Response(
+                    new ReadableStream<Uint8Array>({
+                        start(controller) {
+                            controller.close();
+                        },
+                    }),
+                    { status: 200 }
+                )
+        );
+
+        const emptyStatuses: string[] = [];
+        const firstRender = render(
+            <GhostTerminal
+                portalId={42}
+                isActive={true}
+                onStatusChange={(s) => emptyStatuses.push(s)}
+            />
+        );
+
+        await waitFor(() => {
+            expect(emptyStatuses).toEqual(["connecting", "disconnected"]);
+        });
+        expect(createKernelSpy).not.toHaveBeenCalled();
+        expect(terminalRecords[0].writes.join("")).toContain(UNKERNEL_KERNEL_PATH);
+        firstRender.unmount();
+
+        fetchSpy.mockImplementationOnce(
+            async () =>
+                new Response(
+                    new ReadableStream<Uint8Array>({
+                        start(controller) {
+                            controller.enqueue(new TextEncoder().encode("<!doctype html>"));
+                            controller.close();
+                        },
+                    }),
+                    { status: 200, headers: { "Content-Type": "text/html" } }
+                )
+        );
+
+        const corruptStatuses: string[] = [];
+        const secondRender = render(
+            <GhostTerminal
+                portalId={42}
+                isActive={true}
+                onStatusChange={(s) => corruptStatuses.push(s)}
+            />
+        );
+
+        await waitFor(() => {
+            expect(corruptStatuses).toEqual(["connecting", "disconnected"]);
+        });
+        expect(createKernelSpy).not.toHaveBeenCalled();
+        expect(terminalRecords[1].writes.join("")).toContain(UNKERNEL_KERNEL_PATH);
+        secondRender.unmount();
+    });
 });

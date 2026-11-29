@@ -140,3 +140,47 @@ func TestWWWUnkernelAssetRangesAndMIMETypes(t *testing.T) {
 	defer dirResp.Body.Close()
 	assert.Equal(t, http.StatusNotFound, dirResp.StatusCode)
 }
+
+func TestWWWEmbeddedUnkernelAssets(t *testing.T) {
+	srv := httptest.NewServer(www.NewHandler())
+	defer srv.Close()
+
+	for _, jsPath := range []string{
+		"/wasm/unkernel/web.mjs",
+		"/wasm/unkernel/_chunks/core.mjs",
+	} {
+		resp, err := srv.Client().Get(srv.URL + jsPath)
+		require.NoError(t, err)
+		body, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		require.NoError(t, readErr)
+		assert.Equal(t, http.StatusOK, resp.StatusCode, jsPath)
+		assert.Equal(t, "application/javascript", resp.Header.Get("Content-Type"), jsPath)
+		assert.NotEmpty(t, body, jsPath)
+	}
+
+	gzResp, err := srv.Client().Get(srv.URL + "/wasm/unkernel/unkernel.wasm.gz")
+	require.NoError(t, err)
+	gzBody, err := io.ReadAll(gzResp.Body)
+	gzResp.Body.Close()
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, gzResp.StatusCode)
+	assert.Equal(t, "application/octet-stream", gzResp.Header.Get("Content-Type"))
+	assert.Empty(t, gzResp.Header.Get("Content-Encoding"))
+	require.GreaterOrEqual(t, len(gzBody), 2)
+	assert.Equal(t, []byte{0x1f, 0x8b}, gzBody[:2])
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/wasm/unkernel/alpine.erofs", nil)
+	require.NoError(t, err)
+	req.Header.Set("Range", "bytes=0-63")
+
+	erofsResp, err := srv.Client().Do(req)
+	require.NoError(t, err)
+	erofsBody, err := io.ReadAll(erofsResp.Body)
+	erofsResp.Body.Close()
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusPartialContent, erofsResp.StatusCode)
+	assert.Equal(t, "bytes", erofsResp.Header.Get("Accept-Ranges"))
+	assert.Equal(t, "application/octet-stream", erofsResp.Header.Get("Content-Type"))
+	assert.Len(t, erofsBody, 64)
+}

@@ -19,7 +19,7 @@ type Handler struct {
 	fs fs.FS
 }
 
-//go:embed build
+//go:embed build build/wasm/unkernel/_chunks
 var Content embed.FS
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -33,7 +33,9 @@ interface GhostSession {
     pty: UnkernelPty | null;
     reader: ReadableStreamDefaultReader<Uint8Array> | null;
     lastSentSize: { cols: number; rows: number };
+    hasStarted: boolean;
     cancelled: boolean;
+    scheduleStart: (targetPortalId: number) => void;
     teardown: (reason: string) => void;
 }
 
@@ -178,7 +180,9 @@ export function useGhostTerminal({
             pty: null,
             reader: null,
             lastSentSize: { cols: 0, rows: 0 },
+            hasStarted: false,
             cancelled: false,
+            scheduleStart: () => {},
             teardown: () => {},
         };
 
@@ -244,11 +248,10 @@ export function useGhostTerminal({
             syncPtyDimensions(session.pty, session.lastSentSize, cols, rows);
         });
 
-        const startGhostShell = async () => {
-            const initialPortalId = portalIdRef.current;
+        const startGhostShell = async (initialPortalId: number) => {
             if (!initialPortalId || initialPortalId <= 0) {
                 term.options.cursorBlink = false;
-                term.write("\x1b[31m[-] No active portal available for Ghost Shell\x1b[0m\r\n");
+                term.write("\x1b[90m[*] Waiting for active portal...\x1b[0m\r\n");
                 reportStatusRef.current("disconnected");
                 return;
             }
@@ -409,10 +412,38 @@ export function useGhostTerminal({
             }
         };
 
-        startTimer = setTimeout(() => {
-            startTimer = null;
-            void startGhostShell();
-        }, 0);
+        session.scheduleStart = (targetPortalId: number) => {
+            if (session.cancelled || session.hasStarted || targetPortalId <= 0) {
+                return;
+            }
+            if (startTimer !== null) {
+                clearTimeout(startTimer);
+                startTimer = null;
+            }
+            startTimer = setTimeout(() => {
+                startTimer = null;
+                if (session.cancelled || session.hasStarted) return;
+                session.hasStarted = true;
+                void startGhostShell(targetPortalId);
+            }, 0);
+        };
+
+        if (portalIdRef.current > 0) {
+            session.scheduleStart(portalIdRef.current);
+        } else {
+            startTimer = setTimeout(() => {
+                startTimer = null;
+                if (session.cancelled || session.hasStarted) return;
+                if (portalIdRef.current > 0) {
+                    session.hasStarted = true;
+                    void startGhostShell(portalIdRef.current);
+                    return;
+                }
+                term.options.cursorBlink = false;
+                term.write("\x1b[90m[*] Waiting for active portal...\x1b[0m\r\n");
+                reportStatusRef.current("disconnected");
+            }, 0);
+        }
 
         return () => {
             session.teardown("unmounted");
@@ -436,6 +467,10 @@ export function useGhostTerminal({
     useEffect(() => {
         const prevPortalId = prevPortalIdRef.current;
         prevPortalIdRef.current = portalId;
+        if (prevPortalId <= 0 && portalId > 0) {
+            activeSessionRef.current?.scheduleStart(portalId);
+            return;
+        }
         if (prevPortalId > 0 && (!portalId || portalId <= 0)) {
             activeSessionRef.current?.teardown("portal_closed");
             const term = termInstance.current;
