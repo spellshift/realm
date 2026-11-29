@@ -19,7 +19,7 @@ import (
 	"realm.pub/tavern/internal/logging"
 )
 
-const maxRedirectorEnrollBody = 1 << 20
+const maxRedirectorEnrollBody = 1 << 20 // 1MiB
 
 var redirectorAuthLog = logging.For("redirector.auth")
 
