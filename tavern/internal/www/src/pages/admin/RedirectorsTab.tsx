@@ -1,7 +1,7 @@
 import { gql, useMutation, useQuery } from "@apollo/client";
-import { Switch } from "@chakra-ui/react";
 import AlertError from "../../components/tavern-base-ui/AlertError";
 import Badge from "../../components/tavern-base-ui/badge/Badge";
+import Button from "../../components/tavern-base-ui/button/Button";
 
 export const GET_REDIRECTORS = gql`
     query AdminRedirectors {
@@ -48,7 +48,7 @@ export const RedirectorsTab = () => {
             });
             await refetch();
         } catch {
-            // The mutation error is rendered below; keep the switch at server state.
+            // The mutation error is rendered below; keep the action at server state.
         }
     };
 
@@ -69,15 +69,15 @@ export const RedirectorsTab = () => {
                                     {redirector.online ? "Online" : "Offline"}
                                 </Badge>
                             </div>
-                            <label className="flex items-center gap-2 text-sm text-gray-700">
-                                <span>Enabled</span>
-                                <Switch
-                                    aria-label={`Enable redirector for ${redirector.domains.join(", ")}`}
-                                    isChecked={redirector.enabled}
-                                    isDisabled={saving}
-                                    onChange={() => void toggle(redirector)}
-                                />
-                            </label>
+                            <Button
+                                aria-label={`${redirector.enabled ? "Disable" : "Enable"} redirector for ${redirector.domains.join(", ")}`}
+                                buttonVariant="outline"
+                                buttonStyle={{ color: redirector.enabled ? "red" : "gray", size: "sm" }}
+                                disabled={saving}
+                                onClick={() => void toggle(redirector)}
+                            >
+                                {redirector.enabled ? "Disable" : "Enable"}
+                            </Button>
                         </div>
                         <ul className="flex flex-col gap-1 break-all">
                             {redirector.domains.map((domain) => <li key={domain} className="text-gray-900">{domain}</li>)}
