@@ -110,7 +110,7 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
             isDragging ? chipBgClass : ""
           }`}
         >
-          <ShellTooltip label={`${hostName} — Switch sessions`} placement="bottom">
+          <ShellTooltip label="Switch Sessions" placement="bottom">
             <button
               type="button"
               data-testid={`host-cluster-toggle-${hostId}`}
@@ -179,9 +179,7 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
             />
           ) : (
             <ShellTooltip
-              label={`Quick switch to ${displayedTab.hostName} · ${displayedLabel}${
-                displayedTab.principal ? ` (${displayedTab.principal})` : ""
-              }${displayedTab.offline || displayedTab.closedAt ? " — Offline / closed" : ""}`}
+              label={`Switch to ${displayedLabel}`}
               placement="bottom"
             >
               <button
@@ -223,7 +221,7 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
           )}
 
           {!isEditingDisplayed && (
-            <ShellTooltip label={`Close ${displayedLabel}`} placement="bottom">
+            <ShellTooltip label="Close" placement="bottom">
               <span className="ml-0.5 inline-flex shrink-0">
                 <button
                   type="button"

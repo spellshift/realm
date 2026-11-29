@@ -3,6 +3,8 @@ import {
   formatPivotTabLabel,
   hasPivotActivity,
   isBeaconOnline,
+  isValidIpv4,
+  isValidIpv6,
 } from "./networkGraphUtils";
 import { isPrivilegedPrincipal } from "../../../components/hosts-tree/hostsTreeUtils";
 import { getEnumKey } from "../../../utils/utils";
@@ -519,23 +521,7 @@ export interface NetworkHostDraft {
   openPorts: number[];
 }
 
-export function isValidIpv4(candidate: string): boolean {
-  const parts = candidate.split(".");
-  if (parts.length !== 4) return false;
-  return parts.every((part) => {
-    if (!/^\d{1,3}$/.test(part)) return false;
-    if (part.length > 1 && part.startsWith("0")) return false;
-    const n = Number(part);
-    return n >= 0 && n <= 255;
-  });
-}
-
-export function isValidIpv6(candidate: string): boolean {
-  const cleaned = candidate.replace(/^\[|\]$/g, "");
-  const colonCount = (cleaned.match(/:/g) || []).length;
-  if (colonCount < 2 || cleaned.includes(":::")) return false;
-  return /^[0-9a-fA-F:.]+$/.test(cleaned);
-}
+export { isValidIpv4, isValidIpv6 };
 
 export function parseNetworkHostDraftFromQuery(rawQuery: string): NetworkHostDraft {
   const trimmed = rawQuery.trim();

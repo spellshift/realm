@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CornerDownRight, Plus, SquareTerminal } from "lucide-react";
+import { CornerDownRight, Monitor, Plus, SquareTerminal } from "lucide-react";
 import eldritchLogo from "../../../assets/eldrich.png";
 import { KnowledgeHostItem } from "../hooks/useShellData";
 import {
@@ -182,10 +182,11 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
         onCreateNetworkHost?.(draftToUse);
         onClose();
       }}
-      className="w-full px-3 py-2.5 flex items-center gap-2.5 text-left hover:bg-[#232838] transition-colors"
+      className="group w-full px-3 py-2.5 flex items-center gap-2.5 text-left hover:bg-[#232838] transition-colors"
     >
-      <span className="w-6 h-6 rounded bg-purple-600/15 border border-purple-500/35 flex items-center justify-center shrink-0">
-        <Plus className="w-3.5 h-3.5 text-purple-300" />
+      <span className="relative inline-flex items-center justify-center shrink-0 text-purple-300">
+        <Monitor className="w-4 h-4" />
+        <Plus className="w-2.5 h-2.5 absolute -top-1 -right-1 bg-[#181b24] group-hover:bg-[#232838] rounded-full stroke-[2.5]" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="font-medium text-white truncate">{headline}</div>
@@ -257,7 +258,7 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
           renderCreateNetworkHostRow(
             networkHostDraft,
             <>
-              Create NetworkHost{" "}
+              Create Host{" "}
               <span className="font-mono text-purple-300">{trimmedQuery}</span>
             </>,
             draftPreview
@@ -271,7 +272,7 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
               {showFooterCreateOption &&
                 renderCreateNetworkHostRow(
                   networkHostDraft || EMPTY_NETWORK_HOST_DRAFT,
-                  "Create NetworkHost",
+                  "Create Host",
                   "Add a pivot target host"
                 )}
             </>
@@ -327,11 +328,11 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
                   networkHostDraft || EMPTY_NETWORK_HOST_DRAFT,
                   networkHostDraft ? (
                     <>
-                      Create NetworkHost{" "}
+                      Create Host{" "}
                       <span className="font-mono text-purple-300">{trimmedQuery}</span>
                     </>
                   ) : (
-                    "Create NetworkHost"
+                    "Create Host"
                   ),
                   networkHostDraft ? draftPreview : "Add a pivot target host"
                 )}
@@ -384,7 +385,7 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
               renderCreateNetworkHostRow(
                 networkHostDraft,
                 <>
-                  Create NetworkHost{" "}
+                  Create Host{" "}
                   <span className="font-mono text-purple-300">{trimmedQuery}</span>
                 </>,
                 draftPreview

@@ -1,6 +1,7 @@
 import React from "react";
 import { AdjustmentsHorizontalIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { X } from "lucide-react";
+import { inferFilterFieldFromSearch } from "../../pages/shell/utils/networkGraphUtils";
 import { ButtonDialogPopover } from "../ButtonDialogPopover";
 
 export type HostsFilterTheme = "dark" | "light";
@@ -136,6 +137,22 @@ export const HostsFilterPopover: React.FC<HostsFilterPopoverProps> = ({
         });
     };
 
+    const handlePopoverOpen = () => {
+        const trimmedQuick = quickValue.trim();
+        if (!trimmedQuick) {
+            return;
+        }
+        const targetField = inferFilterFieldFromSearch(trimmedQuick);
+        if (filters[targetField].trim()) {
+            return;
+        }
+        onChange({
+            ...filters,
+            quickSearch: "",
+            [targetField]: trimmedQuick,
+        });
+    };
+
     return (
         <div className={`px-3 py-2 border-b ${styles.barBorder} space-y-2`}>
             <div className="flex items-center gap-2">
@@ -173,6 +190,7 @@ export const HostsFilterPopover: React.FC<HostsFilterPopoverProps> = ({
                     buttonTestId="hosts-tree-filters-button"
                     panelTestId="hosts-tree-filters-popover"
                     panelWidthPx={320}
+                    onOpen={handlePopoverOpen}
                 >
                     <div className="flex flex-col gap-3">
                         <div className="flex items-center justify-between border-b border-gray-700/30 pb-2">

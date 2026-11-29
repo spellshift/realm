@@ -3,8 +3,10 @@ import {
     ChevronDown,
     ChevronUp,
     CornerDownRight,
+    KeyRound,
     Monitor,
     Network,
+    Plus,
     SquareTerminal,
     Terminal,
     User,
@@ -13,6 +15,8 @@ import {
 import PlaceholderUser from "../../assets/PlaceholderUser.png";
 import HostPlatformIcon from "../../pages/shell/components/HostPlatformIcon";
 import ShellTooltip from "../../pages/shell/components/ShellTooltip";
+import CredentialModal from "../../pages/shell/components/graph/CredentialModal";
+import HostModal from "../../pages/shell/components/graph/HostModal";
 import {
     KnowledgeBeaconItem,
     KnowledgeCredentialItem,
@@ -61,6 +65,7 @@ interface ThemePalette {
     headerTitle: string;
     headerIcon: string;
     closeBtn: string;
+    addBadgeBg: string;
     cardBadgeBg: string;
     currentCardBadgeBg: string;
     emptyText: string;
@@ -73,7 +78,6 @@ interface ThemePalette {
     rowSubtitle: string;
     hostIcon: string;
     networkHostIcon: string;
-    currentSelectorBar: string;
     branchLine: string;
     shellTag: string;
     ptyTag: string;
@@ -89,7 +93,6 @@ interface ThemePalette {
     statusOfflineDot: string;
     ptyButtonEnabled: string;
     ptyButtonDisabled: string;
-    footer: string;
 }
 
 const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
@@ -99,20 +102,20 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
         headerTitle: "text-gray-100",
         headerIcon: "text-gray-400",
         closeBtn: "text-gray-400 hover:text-white hover:bg-gray-800",
+        addBadgeBg: "bg-gray-900 group-hover:bg-gray-800",
         cardBadgeBg: "bg-[#151924]",
-        currentCardBadgeBg: "bg-[#151924]",
+        currentCardBadgeBg: "bg-[#151a27]",
         emptyText: "text-gray-400",
         clearFilterBtn: "text-purple-400 hover:text-purple-300",
         card: "rounded-lg border border-[#252d3d] bg-[#151924] px-3 py-2.5 space-y-2 transition-colors hover:border-[#374151] hover:bg-[#191f2d]",
         currentCard:
-            "rounded-lg border border-purple-500/35 bg-[#151924] px-3 py-2.5 space-y-2 transition-colors hover:border-purple-400/50",
+            "rounded-lg border border-[#252d3d] border-l-2 border-l-purple-400 bg-[#151a27] pl-[11px] pr-3 py-2.5 space-y-2 transition-colors hover:border-[#374151] hover:border-l-purple-400 hover:bg-[#191f2d]",
         sectionHeading: "text-[11px] font-semibold uppercase tracking-wider text-gray-400",
         rowHover: "hover:bg-gray-800/70",
         rowTitle: "text-gray-100",
         rowSubtitle: "text-gray-400",
         hostIcon: "text-gray-400",
         networkHostIcon: "text-purple-400",
-        currentSelectorBar: "bg-purple-400",
         branchLine: "border-gray-700/80",
         shellTag: "text-purple-400",
         ptyTag: "text-purple-300",
@@ -128,7 +131,6 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
         statusOfflineDot: "bg-red-500",
         ptyButtonEnabled: "text-gray-300 hover:text-white hover:bg-gray-700/80",
         ptyButtonDisabled: "text-gray-600 opacity-50 cursor-not-allowed",
-        footer: "text-gray-500 border-gray-800",
     },
     light: {
         container: "bg-white border-gray-200 text-gray-900",
@@ -136,20 +138,20 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
         headerTitle: "text-gray-900",
         headerIcon: "text-gray-600",
         closeBtn: "text-gray-500 hover:text-gray-900 hover:bg-gray-100",
+        addBadgeBg: "bg-white group-hover:bg-gray-100",
         cardBadgeBg: "bg-gray-50",
         currentCardBadgeBg: "bg-purple-50",
         emptyText: "text-gray-500",
         clearFilterBtn: "text-purple-700 hover:text-purple-800",
         card: "rounded-lg border border-gray-200 bg-gray-50/75 px-3 py-2.5 space-y-2 transition-colors hover:border-gray-300 hover:bg-gray-100/80",
         currentCard:
-            "rounded-lg border border-purple-300 bg-purple-50/40 px-3 py-2.5 space-y-2 transition-colors hover:border-purple-400",
+            "rounded-lg border border-gray-200 border-l-2 border-l-purple-600 bg-purple-50/40 pl-[11px] pr-3 py-2.5 space-y-2 transition-colors hover:border-gray-300 hover:border-l-purple-600",
         sectionHeading: "text-[11px] font-semibold uppercase tracking-wider text-gray-500",
         rowHover: "hover:bg-gray-200/60",
         rowTitle: "text-gray-900",
         rowSubtitle: "text-gray-500",
         hostIcon: "text-gray-600",
         networkHostIcon: "text-purple-600",
-        currentSelectorBar: "bg-purple-600",
         branchLine: "border-gray-300",
         shellTag: "text-purple-700",
         ptyTag: "text-purple-700",
@@ -165,7 +167,6 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
         statusOfflineDot: "bg-red-500",
         ptyButtonEnabled: "text-gray-600 hover:text-gray-900 hover:bg-gray-200/70",
         ptyButtonDisabled: "text-gray-400 opacity-50 cursor-not-allowed",
-        footer: "text-gray-500 border-gray-200",
     },
 };
 
@@ -560,6 +561,7 @@ const HostOverviewCard: React.FC<{
         <div
             data-testid={`hosts-tree-host-${node.key}`}
             data-host-kind={isNetworkHost ? "network-host" : "beacon-host"}
+            data-current-host={node.isCurrentHost ? "true" : undefined}
             className={node.isCurrentHost ? palette.currentCard : palette.card}
         >
             <div className="w-full flex items-center justify-between gap-2">
@@ -568,18 +570,7 @@ const HostOverviewCard: React.FC<{
                     onClick={() => onSelectHost(node)}
                     className={`flex items-center gap-2 min-w-0 flex-1 text-left px-1 py-0.5 rounded-md transition-colors ${palette.rowHover}`}
                 >
-                    {node.isCurrentHost ? (
-                        <span className="inline-flex items-center gap-1.5 shrink-0">
-                            <span
-                                data-testid="hosts-tree-current-indicator"
-                                aria-hidden="true"
-                                className={`w-0.5 h-3.5 rounded-full ${palette.currentSelectorBar}`}
-                            />
-                            {hostIcon}
-                        </span>
-                    ) : (
-                        hostIcon
-                    )}
+                    {hostIcon}
                     <span className={`text-xs font-semibold truncate ${palette.rowTitle}`}>
                         {node.name}
                     </span>
@@ -771,6 +762,8 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
     onClosePivot,
     closingPivotIds = [],
     onOpenSshWithTarget,
+    onAddHost,
+    onAddCredential,
     onClose,
     showHeader = true,
     className = "",
@@ -1049,9 +1042,53 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                     data-testid="hosts-tree-network-hosts-section"
                     className={`flex-1 basis-0 min-h-0 flex flex-col border-t ${palette.headerBorder}`}
                 >
-                    <div className="px-3 pt-2.5 pb-1.5 shrink-0 flex items-center gap-1.5">
-                        <CornerDownRight className={`w-3.5 h-3.5 ${palette.networkHostIcon}`} />
-                        <span className={palette.sectionHeading}>Discovered Hosts</span>
+                    <div className="px-3 pt-2.5 pb-1.5 shrink-0 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                            <CornerDownRight className={`w-3.5 h-3.5 ${palette.networkHostIcon}`} />
+                            <span className={palette.sectionHeading}>Discovered Hosts</span>
+                        </div>
+                        {(onAddHost || onAddCredential) && (
+                            <div className="flex items-center gap-1 shrink-0">
+                                {onAddHost && (
+                                    <ShellTooltip label="New Host" placement="top">
+                                        <button
+                                            type="button"
+                                            onClick={onAddHost}
+                                            data-testid="hosts-tree-add-button"
+                                            aria-label="New Host"
+                                            className={`group inline-flex items-center justify-center p-1 rounded-md transition-colors ${palette.closeBtn}`}
+                                        >
+                                            <span className="relative inline-flex items-center justify-center">
+                                                <Monitor className="w-4 h-4" />
+                                                <Plus
+                                                    data-testid="hosts-tree-add-plus-icon"
+                                                    className={`w-2.5 h-2.5 absolute -top-1 -right-1 ${palette.addBadgeBg} rounded-full stroke-[2.5] transition-colors`}
+                                                />
+                                            </span>
+                                        </button>
+                                    </ShellTooltip>
+                                )}
+                                {onAddCredential && (
+                                    <ShellTooltip label="New Credential" placement="top">
+                                        <button
+                                            type="button"
+                                            onClick={onAddCredential}
+                                            data-testid="hosts-tree-add-credential-button"
+                                            aria-label="New Credential"
+                                            className={`group inline-flex items-center justify-center p-1 rounded-md transition-colors ${palette.closeBtn}`}
+                                        >
+                                            <span className="relative inline-flex items-center justify-center">
+                                                <KeyRound className="w-4 h-4" />
+                                                <Plus
+                                                    data-testid="hosts-tree-add-credential-plus-icon"
+                                                    className={`w-2.5 h-2.5 absolute -top-1 -right-1 ${palette.addBadgeBg} rounded-full stroke-[2.5] transition-colors`}
+                                                />
+                                            </span>
+                                        </button>
+                                    </ShellTooltip>
+                                )}
+                            </div>
+                        )}
                     </div>
                     <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-2.5 space-y-2.5 select-text shell-scrollbar">
                         {networkHostNodes.length > 0 ? (
@@ -1085,10 +1122,6 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                     </div>
                 </section>
             </div>
-
-            <div className={`px-3 py-1.5 border-t text-[11px] shrink-0 ${palette.footer}`}>
-                Select a host, shell, pivot, or PTY
-            </div>
         </div>
     );
 };
@@ -1103,17 +1136,24 @@ export interface HostsTreeDrawerProps
         credential: KnowledgeCredentialItem,
         targetHostId?: string
     ) => void;
+    onAddHost?: () => void;
+    onAddCredential?: () => void;
 }
 
 export const HostsTreeDrawer: React.FC<HostsTreeDrawerProps> = ({
     isOpen,
     onClose,
     theme = "dark",
-    availableCredentials: _availableCredentials,
-    onHostSaved: _onHostSaved,
-    onCredentialCreated: _onCredentialCreated,
+    availableCredentials = [],
+    onHostSaved,
+    onCredentialCreated,
+    onAddHost,
+    onAddCredential,
     ...treeProps
 }) => {
+    const [hostModalOpen, setHostModalOpen] = useState(false);
+    const [credentialModalOpen, setCredentialModalOpen] = useState(false);
+
     if (!isOpen) {
         return null;
     }
@@ -1130,8 +1170,34 @@ export const HostsTreeDrawer: React.FC<HostsTreeDrawerProps> = ({
                 {...treeProps}
                 theme={theme}
                 onClose={onClose}
+                onAddHost={onAddHost || (() => setHostModalOpen(true))}
+                onAddCredential={onAddCredential || (() => setCredentialModalOpen(true))}
                 showHeader={true}
             />
+            {hostModalOpen && (
+                <HostModal
+                    isOpen={hostModalOpen}
+                    onClose={() => setHostModalOpen(false)}
+                    initialHost={null}
+                    availableCredentials={availableCredentials}
+                    onHostSaved={(savedHost, mode) => {
+                        onHostSaved?.(savedHost, mode);
+                    }}
+                />
+            )}
+            {credentialModalOpen && (
+                <CredentialModal
+                    isOpen={credentialModalOpen}
+                    onClose={() => setCredentialModalOpen(false)}
+                    currentHostId={treeProps.currentHostId}
+                    currentHostName={treeProps.currentHostName}
+                    currentHostIp={treeProps.currentHostIp}
+                    hosts={treeProps.hosts}
+                    onCredentialCreated={(createdCred, targetHostId) => {
+                        onCredentialCreated?.(createdCred, targetHostId);
+                    }}
+                />
+            )}
         </aside>
     );
 };

@@ -1039,3 +1039,132 @@ export const buildUnifiedGraphData = ({
     };
 };
 
+export const isValidIpv4 = (candidate: string): boolean => {
+    const parts = candidate.split(".");
+    if (parts.length !== 4) {
+        return false;
+    }
+    return parts.every((part) => {
+        if (!/^\d{1,3}$/.test(part)) {
+            return false;
+        }
+        if (part.length > 1 && part.startsWith("0")) {
+            return false;
+        }
+        const n = Number(part);
+        return n >= 0 && n <= 255;
+    });
+};
+
+export const isValidIpv6 = (candidate: string): boolean => {
+    const cleaned = candidate.replace(/^\[|\]$/g, "");
+    const colonCount = (cleaned.match(/:/g) || []).length;
+    if (colonCount < 2 || cleaned.includes(":::")) {
+        return false;
+    }
+    return /^[0-9a-fA-F:.]+$/.test(cleaned);
+};
+
+const isPartialOrFullIpv4 = (candidate: string): boolean => {
+    if (isValidIpv4(candidate)) {
+        return true;
+    }
+    if (!candidate.includes(".")) {
+        return false;
+    }
+    const hasTrailingDot = candidate.endsWith(".");
+    const clean = hasTrailingDot ? candidate.slice(0, -1) : candidate;
+    if (!clean) {
+        return false;
+    }
+    const segments = clean.split(".");
+    const maxSegments = hasTrailingDot ? 3 : 4;
+    if (segments.length < 1 || segments.length > maxSegments) {
+        return false;
+    }
+    return segments.every((segment) => {
+        if (!/^\d{1,3}$/.test(segment)) {
+            return false;
+        }
+        if (segment.length > 1 && segment.startsWith("0")) {
+            return false;
+        }
+        const value = Number(segment);
+        return value >= 0 && value <= 255;
+    });
+};
+
+/**
+ * Classifies a quick search string as either an IP filter query ("ip") or a hostname/name query ("name").
+ * Supports full/partial IPv4, IPv6, CIDR subnets, host:port, and user@host targets.
+ */
+export const inferFilterFieldFromSearch = (rawQuery: string): "name" | "ip" => {
+    const trimmed = rawQuery.trim();
+    if (!trimmed) {
+        return "name";
+    }
+
+    const atIdx = trimmed.lastIndexOf("@");
+    const target = atIdx >= 0 ? trimmed.slice(atIdx + 1).trim() : trimmed;
+    if (!target) {
+        return "name";
+    }
+
+    let hostOrIp = target;
+    let cidrPrefix: number | null = null;
+    const slashIdx = target.indexOf("/");
+    if (slashIdx !== -1) {
+        const prefixStr = target.slice(slashIdx + 1);
+        if (!/^\d{1,3}$/.test(prefixStr)) {
+            return "name";
+        }
+        cidrPrefix = Number(prefixStr);
+        hostOrIp = target.slice(0, slashIdx);
+        if (!hostOrIp) {
+            return "name";
+        }
+    }
+
+    if (hostOrIp.startsWith("[")) {
+        const closeIdx = hostOrIp.indexOf("]");
+        if (closeIdx <= 1) {
+            return "name";
+        }
+        const after = hostOrIp.slice(closeIdx + 1);
+        if (after && !/^:\d{1,5}$/.test(after)) {
+            return "name";
+        }
+        hostOrIp = hostOrIp.slice(1, closeIdx);
+    } else if (cidrPrefix === null) {
+        const firstColon = hostOrIp.indexOf(":");
+        const lastColon = hostOrIp.lastIndexOf(":");
+        if (firstColon !== -1 && firstColon === lastColon) {
+            const portStr = hostOrIp.slice(lastColon + 1);
+            if (/^\d{1,5}$/.test(portStr)) {
+                const portNum = Number(portStr);
+                if (portNum >= 1 && portNum <= 65535) {
+                    if (lastColon === 0) {
+                        return "ip";
+                    }
+                    hostOrIp = hostOrIp.slice(0, lastColon);
+                }
+            }
+        }
+    }
+
+    if (isValidIpv6(hostOrIp)) {
+        if (cidrPrefix !== null && cidrPrefix > 128) {
+            return "name";
+        }
+        return "ip";
+    }
+
+    if (isPartialOrFullIpv4(hostOrIp)) {
+        if (cidrPrefix !== null && cidrPrefix > 32) {
+            return "name";
+        }
+        return "ip";
+    }
+
+    return "name";
+};

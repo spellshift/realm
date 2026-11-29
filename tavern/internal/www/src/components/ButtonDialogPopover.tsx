@@ -17,6 +17,7 @@ export interface ButtonDialogPopoverProps {
     buttonTestId?: string;
     panelTestId?: string;
     panelWidthPx?: number;
+    onOpen?: () => void;
 }
 
 export const ButtonDialogPopover = ({
@@ -28,6 +29,7 @@ export const ButtonDialogPopover = ({
     buttonTestId,
     panelTestId,
     panelWidthPx = 384,
+    onOpen,
 }: ButtonDialogPopoverProps) => {
     const [isOpen, setIsOpen] = useState(false)
     const [position, setPosition] = useState<Position>({ top: 0, left: 0 })
@@ -47,6 +49,9 @@ export const ButtonDialogPopover = ({
     }, [])
 
     const openDialog = (): void => {
+        if (!isOpen) {
+            onOpen?.();
+        }
         if (!isMobile) {
             const spacing = 8;
 

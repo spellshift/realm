@@ -33,8 +33,6 @@ interface ShellHeaderProps {
   onSendCtrlR: () => void;
   onClosePortal: () => void;
   onSpawnFreshShell?: () => void;
-  onNewHost?: () => void;
-  onNewCredential?: () => void;
   onReplayTutorial?: () => void;
   onToggleHistory?: () => void;
   historyOpen?: boolean;
@@ -73,8 +71,6 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
   onSendCtrlR,
   onClosePortal,
   onSpawnFreshShell,
-  onNewHost,
-  onNewCredential,
   onReplayTutorial,
   onToggleHistory,
   historyOpen = false,
@@ -211,8 +207,6 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
             onSendCtrlR={onSendCtrlR}
             onClosePortal={onClosePortal}
             onSpawnFreshShell={onSpawnFreshShell}
-            onNewHost={onNewHost}
-            onNewCredential={onNewCredential}
             onReplayTutorial={onReplayTutorial}
             sshModalOpenExternal={sshModalOpenExternal}
             sshModalInitialTarget={sshModalInitialTarget}

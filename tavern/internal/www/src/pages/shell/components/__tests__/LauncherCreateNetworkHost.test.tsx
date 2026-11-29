@@ -248,7 +248,7 @@ describe("HostClusterBar fixed + button, scrollbar hiding, and unmatched Network
     // 1. Unmatched IPv4
     fireEvent.change(searchInput, { target: { value: "10.9.9.9:22" } });
     const createBtn = screen.getByTestId("launcher-create-network-host");
-    expect(createBtn).toHaveTextContent("Create NetworkHost 10.9.9.9:22");
+    expect(createBtn).toHaveTextContent("Create Host 10.9.9.9:22");
     expect(createBtn).toHaveTextContent("IP: 10.9.9.9");
 
     fireEvent.click(createBtn);

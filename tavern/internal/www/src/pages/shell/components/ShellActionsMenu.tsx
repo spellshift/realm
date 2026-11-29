@@ -1,6 +1,6 @@
 import React, { Fragment, useState, useEffect } from "react";
 import { Menu, Transition } from "@headlessui/react";
-import { BookOpen, Compass, Share, Ellipsis, StopCircle, Search, RefreshCw, Bug, Monitor, KeyRound, Plus } from "lucide-react";
+import { BookOpen, Compass, Share, Ellipsis, StopCircle, Search, RefreshCw, Bug } from "lucide-react";
 import Button from "../../../components/tavern-base-ui/button/Button";
 import SshConnectionModal from "./SshConnectionModal";
 import { KnowledgeCredentialItem, KnowledgeHostItem } from "../hooks/useShellData";
@@ -15,8 +15,6 @@ interface ShellActionsMenuProps {
     onSendCtrlC: () => void;
     onSendCtrlR: () => void;
     onSpawnFreshShell?: () => void;
-    onNewHost?: () => void;
-    onNewCredential?: () => void;
     onReplayTutorial?: () => void;
     sshModalOpenExternal?: boolean;
     sshModalInitialTarget?: string;
@@ -38,8 +36,6 @@ const ShellActionsMenu: React.FC<ShellActionsMenuProps> = ({
     onSendCtrlC,
     onSendCtrlR,
     onSpawnFreshShell,
-    onNewHost,
-    onNewCredential,
     onReplayTutorial,
     sshModalOpenExternal,
     sshModalInitialTarget,
@@ -129,50 +125,6 @@ const ShellActionsMenu: React.FC<ShellActionsMenuProps> = ({
                                                         onClick={onSpawnFreshShell}
                                                     >
                                                         New Interpreter
-                                                    </Button>
-                                                )}
-                                            </Menu.Item>
-                                        )}
-
-                                        {onNewHost && (
-                                            <Menu.Item>
-                                                {() => (
-                                                    <Button
-                                                        buttonVariant="ghost"
-                                                        buttonStyle={{ color: "gray", size: "sm" }}
-                                                        data-testid="actions-menu-new-host"
-                                                        className="group w-full justify-start text-white hover:bg-gray-800"
-                                                        leftIcon={
-                                                            <span className="relative inline-flex items-center justify-center">
-                                                                <Monitor className="w-4 h-4" />
-                                                                <Plus className="w-2.5 h-2.5 absolute -top-1 -right-1 bg-gray-900 group-hover:bg-gray-800 rounded-full stroke-[2.5]" />
-                                                            </span>
-                                                        }
-                                                        onClick={onNewHost}
-                                                    >
-                                                        New Host
-                                                    </Button>
-                                                )}
-                                            </Menu.Item>
-                                        )}
-
-                                        {onNewCredential && (
-                                            <Menu.Item>
-                                                {() => (
-                                                    <Button
-                                                        buttonVariant="ghost"
-                                                        buttonStyle={{ color: "gray", size: "sm" }}
-                                                        data-testid="actions-menu-new-credential"
-                                                        className="group w-full justify-start text-white hover:bg-gray-800"
-                                                        leftIcon={
-                                                            <span className="relative inline-flex items-center justify-center">
-                                                                <KeyRound className="w-4 h-4" />
-                                                                <Plus className="w-2.5 h-2.5 absolute -top-1 -right-1 bg-gray-900 group-hover:bg-gray-800 rounded-full stroke-[2.5]" />
-                                                            </span>
-                                                        }
-                                                        onClick={onNewCredential}
-                                                    >
-                                                        New Credential
                                                     </Button>
                                                 )}
                                             </Menu.Item>
