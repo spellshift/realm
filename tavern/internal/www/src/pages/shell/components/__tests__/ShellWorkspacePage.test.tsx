@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MockedProvider } from "@apollo/client/testing";
 import { ChakraProvider } from "@chakra-ui/react";
+import { GraphQLError } from "graphql";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Shell from "../../index";
 import {
@@ -19,8 +20,35 @@ import {
   GET_SHELL_TOMES,
   GET_WORKSPACE_HOSTS,
 } from "../../graphql";
+import {
+  GET_BEACON_DETAIL_QUERY,
+  GET_BEACON_IDS_QUERY,
+} from "../../../host-details/beacon-tab/queries";
+import { GET_BEACON_FILTER_OPTIONS } from "../../../../components/beacon-filter-bar/constants";
+import { BeaconOrderField, OrderDirection, TableRowLimit } from "../../../../utils/enums";
 import { WORKSPACE_STORAGE_KEY } from "../../hooks/useShellWorkspace";
 import { AuthorizationContext } from "../../../../context/AuthorizationContext";
+
+vi.mock("@tanstack/react-virtual", async () => {
+  const { useRef } = await import("react");
+  return {
+    useVirtualizer: ({ count }: { count: number }) => {
+      const virtualizer = useRef<any>({});
+      Object.assign(virtualizer.current, {
+        getVirtualItems: () =>
+          Array.from({ length: count }, (_, index) => ({
+            index,
+            start: index * 73,
+            end: (index + 1) * 73,
+          })),
+        getTotalSize: () => count * 73,
+        measureElement: () => undefined,
+        range: { startIndex: 0, endIndex: Math.max(0, count - 1) },
+      });
+      return virtualizer.current;
+    },
+  };
+});
 
 const MOCK_EMPTY_ARR: any[] = [];
 const MOCK_PROMPT_POS = { top: 0, left: 0, width: 0, height: 0, visible: false };
@@ -32,9 +60,20 @@ const mockExecuteTrue = vi.fn(() => true);
 const mockGetInputs = () => "";
 
 vi.mock("../../hooks/useShellTerminal", () => ({
-  useShellTerminal: () => ({
+  useShellTerminal: (
+    shellId: string,
+    loading: boolean,
+    error: any,
+    shellData: any
+  ) => ({
     termRef: MOCK_TERM_REF,
-    connectionError: null,
+    connectionError:
+      !loading &&
+      error &&
+      !/could not resolve to a node|node not found/i.test(error?.message || "") &&
+      !shellData?.node?.id
+        ? `Failed to load shell: ${error.message}`
+        : null,
     completions: MOCK_EMPTY_ARR,
     showCompletions: false,
     completionPos: MOCK_COMPLETION_POS,
@@ -206,40 +245,41 @@ function makeWorkspaceHostsMock() {
 }
 
 function makeShellQueryMocks(shellId: string, hostId: string, hostName: string, beaconId: string, beaconName: string) {
-  return [
-    {
-      request: { query: GET_SHELL, variables: { id: shellId } },
-      result: {
-        data: {
-          node: {
-            id: shellId,
-            createdAt: "2026-01-01T00:00:00Z",
-            closedAt: null,
-            owner: { id: "u1", name: "op", photoURL: "" },
-            portals: [],
-            pivots: [],
-            beacon: {
-              id: beaconId,
-              name: beaconName,
-              principal: "root",
-              host: {
-                id: hostId,
-                name: hostName,
-                primaryIP: "10.1.0.10",
-                externalIP: null,
-                platform: "PLATFORM_LINUX",
-                tags: { edges: [] },
-              },
-              agent: { id: "a1", identifier: "imix" },
-              transport: "TRANSPORT_GRPC",
-              interval: 60,
-              lastSeenAt: "2099-01-01T00:00:00Z",
-              nextSeenAt: "2099-01-01T00:01:00Z",
+  const getShellMock = {
+    request: { query: GET_SHELL, variables: { id: shellId } },
+    result: {
+      data: {
+        node: {
+          id: shellId,
+          createdAt: "2026-01-01T00:00:00Z",
+          closedAt: null,
+          owner: { id: "u1", name: "op" },
+          portals: [],
+          pivots: { edges: [] },
+          beacon: {
+            id: beaconId,
+            name: beaconName,
+            principal: "root",
+            agentIdentifier: "imix",
+            transport: "TRANSPORT_GRPC",
+            interval: 60,
+            host: {
+              id: hostId,
+              name: hostName,
+              primaryIP: "10.1.0.10",
+              externalIP: null,
+              platform: "PLATFORM_LINUX",
+              credentials: { edges: [] },
+              tags: { edges: [] },
             },
           },
         },
       },
     },
+  };
+  return [
+    getShellMock,
+    getShellMock,
     {
       request: { query: GET_BEACON_STATUS, variables: { id: beaconId } },
       result: {
@@ -310,7 +350,53 @@ function renderWorkspace(
   let latestUri = initialEntry;
   const defaultWorkspaceMocks = skipDefaultWorkspaceMocks
     ? []
-    : [makeWorkspaceHostsMock(), makeWorkspaceHostsMock(), makeWorkspaceHostsMock()];
+    : [
+        makeWorkspaceHostsMock(),
+        makeWorkspaceHostsMock(),
+        makeWorkspaceHostsMock(),
+        {
+          request: {
+            query: GET_BEACON_IDS_QUERY,
+            variables: {
+              where: {},
+              first: TableRowLimit.HostRowLimit,
+              after: undefined,
+              orderBy: [{ field: BeaconOrderField.LastSeenAt, direction: OrderDirection.Desc }],
+            },
+          },
+          result: {
+            data: {
+              beacons: {
+                totalCount: 0,
+                pageInfo: {
+                  hasNextPage: false,
+                  hasPreviousPage: false,
+                  startCursor: null,
+                  endCursor: null,
+                },
+                edges: [],
+              },
+            },
+          },
+        },
+        {
+          request: {
+            query: GET_BEACON_FILTER_OPTIONS,
+            variables: {
+              groupTag: { kind: "group" },
+              serviceTag: { kind: "service" },
+            },
+          },
+          result: {
+            data: {
+              groupTags: { edges: [] },
+              serviceTags: { edges: [] },
+              beacons: { edges: [] },
+              hosts: { edges: [] },
+            },
+          },
+        },
+      ];
   const mocks = [
     ...defaultWorkspaceMocks,
     { request: { query: GET_SHELL_TOMES }, result: { data: { tomes: { edges: [] } } } },
@@ -350,6 +436,7 @@ function renderWorkspace(
 describe("ShellWorkspacePage integration", () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it("renders empty landing page at /shells and includes Shells link in ShellSidebar", () => {
@@ -475,7 +562,7 @@ describe("ShellWorkspacePage integration", () => {
     expect(screen.getByTestId("pivot-instance-pivot-99")).toBeInTheDocument();
   });
 
-  it("launches a new shell from /shells empty landing page via CreateShell", async () => {
+  it("launches a new shell from /shells empty landing page by clicking anywhere on a BeaconsTable row", async () => {
     let createShellCalled = false;
     const createShellMock = {
       request: { query: CREATE_SHELL_MUTATION, variables: { beaconId: "301" } },
@@ -529,12 +616,94 @@ describe("ShellWorkspacePage integration", () => {
       },
     };
 
+    const beaconIdsMock = {
+      request: {
+        query: GET_BEACON_IDS_QUERY,
+        variables: {
+          where: {},
+          first: TableRowLimit.HostRowLimit,
+          after: undefined,
+          orderBy: [{ field: BeaconOrderField.LastSeenAt, direction: OrderDirection.Desc }],
+        },
+      },
+      result: {
+        data: {
+          beacons: {
+            totalCount: 1,
+            pageInfo: {
+              hasNextPage: false,
+              hasPreviousPage: false,
+              startCursor: null,
+              endCursor: null,
+            },
+            edges: [{ node: { id: "301" } }],
+          },
+        },
+      },
+    };
+
+    const beaconDetailMock = {
+      request: { query: GET_BEACON_DETAIL_QUERY, variables: { id: "301" } },
+      result: {
+        data: {
+          beacons: {
+            totalCount: 1,
+            pageInfo: {
+              hasNextPage: false,
+              hasPreviousPage: false,
+              startCursor: null,
+              endCursor: null,
+            },
+            edges: [
+              {
+                node: {
+                  id: "301",
+                  name: "beacon-edge",
+                  principal: "www-data",
+                  interval: 60,
+                  lastSeenAt: "2099-01-01T00:00:00Z",
+                  transport: "TRANSPORT_HTTP1",
+                  host: {
+                    id: "30",
+                    name: "edge-03",
+                    primaryIP: "10.1.0.30",
+                    platform: "PLATFORM_LINUX",
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    const filterOptionsMock = {
+      request: {
+        query: GET_BEACON_FILTER_OPTIONS,
+        variables: {
+          groupTag: { kind: "group" },
+          serviceTag: { kind: "service" },
+        },
+      },
+      result: {
+        data: {
+          groupTags: { edges: [] },
+          serviceTags: { edges: [] },
+          beacons: { edges: [] },
+          hosts: { edges: [] },
+        },
+      },
+    };
+
     renderWorkspace(
       "/shells",
       [
         hostsWithoutExistingShellMock,
         hostsWithoutExistingShellMock,
         hostsWithoutExistingShellMock,
+        beaconIdsMock,
+        beaconDetailMock,
+        filterOptionsMock,
         createShellMock,
         ...makeShellQueryMocks("88", "30", "edge-03", "301", "beacon-edge"),
       ],
@@ -542,13 +711,103 @@ describe("ShellWorkspacePage integration", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("landing-beacon-301")).toBeInTheDocument();
+      expect(screen.getByText("beacon-edge")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByTestId("landing-beacon-301"));
+    fireEvent.click(screen.getByText("beacon-edge"));
 
     await waitFor(() => {
       expect(createShellCalled).toBe(true);
       expect(screen.getByTestId("current-uri")).toHaveTextContent("/shells/88");
     });
+  });
+
+  it("closes displayed tab via cluster chip close button and removes host group when empty", async () => {
+    const closeShell42Mock = {
+      request: { query: CLOSE_SHELL_MUTATION, variables: { shellID: "42" } },
+      result: { data: { closeShell: { id: "42", closedAt: "2026-01-01T01:00:00Z" } } },
+    };
+
+    localStorage.setItem(
+      WORKSPACE_STORAGE_KEY,
+      JSON.stringify({
+        tabs: [
+          {
+            id: "shell-42",
+            kind: "shell",
+            hostId: "10",
+            hostName: "web-01",
+            beaconName: "beacon-web",
+            shellId: "42",
+          },
+          {
+            id: "shell-77",
+            kind: "shell",
+            hostId: "20",
+            hostName: "db-02",
+            beaconName: "beacon-db",
+            shellId: "77",
+          },
+        ],
+        activeTabId: "shell-42",
+        hostOrder: ["10", "20"],
+        hostFocusedTab: { "10": "shell-42", "20": "shell-77" },
+      })
+    );
+
+    renderWorkspace("/shells/42", [closeShell42Mock]);
+
+    expect(screen.getByTestId("host-cluster-toggle-10")).toBeInTheDocument();
+    expect(screen.getByTestId("host-cluster-toggle-20")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("cluster-close-tab-shell-42"));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("host-cluster-toggle-10")).not.toBeInTheDocument();
+      expect(screen.getByTestId("current-uri")).toHaveTextContent("/shells/77");
+    });
+    expect(screen.getByTestId("host-cluster-toggle-20")).toBeInTheDocument();
+  });
+
+  it("closes stale tab automatically without alerting user when GET_SHELL fails with missing global node error", async () => {
+    const missingId = "103079215111";
+    const missingShellErrorMock = {
+      request: { query: GET_SHELL, variables: { id: missingId } },
+      result: {
+        errors: [
+          new GraphQLError(
+            `Could not resolve to a node with the global id of '${missingId}'`
+          ),
+        ],
+      },
+    };
+    const missingShellMocks = [
+      missingShellErrorMock,
+      missingShellErrorMock,
+      {
+        request: { query: GET_SHELL_HISTORY, variables: { id: missingId } },
+        result: { data: { node: null } },
+      },
+      {
+        request: { query: GET_SHELL_ACTIVE_USERS, variables: { id: missingId } },
+        result: { data: { node: null } },
+      },
+      {
+        request: { query: GET_SHELL_CROSS_SESSION_HISTORY },
+        result: { data: { crossSessionShells: { edges: [] } } },
+      },
+      {
+        request: { query: GET_OPERATOR_NOTES },
+        result: { data: { operatorNotes: { edges: [] } } },
+      },
+    ];
+
+    renderWorkspace(`/shells/${missingId}`, missingShellMocks);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("shell-empty-landing")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("current-uri")).toHaveTextContent("/shells");
+    expect(screen.queryByText(/Shell Connection Failed/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Could not resolve to a node/i)).not.toBeInTheDocument();
   });
 });

@@ -381,4 +381,42 @@ describe("ShellStatusBar", () => {
         expect(popperEl).toBeInTheDocument();
         expect(popperEl.style.zIndex).toBe("1500");
     });
+
+    it("copies clicked bottom breadcrumb elements to clipboard and triggers standardized toast", () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, "clipboard", {
+            value: { writeText },
+            configurable: true,
+        });
+
+        render(
+            <ChakraProvider>
+                <ShellStatusBar
+                    {...defaultProps}
+                    activeTabContext={{
+                        kind: "pivot",
+                        hostName: "web-01",
+                        beaconName: "beacon-root",
+                        principal: "root",
+                        target: "admin@10.2.0.5:22",
+                        transport: "SSH",
+                    }}
+                />
+            </ChakraProvider>
+        );
+
+        fireEvent.click(screen.getByText("web-01"));
+        expect(writeText).toHaveBeenCalledWith("web-01");
+
+        fireEvent.click(screen.getByText("beacon-root"));
+        expect(writeText).toHaveBeenCalledWith("beacon-root");
+
+        fireEvent.click(screen.getByText("(root)"));
+        expect(writeText).toHaveBeenCalledWith("root");
+
+        fireEvent.click(screen.getByText("-> admin@10.2.0.5:22"));
+        expect(writeText).toHaveBeenCalledWith("admin@10.2.0.5:22");
+
+        expect(screen.getAllByText("Copied to clipboard").length).toBeGreaterThan(0);
+    });
 });

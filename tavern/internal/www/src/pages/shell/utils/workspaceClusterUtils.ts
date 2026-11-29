@@ -395,3 +395,26 @@ export function getTargetHostFromTab(tab?: WorkspaceTab | null): string {
   }
   return tab.hostIp || tab.hostName || "";
 }
+
+const MISSING_NODE_PATTERN = /could not resolve to a node|node not found|ent:\s*.*\s*not found/i;
+
+export function isMissingNodeError(error: any): boolean {
+  if (!error) return false;
+  if (typeof error === "string") {
+    return MISSING_NODE_PATTERN.test(error);
+  }
+  if (typeof error.message === "string" && MISSING_NODE_PATTERN.test(error.message)) {
+    return true;
+  }
+  if (Array.isArray(error.graphQLErrors)) {
+    return error.graphQLErrors.some(
+      (gqlErr: any) => typeof gqlErr?.message === "string" && MISSING_NODE_PATTERN.test(gqlErr.message)
+    );
+  }
+  if (Array.isArray(error.errors)) {
+    return error.errors.some(
+      (gqlErr: any) => typeof gqlErr?.message === "string" && MISSING_NODE_PATTERN.test(gqlErr.message)
+    );
+  }
+  return false;
+}

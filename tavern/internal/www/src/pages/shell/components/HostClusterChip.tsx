@@ -1,5 +1,5 @@
 import React from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import {
   getTabDisplayLabel,
   HostClusterGroup,
@@ -12,6 +12,7 @@ export interface HostClusterChipProps {
   cluster: HostClusterGroup;
   isStageOpen: boolean;
   isDragging?: boolean;
+  closingTabIds?: string[];
   editingTabId: string | null;
   editingTabTitle: string;
   editInputRef?: React.RefObject<HTMLInputElement>;
@@ -21,6 +22,7 @@ export interface HostClusterChipProps {
   onStartRename?: (tab: WorkspaceTab) => void;
   onToggleHostMenu: (hostId: string) => void;
   onFocusTab: (tab: WorkspaceTab) => void;
+  onCloseTab: (tab: WorkspaceTab) => void;
   onContextMenuTab?: (e: React.MouseEvent, tab: WorkspaceTab) => void;
   onBeginDrag: (e: React.MouseEvent<HTMLElement>, el: HTMLElement, hostId: string) => void;
   onHostMouseEnter?: (hostId: string) => void;
@@ -31,6 +33,7 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
   cluster,
   isStageOpen,
   isDragging = false,
+  closingTabIds = [],
   editingTabId,
   editingTabTitle,
   editInputRef,
@@ -40,6 +43,7 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
   onStartRename,
   onToggleHostMenu,
   onFocusTab,
+  onCloseTab,
   onContextMenuTab,
   onBeginDrag,
   onHostMouseEnter,
@@ -47,25 +51,22 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
 }) => {
   const { hostId, hostName, platform, privileged, tabs, displayedTab, isActiveCluster } = cluster;
   const tabCount = tabs.length;
-  const showStack = !isActiveCluster && tabCount >= 2;
+  const showStack = tabCount >= 2;
   const stackMarginClass = showStack ? (tabCount >= 3 ? "mr-1.5" : "mr-1") : "";
 
-  const chipBgClass = isStageOpen
-    ? "bg-[#1a132b]"
-    : isActiveCluster
-    ? "bg-[#1f2937]"
-    : "bg-[#0f131c]";
+  const chipBgClass = isStageOpen ? "bg-[#161924]" : "bg-[#0f131c]";
 
   const chipBorderClass = isDragging
     ? "border-[#a855f7] shadow-[0_12px_28px_rgba(0,0,0,0.6),0_0_0_1px_rgba(168,85,247,0.45)]"
     : isStageOpen
-    ? "border-[#a855f7]/75 bg-[#1a132b] text-white shadow-[0_0_12px_rgba(168,85,247,0.22)]"
+    ? "border-[#a855f7]/60 bg-[#161924] text-white"
     : isActiveCluster
-    ? "border-[#4b5563] bg-[#1f2937] text-white shadow-sm"
+    ? "border-[#252d3d] bg-[#0f131c] text-white"
     : "border-[#252d3d] bg-[#0f131c] text-gray-300 hover:border-[#374151]";
 
   const displayedLabel = getTabDisplayLabel(displayedTab);
   const isEditingDisplayed = editingTabId === displayedTab.id;
+  const isClosingDisplayed = closingTabIds.includes(displayedTab.id);
 
   return (
     <div
@@ -81,135 +82,168 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
       }}
       onMouseEnter={() => onHostMouseEnter?.(hostId)}
       onMouseLeave={(e) => onHostMouseLeave?.(e, hostId)}
-      className={`host-cluster-item cluster-expanded whitespace-nowrap relative shrink-0 inline-flex items-center select-none ${stackMarginClass}`}
+      className={`host-cluster-item cluster-expanded whitespace-nowrap relative shrink-0 inline-flex items-center py-1.5 select-none ${stackMarginClass}`}
     >
-      {showStack && tabCount >= 3 && (
-        <div
-          aria-hidden="true"
-          data-testid={`cluster-stack-outer-${hostId}`}
-          className={`pointer-events-none absolute inset-y-[4px] left-2 -right-1.5 rounded-md border ${
-            isStageOpen ? "border-[#a855f7]/35 bg-[#120f1c]" : "border-[#1f2636] bg-[#0a0d14]"
-          }`}
-        />
-      )}
-      {showStack && tabCount >= 2 && (
-        <div
-          aria-hidden="true"
-          data-testid={`cluster-stack-inner-${hostId}`}
-          className={`pointer-events-none absolute inset-y-[2px] left-1 -right-[3px] rounded-md border ${
-            isStageOpen ? "border-[#a855f7]/50 bg-[#171226]" : "border-[#252d3d] bg-[#0d111a]"
-          }`}
-        />
-      )}
-
-      <div
-        className={`cluster-chip-face relative z-10 inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors ${chipBorderClass} ${
-          isDragging ? chipBgClass : ""
-        }`}
-      >
-        <button
-          type="button"
-          data-testid={`host-cluster-toggle-${hostId}`}
-          aria-expanded={isStageOpen}
-          title={`${hostName} — Switch sessions`}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onToggleHostMenu(hostId)}
-          className={`host-toggle-btn cursor-grab active:cursor-grabbing shrink-0 inline-flex items-center gap-1.5 py-0.5 rounded text-xs font-semibold transition-colors ${
-            isStageOpen || isActiveCluster
-              ? "text-white hover:text-gray-200"
-              : "text-gray-300 hover:text-white"
-          }`}
-        >
-          <ChevronRight
-            className={`w-3 h-3 shrink-0 transition-transform ${
-              isStageOpen
-                ? "rotate-90 text-[#c084fc]"
-                : isActiveCluster
-                ? "text-gray-400"
-                : "text-gray-500"
+      <div className="relative inline-flex items-center">
+        {showStack && tabCount >= 3 && (
+          <div
+            aria-hidden="true"
+            data-testid={`cluster-stack-outer-${hostId}`}
+            className={`pointer-events-none absolute inset-y-[4px] left-2 -right-1.5 rounded-md border ${
+              isStageOpen ? "border-[#a855f7]/35 bg-[#120f1c]" : "border-[#1f2636] bg-[#0a0d14]"
             }`}
           />
-          <HostPlatformIcon
-            platform={platform}
-            privileged={privileged}
-            badgeBgClass={chipBgClass}
+        )}
+        {showStack && tabCount >= 2 && (
+          <div
+            aria-hidden="true"
+            data-testid={`cluster-stack-inner-${hostId}`}
+            className={`pointer-events-none absolute inset-y-[2px] left-1 -right-[3px] rounded-md border ${
+              isStageOpen ? "border-[#a855f7]/50 bg-[#171226]" : "border-[#252d3d] bg-[#0d111a]"
+            }`}
           />
-          <span className="max-w-[140px] truncate">{hostName}</span>
-        </button>
+        )}
 
-        <span
-          aria-hidden="true"
-          className={`shrink-0 text-xs select-none ${
-            isActiveCluster ? "text-gray-500" : "text-gray-600"
+        <div
+          className={`cluster-chip-face relative z-10 inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors ${chipBorderClass} ${
+            isDragging ? chipBgClass : ""
           }`}
         >
-          /
-        </span>
-
-        {isEditingDisplayed ? (
-          <input
-            ref={editInputRef}
-            type="text"
-            data-testid="inline-rename-tab-input"
-            aria-label={`Rename ${displayedLabel} tab`}
-            value={editingTabTitle}
-            onChange={(e) => onChangeEditingTitle?.(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                e.stopPropagation();
-                onCommitRename?.(displayedTab.id, editingTabTitle);
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                onCancelRename?.();
-              }
-            }}
-            onBlur={() => onCommitRename?.(displayedTab.id, editingTabTitle)}
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className="bg-[#12151c] text-white text-xs px-1.5 py-0.5 rounded border border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 min-w-[70px] max-w-[140px]"
-          />
-        ) : (
           <button
             type="button"
-            data-tab-id={displayedTab.id}
-            data-testid={`cluster-tab-${displayedTab.id}`}
-            title={`Quick switch to ${displayedTab.hostName} · ${displayedLabel}${
-              displayedTab.principal ? ` (${displayedTab.principal})` : ""
-            }${displayedTab.offline || displayedTab.closedAt ? " — Offline / closed" : ""}`}
+            data-testid={`host-cluster-toggle-${hostId}`}
+            aria-expanded={isStageOpen}
+            title={`${hostName} — Switch sessions`}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onFocusTab(displayedTab)}
-            onContextMenu={(e) => {
-              if (onContextMenuTab) {
-                e.preventDefault();
-                e.stopPropagation();
-                onContextMenuTab(e, displayedTab);
-              }
-            }}
-            onDoubleClick={() => onStartRename?.(displayedTab)}
-            className={`tab-pill shrink-0 inline-flex items-center gap-1.5 py-0.5 text-xs font-medium transition-colors ${
+            onClick={() => onToggleHostMenu(hostId)}
+            className={`host-toggle-btn cursor-grab active:cursor-grabbing shrink-0 inline-flex items-center gap-1.5 py-0.5 rounded text-xs font-semibold transition-colors ${
               isStageOpen || isActiveCluster
-                ? "text-gray-100 hover:text-white"
-                : "text-gray-400 hover:text-gray-200"
+                ? "text-white hover:text-gray-200"
+                : "text-gray-300 hover:text-white"
             }`}
           >
-            <SessionTabIcon
-              kind={displayedTab.kind}
-              isActive={isActiveCluster}
-              isOffline={Boolean(displayedTab.offline || displayedTab.closedAt)}
+            <ChevronRight
+              className={`w-3 h-3 shrink-0 transition-transform ${
+                isStageOpen
+                  ? "rotate-90 text-[#c084fc]"
+                  : isActiveCluster
+                  ? "text-gray-300"
+                  : "text-gray-500"
+              }`}
             />
-            <span
-              className={`max-w-[150px] truncate ${
-                displayedTab.offline || displayedTab.closedAt ? "line-through text-gray-500" : ""
+            <HostPlatformIcon
+              platform={platform}
+              privileged={privileged}
+              badgeBgClass={chipBgClass}
+            />
+            <span className="max-w-[140px] truncate">{hostName}</span>
+          </button>
+
+          <span
+            aria-hidden="true"
+            className={`shrink-0 text-xs select-none ${
+              isActiveCluster ? "text-gray-500" : "text-gray-600"
+            }`}
+          >
+            /
+          </span>
+
+          {isEditingDisplayed ? (
+            <input
+              ref={editInputRef}
+              type="text"
+              data-testid="inline-rename-tab-input"
+              aria-label={`Rename ${displayedLabel} tab`}
+              value={editingTabTitle}
+              onChange={(e) => onChangeEditingTitle?.(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onCommitRename?.(displayedTab.id, editingTabTitle);
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onCancelRename?.();
+                }
+              }}
+              onBlur={() => onCommitRename?.(displayedTab.id, editingTabTitle)}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="bg-[#12151c] text-white text-xs px-1.5 py-0.5 rounded border border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 min-w-[70px] max-w-[140px]"
+            />
+          ) : (
+            <button
+              type="button"
+              data-tab-id={displayedTab.id}
+              data-testid={`cluster-tab-${displayedTab.id}`}
+              title={`Quick switch to ${displayedTab.hostName} · ${displayedLabel}${
+                displayedTab.principal ? ` (${displayedTab.principal})` : ""
+              }${displayedTab.offline || displayedTab.closedAt ? " — Offline / closed" : ""}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onFocusTab(displayedTab)}
+              onContextMenu={(e) => {
+                if (onContextMenuTab) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onContextMenuTab(e, displayedTab);
+                }
+              }}
+              onDoubleClick={() => onStartRename?.(displayedTab)}
+              className={`tab-pill shrink-0 inline-flex items-center gap-1.5 py-0.5 text-xs font-medium transition-colors ${
+                isStageOpen || isActiveCluster
+                  ? "text-gray-100 hover:text-white"
+                  : "text-gray-400 hover:text-gray-200"
               }`}
             >
-              {displayedLabel}
-            </span>
-          </button>
-        )}
+              <SessionTabIcon
+                kind={displayedTab.kind}
+                isActive={isActiveCluster}
+                isOffline={Boolean(displayedTab.offline || displayedTab.closedAt)}
+              />
+              <span
+                className={`max-w-[150px] truncate ${
+                  displayedTab.offline || displayedTab.closedAt ? "line-through text-gray-500" : ""
+                }`}
+              >
+                {displayedLabel}
+              </span>
+            </button>
+          )}
+
+          {!isEditingDisplayed && (
+            <button
+              type="button"
+              data-testid={`cluster-close-tab-${displayedTab.id}`}
+              aria-label={`Close ${displayedLabel}`}
+              title={`Close ${displayedLabel}`}
+              disabled={isClosingDisplayed}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCloseTab(displayedTab);
+              }}
+              className={`ml-0.5 shrink-0 w-4 h-4 inline-flex items-center justify-center rounded text-gray-500 hover:text-red-300 hover:bg-red-950/50 transition-colors ${
+                isClosingDisplayed ? "opacity-50 cursor-not-allowed" : ""
+              }`}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
       </div>
+
+      {isActiveCluster && (
+        <span
+          aria-hidden="true"
+          data-testid={`cluster-active-bar-${hostId}`}
+          className="pointer-events-none absolute bottom-0 left-0 right-0 h-[2px] bg-purple-400 rounded-t-full z-20"
+        />
+      )}
     </div>
   );
 };

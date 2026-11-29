@@ -22,7 +22,32 @@ import {
   ShellTaskItem,
   ShellTomeItem,
 } from "./useShellData";
-import { LandingServerPivot, LandingServerShell } from "../components/ShellEmptyLanding";
+
+export interface LandingServerShell {
+  id: string;
+  hostId: string;
+  hostName: string;
+  hostIp?: string;
+  platform?: string;
+  beaconName: string;
+  principal?: string;
+  privileged?: boolean;
+  transport?: string;
+  createdAt?: string;
+  offline?: boolean;
+}
+
+export interface LandingServerPivot {
+  id: string;
+  shellId: string;
+  hostId: string;
+  hostName: string;
+  platform?: string;
+  beaconName: string;
+  kind: string;
+  destination?: string;
+  createdAt?: string;
+}
 
 const EMPTY_PIVOTS: ShellPivotItem[] = [];
 const EMPTY_TASKS: ShellTaskItem[] = [];

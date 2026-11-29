@@ -180,22 +180,27 @@ export function useShellWorkspace() {
   const upsertTab = useCallback(
     (
       tab: WorkspaceTab,
-      opts: { focus?: boolean; revealInBar?: boolean } = {}
+      opts: { focus?: boolean; revealInBar?: boolean; preserveExisting?: boolean } = {}
     ): string => {
       let resolvedId = tab.id;
       commitWorkspace((prev) => {
         const existing = findMatchingTab(prev.tabs, tab);
         if (existing) {
           resolvedId = existing.id;
-          const mergedTab: WorkspaceTab = {
-            ...existing,
-            ...tab,
-            id: existing.id,
-            customTitle: tab.customTitle ?? existing.customTitle,
-            portalId: tab.portalId ?? existing.portalId,
-            pivotId: tab.pivotId ?? existing.pivotId,
-          };
-          const nextTabs = prev.tabs.map((t) => (t.id === existing.id ? mergedTab : t));
+          const mergedTab: WorkspaceTab = opts.preserveExisting
+            ? existing
+            : {
+                ...existing,
+                ...tab,
+                id: existing.id,
+                customTitle: tab.customTitle ?? existing.customTitle,
+                portalId: tab.portalId ?? existing.portalId,
+                pivotId: tab.pivotId ?? existing.pivotId,
+              };
+          const nextTabs =
+            mergedTab === existing
+              ? prev.tabs
+              : prev.tabs.map((t) => (t.id === existing.id ? mergedTab : t));
           const shouldFocus = opts.focus !== false;
           if (shouldFocus && opts.revealInBar) {
             revealTabIdRef.current = existing.id;
@@ -290,6 +295,49 @@ export function useShellWorkspace() {
         let nextActiveId = prev.activeTabId;
         if (prev.activeTabId === tabId) {
           nextActiveId = sameHostRemaining[0]?.id || nextTabs[0]?.id || null;
+          if (nextActiveId) {
+            const nextActive = nextTabs.find((t) => t.id === nextActiveId);
+            if (nextActive) {
+              nextHostFocused[nextActive.hostId] = nextActive.id;
+            }
+          }
+        }
+
+        return {
+          tabs: nextTabs,
+          activeTabId: nextActiveId,
+          hostOrder: nextHostOrder,
+          hostFocusedTab: nextHostFocused,
+        };
+      });
+    },
+    [commitWorkspace]
+  );
+
+  const removeTabsByShellId = useCallback(
+    (shellId: string) => {
+      const targetSid = String(shellId);
+      commitWorkspace((prev) => {
+        const toRemove = prev.tabs.filter((t) => String(t.shellId) === targetSid);
+        if (toRemove.length === 0) return prev;
+        const removeIds = new Set(toRemove.map((t) => t.id));
+        const nextTabs = prev.tabs.filter((t) => !removeIds.has(t.id));
+
+        const nextHostOrder = prev.hostOrder.filter((hostId) =>
+          nextTabs.some((t) => t.hostId === hostId)
+        );
+        const nextHostFocused: Record<string, string> = {};
+        for (const [hostId, focusedId] of Object.entries(prev.hostFocusedTab)) {
+          const remaining = sortHostTabs(nextTabs.filter((t) => t.hostId === hostId));
+          if (remaining.length === 0) continue;
+          nextHostFocused[hostId] = remaining.some((t) => t.id === focusedId)
+            ? focusedId
+            : remaining[0].id;
+        }
+
+        let nextActiveId = prev.activeTabId;
+        if (nextActiveId && removeIds.has(nextActiveId)) {
+          nextActiveId = nextTabs[0]?.id || null;
           if (nextActiveId) {
             const nextActive = nextTabs.find((t) => t.id === nextActiveId);
             if (nextActive) {
@@ -425,6 +473,7 @@ export function useShellWorkspace() {
     upsertTab,
     bindPivotIdToTab,
     removeTab,
+    removeTabsByShellId,
     reorderHosts,
     renameTab,
     updateTabMetadata,

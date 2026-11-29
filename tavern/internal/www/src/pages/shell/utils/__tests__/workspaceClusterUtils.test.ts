@@ -4,6 +4,7 @@ import {
   buildLauncherOptions,
   getHostDisplayedTab,
   getWorkspaceTabUri,
+  isMissingNodeError,
   isWorkspaceTabPrivileged,
   sortHostTabs,
   WorkspaceTab,
@@ -117,5 +118,20 @@ describe("workspaceClusterUtils", () => {
         makeTab({ kind: "pivot", principal: "root", privileged: true, target: "postgres@10.0.0.5:22" })
       )
     ).toBe(false);
+  });
+
+  it("isMissingNodeError recognizes global node resolution and not-found GraphQL errors", () => {
+    expect(
+      isMissingNodeError(
+        new Error("Could not resolve to a node with the global id of '103079215111'")
+      )
+    ).toBe(true);
+    expect(
+      isMissingNodeError({
+        graphQLErrors: [{ message: "ent: shell not found" }],
+      })
+    ).toBe(true);
+    expect(isMissingNodeError(new Error("Network error: ECONNREFUSED"))).toBe(false);
+    expect(isMissingNodeError(null)).toBe(false);
   });
 });

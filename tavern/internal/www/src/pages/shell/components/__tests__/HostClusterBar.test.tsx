@@ -85,7 +85,10 @@ describe("HostClusterBar", () => {
     vi.useRealTimers();
   });
 
-  it("renders active & stacked inactive host clusters without close buttons on cluster chips", () => {
+  it("renders flush bottom purple bar, stacked layers even on focused multi-tab clusters, and inline close button on cluster chips", () => {
+    const onCloseTab = vi.fn();
+    const onFocusTab = vi.fn();
+
     render(
       <HostClusterBar
         clusters={sampleClusters}
@@ -93,8 +96,8 @@ describe("HostClusterBar", () => {
         revealTabIdRef={{ current: null }}
         launcherOptions={[]}
         openShellIds={new Set(["1", "2"])}
-        onFocusTab={vi.fn()}
-        onCloseTab={vi.fn()}
+        onFocusTab={onFocusTab}
+        onCloseTab={onCloseTab}
         onReorderHosts={vi.fn()}
         onSelectLauncherBeacon={vi.fn()}
       />
@@ -105,13 +108,29 @@ describe("HostClusterBar", () => {
     expect(screen.getByTestId("host-cluster-toggle-h2")).toBeInTheDocument();
     expect(screen.getByTestId("cluster-tab-pivot-20")).toBeInTheDocument();
 
-    // Stacked depth layers appear only on inactive multi-tab host cluster
-    expect(screen.queryByTestId("cluster-stack-inner-h1")).not.toBeInTheDocument();
+    // Flush bottom purple bar appears below active cluster h1 only
+    expect(screen.getByTestId("cluster-active-bar-h1")).toHaveClass("bottom-0", "bg-purple-400");
+    expect(screen.queryByTestId("cluster-active-bar-h2")).not.toBeInTheDocument();
+
+    // Stacked depth layers appear on BOTH focused and inactive multi-tab clusters
+    expect(screen.getByTestId("cluster-stack-inner-h1")).toBeInTheDocument();
     expect(screen.getByTestId("cluster-stack-inner-h2")).toBeInTheDocument();
 
-    // No close/minimize buttons rendered inline on cluster strip chips
-    expect(screen.queryByLabelText(/Minimize/i)).not.toBeInTheDocument();
-    expect(screen.queryByTestId("switcher-close-tab-shell-1")).not.toBeInTheDocument();
+    // Close button on cluster chip closes the displayed tab without triggering focus
+    const closeActiveGroupBtn = screen.getByTestId("cluster-close-tab-shell-1");
+    expect(closeActiveGroupBtn).toBeInTheDocument();
+    expect(screen.getByTestId("cluster-close-tab-pivot-20")).toBeInTheDocument();
+
+    fireEvent.click(closeActiveGroupBtn);
+    expect(onCloseTab).toHaveBeenCalledWith(expect.objectContaining({ id: "shell-1" }));
+    expect(onFocusTab).not.toHaveBeenCalled();
+
+    // Switcher displays outer left purple | bar on active row and omits "Focused" text
+    fireEvent.click(screen.getByTestId("host-cluster-toggle-h1"));
+    const activeCard = screen.getByTestId("switcher-card-shell-1");
+    expect(activeCard).toHaveClass("border-l-[3px]", "border-l-purple-400");
+    expect(screen.getByTestId("switcher-card-pivot-10")).not.toHaveClass("border-l-purple-400");
+    expect(screen.queryByText("Focused")).not.toBeInTheDocument();
   });
 
   it("quick switches on tab click, opens switcher on host click, keeps menu open on close ×, and never switches on auto-close", () => {

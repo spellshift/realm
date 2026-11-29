@@ -83,4 +83,64 @@ describe("useShellWorkspace", () => {
     expect(result.current.clusters[0].hostName).toBe("app-prod-01");
     expect(result.current.clusters[0].privileged).toBe(true);
   });
+
+  it("removes all tabs and empty host clusters for a missing shell via removeTabsByShellId", () => {
+    const { result } = renderHook(() => useShellWorkspace());
+    act(() => {
+      result.current.upsertTab(makeTab({ id: "shell-10", hostId: "h1", hostName: "web-01", shellId: "10" }));
+      result.current.upsertTab(makeTab({ id: "pivot-11", kind: "pivot", hostId: "h1", hostName: "web-01", shellId: "10", pivotId: "11", target: "10.0.0.5" }));
+      result.current.upsertTab(makeTab({ id: "shell-20", hostId: "h2", hostName: "db-02", shellId: "20" }));
+    });
+
+    act(() => {
+      result.current.focusTab("shell-10");
+      result.current.removeTabsByShellId("10");
+    });
+
+    expect(result.current.tabs.map((t) => t.id)).toEqual(["shell-20"]);
+    expect(result.current.clusters.map((c) => c.hostId)).toEqual(["h2"]);
+    expect(result.current.activeTabId).toBe("shell-20");
+  });
+
+  it("preserves persisted metadata on placeholder upsert when preserveExisting is true", () => {
+    const { result } = renderHook(() => useShellWorkspace());
+    act(() => {
+      result.current.upsertTab(
+        makeTab({
+          id: "shell-42",
+          hostId: "10",
+          hostName: "web-01",
+          beaconName: "beacon-web",
+          shellId: "42",
+        })
+      );
+      result.current.upsertTab(
+        makeTab({
+          id: "shell-77",
+          hostId: "20",
+          hostName: "db-02",
+          beaconName: "beacon-db",
+          shellId: "77",
+        })
+      );
+    });
+
+    act(() => {
+      result.current.upsertTab(
+        makeTab({
+          id: "shell-42",
+          hostId: "shell-host-42",
+          hostName: "Shell #42",
+          beaconName: "Shell #42",
+          shellId: "42",
+        }),
+        { focus: true, revealInBar: true, preserveExisting: true }
+      );
+    });
+
+    expect(result.current.activeTabId).toBe("shell-42");
+    expect(result.current.clusters.map((c) => c.hostId)).toEqual(["10", "20"]);
+    expect(result.current.activeTab?.hostName).toBe("web-01");
+    expect(result.current.activeTab?.beaconName).toBe("beacon-web");
+  });
 });

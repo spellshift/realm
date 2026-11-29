@@ -111,6 +111,7 @@ export interface ShellTerminalInstanceProps {
     beaconId?: string;
   }) => void;
   onCommandSubmitted?: () => void;
+  onShellNotFound?: (shellId: string) => void;
 }
 
 const ShellTerminalInstance: React.FC<ShellTerminalInstanceProps> = ({
@@ -128,10 +129,12 @@ const ShellTerminalInstance: React.FC<ShellTerminalInstanceProps> = ({
   onSyncTabMetadata,
   onSpawnFreshShell,
   onCommandSubmitted,
+  onShellNotFound,
 }) => {
   const {
     loading,
     error,
+    isShellMissing,
     shellData,
     beaconData,
     portalData,
@@ -453,6 +456,17 @@ const ShellTerminalInstance: React.FC<ShellTerminalInstanceProps> = ({
     });
   });
 
+  const notifiedMissingRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isShellMissing) {
+      notifiedMissingRef.current = null;
+      return;
+    }
+    if (notifiedMissingRef.current === shellId) return;
+    notifiedMissingRef.current = shellId;
+    onShellNotFound?.(shellId);
+  }, [isShellMissing, onShellNotFound, shellId]);
+
   const handleBannerSpawnFreshShell = useCallback(() => {
     const host = shellDataRef.current?.node?.beacon?.host;
     const beacon = shellDataRef.current?.node?.beacon;
@@ -462,6 +476,10 @@ const ShellTerminalInstance: React.FC<ShellTerminalInstanceProps> = ({
       beaconId: beacon?.id ? String(beacon.id) : tab.beaconId,
     });
   }, [onSpawnFreshShell, tab.beaconId, tab.hostId, tab.hostName]);
+
+  if (isShellMissing) {
+    return null;
+  }
 
   if (connectionError) {
     return (
@@ -528,10 +546,12 @@ export const ShellTelemetryBridge: React.FC<{
   historyOpen?: boolean;
   hostsOpen?: boolean;
   onTelemetryUpdate: (shellId: string, snapshot: ShellTelemetrySnapshot) => void;
-}> = ({ shellId, historyOpen = false, hostsOpen = false, onTelemetryUpdate }) => {
+  onShellNotFound?: (shellId: string) => void;
+}> = ({ shellId, historyOpen = false, hostsOpen = false, onTelemetryUpdate, onShellNotFound }) => {
   const {
     loading,
     error,
+    isShellMissing,
     shellData,
     beaconData,
     portalData,
@@ -558,6 +578,17 @@ export const ShellTelemetryBridge: React.FC<{
     lastKnowledgeSyncAt,
     refetchShell,
   } = useShellData(shellId, { historyOpen, hostsOpen });
+
+  const notifiedMissingRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isShellMissing) {
+      notifiedMissingRef.current = null;
+      return;
+    }
+    if (notifiedMissingRef.current === shellId) return;
+    notifiedMissingRef.current = shellId;
+    onShellNotFound?.(shellId);
+  }, [isShellMissing, onShellNotFound, shellId]);
 
   const { timeUntilCallback, isMissedCallback, isLateCheckin, callbackStats } =
     useCallbackTimer(beaconData, shellData?.node?.beacon?.interval);

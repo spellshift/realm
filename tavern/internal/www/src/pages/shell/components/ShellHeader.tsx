@@ -87,9 +87,9 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
   actionsMenuTourOpen = false,
 }) => {
   return (
-    <div className="relative z-30 bg-gray-900 px-3 py-1 border-b border-gray-800 flex items-center gap-2 text-xs text-gray-200 min-w-0">
+    <div className="relative z-30 bg-gray-900 px-3 border-b border-gray-800 flex items-stretch gap-2 text-xs text-gray-200 min-w-0 min-h-[42px]">
       {/* Left: Sidebar Toggle */}
-      <div className="flex items-center shrink-0">
+      <div className="flex items-center shrink-0 py-1.5">
         <button
           type="button"
           data-tour="shell-sidebar-toggle"
@@ -116,12 +116,12 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
       </div>
 
       {/* Center: Host Cluster Strip */}
-      <div className="flex-1 min-w-0 flex items-center">
+      <div className="flex-1 min-w-0 flex items-stretch">
         {clusterBarProps && <HostClusterBar {...clusterBarProps} />}
       </div>
 
       {/* Right: Unified Action Toolbar */}
-      <div className="flex items-center gap-2 shrink-0 ml-auto">
+      <div className="flex items-center gap-2 shrink-0 ml-auto py-1.5">
         {activeUsers && activeUsers.length > 0 && (
           <>
             <div className="flex -space-x-1.5 overflow-hidden">

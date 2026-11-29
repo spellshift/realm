@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
+import { useToast } from "@chakra-ui/react";
 import { ConnectionStatus } from "../../../lib/browser-adapter";
 import {
   WifiOff,
@@ -11,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import NotificationBell from "../../../components/notifications/NotificationBell";
+import { copyTextToClipboard } from "../hooks/shellUtils";
 import { ShellTaskItem } from "../hooks/useShellData";
 import { CallbackStats, computeCallbackStats } from "../hooks/useCallbackTimer";
 
@@ -26,6 +28,22 @@ export interface StatusBarTabContext {
 const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null }> = ({
   context,
 }) => {
+  const toast = useToast();
+
+  const handleCopy = useCallback(
+    (value?: string) => {
+      if (!value) return;
+      copyTextToClipboard(value);
+      toast({
+        title: "Copied to clipboard",
+        status: "success",
+        duration: 2000,
+        isClosable: true,
+      });
+    },
+    [toast]
+  );
+
   if (!context) return null;
 
   let protocolLabel = context.transport || "Eldritch";
@@ -42,19 +60,52 @@ const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null 
   return (
     <div
       data-testid="status-bar-tab-context"
-      className="hidden md:inline-flex items-center gap-1.5 ml-1.5 pl-2 border-l border-gray-800 text-[11px] text-gray-300 truncate max-w-[420px]"
+      className="hidden md:inline-flex items-center gap-1 ml-1.5 pl-2 border-l border-gray-800 text-[11px] text-gray-300 truncate max-w-[460px]"
     >
-      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none ${badgeClass}`}>
+      <button
+        type="button"
+        onClick={() => handleCopy(protocolLabel)}
+        title={`Copy ${protocolLabel}`}
+        className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none hover:brightness-125 transition-all cursor-pointer ${badgeClass}`}
+      >
         {protocolLabel}
-      </span>
-      <span className="text-gray-200 font-medium truncate">{context.hostName}</span>
-      <span className="text-gray-600">/</span>
-      <span className="text-gray-400 truncate">{context.beaconName}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => handleCopy(context.hostName)}
+        title={`Copy ${context.hostName}`}
+        className="px-1 py-0.5 rounded text-gray-200 font-medium hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
+      >
+        {context.hostName}
+      </button>
+      <span className="text-gray-600 select-none">/</span>
+      <button
+        type="button"
+        onClick={() => handleCopy(context.beaconName)}
+        title={`Copy ${context.beaconName}`}
+        className="px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
+      >
+        {context.beaconName}
+      </button>
       {context.principal && (
-        <span className="text-gray-400 truncate">({context.principal})</span>
+        <button
+          type="button"
+          onClick={() => handleCopy(context.principal)}
+          title={`Copy ${context.principal}`}
+          className="px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
+        >
+          ({context.principal})
+        </button>
       )}
       {context.kind === "pivot" && context.target && (
-        <span className="text-emerald-300 font-mono truncate">-&gt; {context.target}</span>
+        <button
+          type="button"
+          onClick={() => handleCopy(context.target)}
+          title={`Copy ${context.target}`}
+          className="px-1 py-0.5 rounded text-emerald-300 font-mono hover:bg-gray-800 hover:text-emerald-200 transition-colors truncate cursor-pointer"
+        >
+          -&gt; {context.target}
+        </button>
       )}
     </div>
   );

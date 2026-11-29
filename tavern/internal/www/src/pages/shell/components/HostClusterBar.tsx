@@ -211,7 +211,7 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
       ref={stripRef}
       id="host-clusters-strip"
       data-testid="host-clusters-strip"
-      className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+      className="flex-1 min-w-0 h-full flex items-stretch gap-1.5 overflow-x-auto no-scrollbar"
     >
       {clusters.map((cluster) => (
         <HostClusterChip
@@ -219,6 +219,7 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
           cluster={cluster}
           isStageOpen={stageFanHostId === cluster.hostId}
           isDragging={draggingHostId === cluster.hostId}
+          closingTabIds={closingTabIds}
           editingTabId={editingTabId}
           editingTabTitle={editingTabTitle}
           editInputRef={editInputRef}
@@ -228,6 +229,7 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
           onStartRename={onStartRename}
           onToggleHostMenu={handleToggleHostMenu}
           onFocusTab={handleFocusFromCluster}
+          onCloseTab={handleCloseFromSwitcher}
           onContextMenuTab={onContextMenuTab}
           onBeginDrag={beginHostClusterDrag}
           onHostMouseEnter={(hostId) => {
@@ -247,23 +249,25 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
         />
       ))}
 
-      <button
-        ref={plusBtnRef}
-        type="button"
-        data-testid="open-launcher-btn"
-        title="Open host or beacon tab"
-        aria-label="New tab"
-        aria-expanded={launcherOpen}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          clearStageFanTimer();
-          setStageFanHostId(null);
-          setLauncherOpen((prev) => !prev);
-        }}
-        className="shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-      >
-        <Plus className="w-4 h-4" />
-      </button>
+      <div className="shrink-0 flex items-center py-1.5">
+        <button
+          ref={plusBtnRef}
+          type="button"
+          data-testid="open-launcher-btn"
+          title="Open host or beacon tab"
+          aria-label="New tab"
+          aria-expanded={launcherOpen}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            clearStageFanTimer();
+            setStageFanHostId(null);
+            setLauncherOpen((prev) => !prev);
+          }}
+          className="shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+        </button>
+      </div>
 
       <HostSwitcherPopover
         cluster={activeStageCluster}

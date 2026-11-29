@@ -1,103 +1,190 @@
-import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MockedProvider } from "@apollo/client/testing";
+import { ChakraProvider } from "@chakra-ui/react";
 import { MemoryRouter } from "react-router-dom";
 import ShellEmptyLanding from "../ShellEmptyLanding";
+import { FilterProvider } from "../../../../context/FilterContext";
+import { GET_BEACON_DETAIL_QUERY, GET_BEACON_IDS_QUERY } from "../../../host-details/beacon-tab/queries";
+import { BeaconOrderField, OrderDirection, TableRowLimit } from "../../../../utils/enums";
+import { GET_BEACON_FILTER_OPTIONS } from "../../../../components/beacon-filter-bar/constants";
+
+vi.mock("@tanstack/react-virtual", async () => {
+  const { useRef } = await import("react");
+  return {
+    useVirtualizer: ({ count }: { count: number }) => {
+      const virtualizer = useRef<any>({});
+      Object.assign(virtualizer.current, {
+        getVirtualItems: () =>
+          Array.from({ length: count }, (_, index) => ({
+            index,
+            start: index * 73,
+            end: (index + 1) * 73,
+          })),
+        getTotalSize: () => count * 73,
+        measureElement: () => undefined,
+        range: { startIndex: 0, endIndex: Math.max(0, count - 1) },
+      });
+      return virtualizer.current;
+    },
+  };
+});
 
 describe("ShellEmptyLanding", () => {
-  it("renders beacon launch rows, search filter, open server sessions, and access action", () => {
-    const onSelectLauncherBeacon = vi.fn();
-    const onResumeServerShell = vi.fn();
-    const onResumeServerPivot = vi.fn();
-    const onOpenAccessDrawer = vi.fn();
+  beforeEach(() => {
+    sessionStorage.clear();
+  });
+
+  it("renders centered host search, dark Beacons table without actions column, Filters button, and launches shell on row click", async () => {
+    const onSelectBeacon = vi.fn();
+
+    const mocks = [
+      {
+        request: {
+          query: GET_BEACON_IDS_QUERY,
+          variables: {
+            where: {},
+            first: TableRowLimit.HostRowLimit,
+            after: undefined,
+            orderBy: [{ field: BeaconOrderField.LastSeenAt, direction: OrderDirection.Desc }],
+          },
+        },
+        result: {
+          data: {
+            beacons: {
+              totalCount: 1,
+              pageInfo: {
+                hasNextPage: false,
+                hasPreviousPage: false,
+                startCursor: null,
+                endCursor: null,
+              },
+              edges: [{ node: { id: "b1" } }],
+            },
+          },
+        },
+      },
+      {
+        request: {
+          query: GET_BEACON_DETAIL_QUERY,
+          variables: { id: "b1" },
+        },
+        result: {
+          data: {
+            beacons: {
+              totalCount: 1,
+              pageInfo: {
+                hasNextPage: false,
+                hasPreviousPage: false,
+                startCursor: null,
+                endCursor: null,
+              },
+              edges: [
+                {
+                  node: {
+                    id: "b1",
+                    name: "beacon-root",
+                    principal: "root",
+                    interval: 60,
+                    lastSeenAt: "2099-01-01T00:00:00Z",
+                    transport: "TRANSPORT_GRPC",
+                    host: {
+                      id: "h1",
+                      name: "web-01",
+                      primaryIP: "10.1.0.5",
+                      platform: "PLATFORM_LINUX",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+      {
+        request: {
+          query: GET_BEACON_IDS_QUERY,
+          variables: {
+            where: {
+              or: [
+                { nameContainsFold: "nomatch" },
+                { principalContainsFold: "nomatch" },
+                { hasHostWith: [{ nameContainsFold: "nomatch" }] },
+                { hasHostWith: [{ primaryIPContainsFold: "nomatch" }] },
+              ],
+            },
+            first: TableRowLimit.HostRowLimit,
+            after: undefined,
+            orderBy: [{ field: BeaconOrderField.LastSeenAt, direction: OrderDirection.Desc }],
+          },
+        },
+        result: {
+          data: {
+            beacons: {
+              totalCount: 0,
+              pageInfo: {
+                hasNextPage: false,
+                hasPreviousPage: false,
+                startCursor: null,
+                endCursor: null,
+              },
+              edges: [],
+            },
+          },
+        },
+      },
+      {
+        request: {
+          query: GET_BEACON_FILTER_OPTIONS,
+          variables: {
+            groupTag: { kind: "group" },
+            serviceTag: { kind: "service" },
+          },
+        },
+        result: {
+          data: {
+            groupTags: { edges: [] },
+            serviceTags: { edges: [] },
+            beacons: { edges: [] },
+            hosts: { edges: [] },
+          },
+        },
+      },
+    ];
 
     render(
-      <MemoryRouter>
-        <ShellEmptyLanding
-          launcherOptions={[
-            {
-              hostId: "h1",
-              hostName: "web-01",
-              hostIp: "10.0.1.5",
-              platform: "PLATFORM_LINUX",
-              beaconId: "b1",
-              beaconName: "beacon-root",
-              principal: "root",
-              privileged: true,
-              transport: "gRPC",
-              offline: false,
-            },
-            {
-              hostId: "h2",
-              hostName: "win-dc",
-              hostIp: "10.0.1.10",
-              platform: "PLATFORM_WINDOWS",
-              beaconId: "b2",
-              beaconName: "beacon-off",
-              principal: "SYSTEM",
-              privileged: true,
-              transport: "HTTP",
-              offline: true,
-            },
-          ]}
-          openServerShells={[
-            {
-              id: "42",
-              hostId: "h1",
-              hostName: "web-01",
-              beaconName: "beacon-root",
-              principal: "root",
-            },
-          ]}
-          openServerPivots={[
-            {
-              id: "99",
-              shellId: "42",
-              hostId: "h1",
-              hostName: "web-01",
-              beaconName: "beacon-root",
-              kind: "ssh",
-              destination: "admin@10.0.2.8",
-            },
-          ]}
-          onSelectLauncherBeacon={onSelectLauncherBeacon}
-          onResumeServerShell={onResumeServerShell}
-          onResumeServerPivot={onResumeServerPivot}
-          onOpenAccessDrawer={onOpenAccessDrawer}
-        />
-      </MemoryRouter>
+      <ChakraProvider>
+        <MockedProvider mocks={mocks} addTypename={false}>
+          <MemoryRouter initialEntries={["/shells"]}>
+            <FilterProvider>
+              <ShellEmptyLanding onSelectBeacon={onSelectBeacon} />
+            </FilterProvider>
+          </MemoryRouter>
+        </MockedProvider>
+      </ChakraProvider>
     );
 
     expect(screen.getByTestId("shell-empty-landing")).toBeInTheDocument();
-    expect(screen.getByTestId("landing-beacon-b1")).toBeInTheDocument();
-    // Offline hidden by default
-    expect(screen.queryByTestId("landing-beacon-b2")).not.toBeInTheDocument();
+    expect(screen.getByTestId("landing-beacon-search")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Filters \(0\)/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("landing-beacon-b1"));
-    expect(onSelectLauncherBeacon).toHaveBeenCalledWith(
-      expect.objectContaining({ beaconId: "b1" })
+    await waitFor(() => {
+      expect(screen.getByText("beacon-root")).toBeInTheDocument();
+    });
+    expect(screen.getByText("web-01")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New quest" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Create Shell")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("beacon-root"));
+    expect(onSelectBeacon).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "b1", name: "beacon-root" })
     );
 
-    fireEvent.click(screen.getByTestId("landing-resume-shell-42"));
-    expect(onResumeServerShell).toHaveBeenCalledWith("42");
-
-    fireEvent.click(screen.getByTestId("landing-resume-pivot-99"));
-    expect(onResumeServerPivot).toHaveBeenCalledWith("99", "42");
-
-    fireEvent.click(screen.getByTestId("landing-open-access-btn"));
-    expect(onOpenAccessDrawer).toHaveBeenCalledTimes(1);
-
-    // Filtering narrows online list
     fireEvent.change(screen.getByTestId("landing-beacon-search"), {
       target: { value: "nomatch" },
     });
-    expect(screen.queryByTestId("landing-beacon-b1")).not.toBeInTheDocument();
-    expect(screen.getByText("No matching beacons available")).toBeInTheDocument();
-
-    // Toggling show offline reveals offline beacon when query cleared
-    fireEvent.change(screen.getByTestId("landing-beacon-search"), {
-      target: { value: "" },
+    await waitFor(() => {
+      expect(screen.getByText("No data found")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByLabelText("Show offline"));
-    expect(screen.getByTestId("landing-beacon-b2")).toBeInTheDocument();
   });
 });

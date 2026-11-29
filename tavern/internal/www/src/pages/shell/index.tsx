@@ -6,6 +6,7 @@ import { AccessGate } from "../../components/access-gate";
 import HostsTreeDrawer from "../../components/hosts-tree/HostsTreeDrawer";
 import { isPrivilegedPrincipal } from "../../components/hosts-tree/hostsTreeUtils";
 import { AuthorizationContext } from "../../context/AuthorizationContext";
+import { FilterProvider } from "../../context/FilterContext";
 import { formatPivotTabLabel } from "./utils/networkGraphUtils";
 import {
   CLOSE_PIVOT_MUTATION,
@@ -22,6 +23,7 @@ import {
   createShellTabId,
   formatTransportShort,
   getWorkspaceTabUri,
+  isMissingNodeError,
   LauncherBeaconOption,
   WorkspaceTab,
 } from "./utils/workspaceClusterUtils";
@@ -84,6 +86,7 @@ const ShellContent = () => {
     upsertTab,
     bindPivotIdToTab,
     removeTab,
+    removeTabsByShellId,
     reorderHosts,
     renameTab,
     updateTabMetadata,
@@ -148,7 +151,6 @@ const ShellContent = () => {
   const activeTelemetry = activeShellId ? telemetryByShellId[activeShellId] : undefined;
 
   const {
-    workspaceLoading,
     refetchWorkspace,
     tomes: workspaceTomes,
     refetchTomes,
@@ -159,8 +161,6 @@ const ShellContent = () => {
     currentHostBeacons: workspaceCurrentHostBeacons,
     pivots: workspacePivots,
     launcherOptions,
-    openServerShells,
-    openServerPivots,
     shellTabById,
     pivotTabById,
   } = useWorkspaceData({
@@ -204,7 +204,7 @@ const ShellContent = () => {
           pivotId: routePivotId,
           target: `Pivot #${routePivotId}`,
         },
-        { focus: true, revealInBar: true }
+        { focus: true, revealInBar: true, preserveExisting: true }
       );
       return;
     }
@@ -224,7 +224,7 @@ const ShellContent = () => {
           beaconName: `Shell #${routeShellId}`,
           shellId: routeShellId,
         },
-        { focus: true, revealInBar: true }
+        { focus: true, revealInBar: true, preserveExisting: true }
       );
     }
   }, [incomingRouteKey, pivotTabById, routePivotId, routeShellId, shellTabById, upsertTab]);
@@ -273,6 +273,20 @@ const ShellContent = () => {
     }
   }, [pivotTabById, shellTabById, tabs, updateTabMetadata]);
 
+  const handleShellNotFound = useCallback(
+    (missingShellId: string) => {
+      const sId = String(missingShellId);
+      removeTabsByShellId(sId);
+      setTelemetryByShellId((prev) => {
+        if (!(sId in prev)) return prev;
+        const next = { ...prev };
+        delete next[sId];
+        return next;
+      });
+    },
+    [removeTabsByShellId]
+  );
+
   // If a pivot/pty link resolved directly via GET_SHELL before GET_WORKSPACE_HOSTS arrived
   useEffect(() => {
     if (!routeShellId) return;
@@ -281,8 +295,18 @@ const ShellContent = () => {
     fetchShellById({ variables: { id: routeShellId } })
       .then((res) => {
         if (cancelled) return;
+        const rawErrors = (res as { errors?: readonly unknown[] }).errors;
+        if (rawErrors?.some((e) => isMissingNodeError(e)) || isMissingNodeError(res.error)) {
+          handleShellNotFound(routeShellId);
+          return;
+        }
         const node = res.data?.node;
-        if (!node?.id) return;
+        if (!node?.id) {
+          if (res.data && res.data.node === null) {
+            handleShellNotFound(routeShellId);
+          }
+          return;
+        }
         const shellTab = buildShellTabFromGraphShell(node);
         if (shellTab) {
           updateTabMetadata(createShellTabId(routeShellId), shellTab);
@@ -306,11 +330,15 @@ const ShellContent = () => {
           }
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled && isMissingNodeError(err)) {
+          handleShellNotFound(routeShellId);
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [fetchShellById, routePivotId, routeShellId, shellTabById, updateTabMetadata]);
+  }, [fetchShellById, handleShellNotFound, routePivotId, routeShellId, shellTabById, updateTabMetadata]);
 
   // When loading /shells with open workspace tabs, focus last active tab and keep URI synced with activeTab
   useEffect(() => {
@@ -1094,31 +1122,20 @@ const ShellContent = () => {
         <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           {tabs.length === 0 && (
             <ShellEmptyLanding
-              launcherOptions={launcherOptions}
-              openServerShells={openServerShells}
-              openServerPivots={openServerPivots}
-              loading={workspaceLoading}
-              launchingBeaconId={launchingBeaconId}
-              onSelectLauncherBeacon={handleSelectLauncherBeacon}
-              onResumeServerShell={(targetShellId) => {
-                const resolved = shellTabById.get(targetShellId);
-                if (resolved) {
-                  upsertTab(resolved, { focus: true, revealInBar: true });
-                } else {
-                  navigate(`/shells/${targetShellId}`);
+              onSelectBeacon={(beacon) => {
+                if (!beacon?.id || launchingBeaconId === String(beacon.id)) {
+                  return;
                 }
-              }}
-              onResumeServerPivot={(pivotId, targetShellId) => {
-                const resolved = pivotTabById.get(pivotId);
-                if (resolved) {
-                  upsertTab(resolved, { focus: true, revealInBar: true });
-                } else {
-                  navigate(`/shells/${targetShellId}?pivotId=${pivotId}`);
-                }
-              }}
-              onOpenAccessDrawer={() => {
-                setHostsOpen(true);
-                setHistoryOpen(false);
+                handleCreateShellOnHost({
+                  hostId: beacon.host?.id ? String(beacon.host.id) : undefined,
+                  hostName: beacon.host?.name || beacon.host?.primaryIP || undefined,
+                  hostIp: beacon.host?.primaryIP || beacon.host?.externalIP || undefined,
+                  platform: beacon.host?.platform,
+                  beaconId: String(beacon.id),
+                  beaconName: beacon.name,
+                  principal: beacon.principal,
+                  transport: beacon.transport,
+                });
               }}
             />
           )}
@@ -1140,6 +1157,7 @@ const ShellContent = () => {
               onSyncTabMetadata={updateTabMetadata}
               onSpawnFreshShell={handleSpawnFreshShell}
               onCommandSubmitted={() => refetchWorkspace().catch(() => {})}
+              onShellNotFound={handleShellNotFound}
             />
           ))}
 
@@ -1149,6 +1167,7 @@ const ShellContent = () => {
               historyOpen={historyOpen}
               hostsOpen={hostsOpen}
               onTelemetryUpdate={handleTelemetryUpdate}
+              onShellNotFound={handleShellNotFound}
             />
           )}
 
@@ -1424,7 +1443,9 @@ const ShellContent = () => {
 
 const Shell = () => (
   <AccessGate>
-    <ShellContent />
+    <FilterProvider>
+      <ShellContent />
+    </FilterProvider>
   </AccessGate>
 );
 
