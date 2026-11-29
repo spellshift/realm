@@ -348,7 +348,10 @@ const MultiLineComposer: React.FC<MultiLineComposerProps> = ({
             <div className="flex items-center justify-between gap-2 px-3 py-1 bg-gray-900 border-b border-gray-800 text-xs text-gray-400 select-none">
                 <div className="flex items-center gap-1.5">
                     <ShellTooltip label="Eldritch Composer" placement="top">
-                        <span className="inline-flex items-center justify-center p-1 text-gray-400">
+                        <span
+                            aria-label="Eldritch Composer"
+                            className="inline-flex items-center justify-center p-1 text-gray-400"
+                        >
                             <Code2 className="w-4 h-4" />
                         </span>
                     </ShellTooltip>

@@ -812,6 +812,8 @@ export const buildHostsTreeSections = ({
 
     const otherNodes = allNodes.filter((n) => !n.isCurrentHost);
 
+    // Keep all discovered/created hosts visible in "Discovered Hosts" regardless of
+    // subnet reachability (reachability still determines sort ordering).
     const availablePivotHosts = otherNodes.filter(
         (n) =>
             !hasActivePivotToNode(n) &&
@@ -819,8 +821,7 @@ export const buildHostsTreeSections = ({
             n.closedShells.length === 0 &&
             n.closedPivots.length === 0 &&
             n.beacons.length === 0 &&
-            !n.sourceHost?.hasOnlineBeacon &&
-            n.sourceHost?.isReachable !== false
+            !n.sourceHost?.hasOnlineBeacon
     );
     const availableHostKeys = new Set(availablePivotHosts.map((n) => n.key));
 
@@ -845,7 +846,7 @@ export const buildHostsTreeSections = ({
     const visibleHostCount =
         (currentHostNode ? 1 : 0) +
         activePivotHosts.length +
-        (currentHostNode ? availablePivotHosts.length : 0);
+        availablePivotHosts.length;
 
     return {
         currentHostNode,

@@ -673,7 +673,7 @@ describe("MultiLineComposer, SessionSettings (RC Drawer & SHELL_RC Tomes) & eldr
         expect(screen.getByTestId("composer-syntax-highlight")).toBeInTheDocument();
         expect(screen.queryByTestId("eldritch-lsp-status")).not.toBeInTheDocument();
         expect(screen.getByText("Eldritch")).toBeInTheDocument();
-        expect(screen.getByTitle("Eldritch Composer")).toHaveClass("text-gray-400");
+        expect(screen.getByLabelText("Eldritch Composer")).toHaveClass("text-gray-400");
         expect(screen.getByTestId("composer-resize-handle")).toBeInTheDocument();
         expect(screen.queryByTestId("composer-rc-tab")).not.toBeInTheDocument();
 
@@ -1534,7 +1534,7 @@ describe("ShellHistoryDrawer", () => {
         expect(screen.queryByText(/Shell #/i)).not.toBeInTheDocument();
         const swapButton = screen.getByTestId("history-card-swap-shell");
         expect(swapButton).toBeInTheDocument();
-        expect(swapButton).toHaveAttribute("title", "Swap to Shell #99");
+        expect(swapButton).toHaveAttribute("aria-label", "Swap to Shell #99");
         fireEvent.click(swapButton);
         expect(onSelectShellMock).toHaveBeenCalledWith("99");
 

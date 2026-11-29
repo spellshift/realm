@@ -393,7 +393,7 @@ export const GET_SHELL_KNOWLEDGE_GRAPH = gql`
         }
       }
     }
-    networkHosts(first: 100) {
+    networkHosts(first: 100, orderBy: [{ field: CREATED_AT, direction: DESC }]) {
       totalCount
       edges {
         node {
@@ -704,7 +704,7 @@ export const GET_WORKSPACE_HOSTS = gql`
         }
       }
     }
-    networkHosts(first: 100) {
+    networkHosts(first: 100, orderBy: [{ field: CREATED_AT, direction: DESC }]) {
       totalCount
       edges {
         node {
