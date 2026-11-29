@@ -125,11 +125,15 @@ describe("HostClusterBar", () => {
     expect(onCloseTab).toHaveBeenCalledWith(expect.objectContaining({ id: "shell-1" }));
     expect(onFocusTab).not.toHaveBeenCalled();
 
-    // Switcher displays outer left purple | bar on active row and omits "Focused" text
+    // Switcher displays thinner outer left purple | bar on active row, no indentation, and omits "Focused" text
     fireEvent.click(screen.getByTestId("host-cluster-toggle-h1"));
     const activeCard = screen.getByTestId("switcher-card-shell-1");
-    expect(activeCard).toHaveClass("border-l-[3px]", "border-l-purple-400");
-    expect(screen.getByTestId("switcher-card-pivot-10")).not.toHaveClass("border-l-purple-400");
+    const inactiveCard = screen.getByTestId("switcher-card-pivot-10");
+    expect(activeCard).toHaveClass("border-l-2", "border-l-purple-400", "w-full");
+    expect(inactiveCard).toHaveClass("w-full");
+    expect(activeCard.style.marginLeft).toBe("");
+    expect(inactiveCard.style.marginLeft).toBe("");
+    expect(inactiveCard).not.toHaveClass("border-l-purple-400");
     expect(screen.queryByText("Focused")).not.toBeInTheDocument();
   });
 
@@ -182,8 +186,10 @@ describe("HostClusterBar", () => {
     expect(onFocusTab).not.toHaveBeenCalled();
   });
 
-  it("opens launcher popover on + click and launches selected beacon", () => {
+  it("renders inline Eldritch/PTY/Pivot segmented control in + menu, removes Open/Focus labels, and dispatches mode-specific actions", () => {
     const onSelectLauncherBeacon = vi.fn();
+    const onSelectLauncherPty = vi.fn();
+    const onSelectLauncherPivotHost = vi.fn();
     render(
       <HostClusterBar
         clusters={sampleClusters}
@@ -200,6 +206,43 @@ describe("HostClusterBar", () => {
             privileged: false,
             transport: "gRPC",
             offline: false,
+            existingShellId: "1",
+          },
+        ]}
+        pivotHosts={[
+          {
+            id: "h3",
+            hostId: "h3",
+            name: "bastion",
+            primaryIP: "10.0.0.10",
+            tags: [],
+            beaconCount: 1,
+            hasOnlineBeacon: true,
+            beacons: [
+              { id: "b9", name: "beacon-jump", isOnline: true },
+            ],
+            credentialCount: 0,
+            credentials: [],
+            isCurrentHost: false,
+            sharedTags: [],
+            sameSubnet: true,
+          },
+          {
+            id: "nh-44",
+            networkHostId: "44",
+            name: "internal-db",
+            ipAddress: "10.0.0.44",
+            subnet: "10.0.0.0/24",
+            openPorts: [22, 5432],
+            tags: [],
+            beaconCount: 0,
+            hasOnlineBeacon: false,
+            beacons: [],
+            credentialCount: 1,
+            credentials: [],
+            isCurrentHost: false,
+            sharedTags: [],
+            sameSubnet: true,
           },
         ]}
         openShellIds={new Set(["1"])}
@@ -207,16 +250,42 @@ describe("HostClusterBar", () => {
         onCloseTab={vi.fn()}
         onReorderHosts={vi.fn()}
         onSelectLauncherBeacon={onSelectLauncherBeacon}
+        onSelectLauncherPty={onSelectLauncherPty}
+        onSelectLauncherPivotHost={onSelectLauncherPivotHost}
       />
     );
 
     fireEvent.click(screen.getByTestId("open-launcher-btn"));
     expect(screen.getByTestId("new-tab-launcher-popover")).toBeInTheDocument();
+    expect(screen.queryByText("Open")).not.toBeInTheDocument();
+    expect(screen.queryByText("Focus")).not.toBeInTheDocument();
+    expect(screen.getByTestId("launcher-mode-shell")).toHaveAttribute("aria-pressed", "true");
+
+    // Default (Eldritch) mode triggers new shell
     fireEvent.click(screen.getByTestId("launcher-item-b9"));
     expect(onSelectLauncherBeacon).toHaveBeenCalledWith(
       expect.objectContaining({ beaconId: "b9" })
     );
     expect(screen.queryByTestId("new-tab-launcher-popover")).not.toBeInTheDocument();
+
+    // PTY mode triggers new PTY on beacon
+    fireEvent.click(screen.getByTestId("open-launcher-btn"));
+    fireEvent.click(screen.getByTestId("launcher-mode-pty"));
+    expect(screen.getByTestId("launcher-mode-pty")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByTestId("launcher-item-b9"));
+    expect(onSelectLauncherPty).toHaveBeenCalledWith(
+      expect.objectContaining({ beaconId: "b9" })
+    );
+
+    // Pivot mode filters out hosts with active beacons and shows hosts without active beacons
+    fireEvent.click(screen.getByTestId("open-launcher-btn"));
+    fireEvent.click(screen.getByTestId("launcher-mode-pivot"));
+    expect(screen.queryByTestId("launcher-pivot-host-h3")).not.toBeInTheDocument();
+    expect(screen.getByTestId("launcher-pivot-host-nh-44")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("launcher-pivot-host-nh-44"));
+    expect(onSelectLauncherPivotHost).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "nh-44", ipAddress: "10.0.0.44" })
+    );
   });
 
   it("renders purple lightning bolt in switcher menu for root/SYSTEM/Administrator sessions and omits it on unprivileged sessions", () => {

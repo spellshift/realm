@@ -7,8 +7,14 @@ import {
 import { isPrivilegedPrincipal } from "../../../components/hosts-tree/hostsTreeUtils";
 import { getEnumKey } from "../../../utils/utils";
 import { SupportedPlatforms, SupportedTransports } from "../../../utils/enums";
-import { KnowledgeHostItem, KnowledgeShellItem, ShellPivotItem } from "../hooks/useShellData";
+import {
+  KnowledgeCredentialItem,
+  KnowledgeHostItem,
+  KnowledgeShellItem,
+  ShellPivotItem,
+} from "../hooks/useShellData";
 
+export type LauncherActionMode = "shell" | "pty" | "pivot";
 export type WorkspaceTabKind = "shell" | "pty" | "pivot";
 
 export interface WorkspaceTab {
@@ -59,6 +65,7 @@ export interface LauncherBeaconOption {
   interval?: number | null;
   offline: boolean;
   existingShellId?: string;
+  existingPortalId?: number;
 }
 
 export const KIND_SORT_ORDER: Record<WorkspaceTabKind, number> = {
@@ -261,7 +268,12 @@ export function buildShellTabFromGraphShell(shellNode: any): WorkspaceTab | null
   const hostName = host?.name || host?.primaryIP || `Host #${hostId}`;
   const principal = beacon?.principal || "";
   const portals = Array.isArray(shellNode.portals) ? shellNode.portals : [];
-  const hasOpenPortal = portals.some((p: any) => p && !p.closedAt);
+  const openPortalIds = portals
+    .filter((p: any) => p && !p.closedAt)
+    .map((p: any) => parseInt(p.id, 10))
+    .filter((id: number) => !Number.isNaN(id));
+  const activePortalId = openPortalIds.length > 0 ? Math.max(...openPortalIds) : undefined;
+  const hasOpenPortal = openPortalIds.length > 0;
   const beaconOffline = beacon ? !isBeaconOnline(beacon) : false;
 
   return {
@@ -277,6 +289,7 @@ export function buildShellTabFromGraphShell(shellNode: any): WorkspaceTab | null
     privileged: isPrivilegedPrincipal(principal),
     transport: formatTransportShort(beacon?.transport),
     shellId: sId,
+    portalId: activePortalId,
     portalActive: hasOpenPortal,
     closedAt: shellNode.closedAt || null,
     offline: Boolean(shellNode.closedAt) || beaconOffline,
@@ -335,10 +348,18 @@ export function buildLauncherOptions(
   hosts: KnowledgeHostItem[],
   hostShells: KnowledgeShellItem[]
 ): LauncherBeaconOption[] {
-  const openShellByBeacon = new Map<string, string>();
+  const openShellByBeacon = new Map<string, { shellId: string; portalId?: number }>();
   for (const s of hostShells) {
-    if (!s.closedAt && s.beaconId && !openShellByBeacon.has(String(s.beaconId))) {
-      openShellByBeacon.set(String(s.beaconId), String(s.id));
+    if (s.closedAt || !s.beaconId) continue;
+    const bKey = String(s.beaconId);
+    const sPortalId =
+      typeof s.portalId === "number" && s.portalId > 0 ? s.portalId : undefined;
+    const existing = openShellByBeacon.get(bKey);
+    if (!existing || (!existing.portalId && sPortalId)) {
+      openShellByBeacon.set(bKey, {
+        shellId: String(s.id),
+        portalId: sPortalId,
+      });
     }
   }
 
@@ -350,6 +371,7 @@ export function buildLauncherOptions(
     const hId = String(host.hostId || host.id);
     const beacons = host.beacons || [];
     for (const b of beacons) {
+      const openShell = openShellByBeacon.get(String(b.id));
       options.push({
         hostId: hId,
         hostName: host.name || host.primaryIP || hId,
@@ -362,7 +384,8 @@ export function buildLauncherOptions(
         transport: formatTransportShort(b.transport),
         interval: b.interval,
         offline: !b.isOnline,
-        existingShellId: openShellByBeacon.get(String(b.id)),
+        existingShellId: openShell?.shellId,
+        existingPortalId: openShell?.portalId,
       });
     }
   }
@@ -374,6 +397,118 @@ export function buildLauncherOptions(
     if (hostCmp !== 0) return hostCmp;
     return a.beaconName.localeCompare(b.beaconName);
   });
+}
+
+export function hostHasActiveBeacon(host: KnowledgeHostItem): boolean {
+  if (host.hasOnlineBeacon) {
+    return true;
+  }
+  return Boolean((host.beacons || []).some((b) => b.isOnline));
+}
+
+export function buildLauncherPivotHosts(hosts: KnowledgeHostItem[]): KnowledgeHostItem[] {
+  return hosts
+    .filter((host) => !hostHasActiveBeacon(host))
+    .sort((a, b) => {
+      const aHasCredsOrPorts =
+        (a.credentials?.length || 0) > 0 || (a.openPorts?.length || 0) > 0;
+      const bHasCredsOrPorts =
+        (b.credentials?.length || 0) > 0 || (b.openPorts?.length || 0) > 0;
+      if (aHasCredsOrPorts !== bHasCredsOrPorts) {
+        return aHasCredsOrPorts ? -1 : 1;
+      }
+      if (Boolean(a.sameSubnet) !== Boolean(b.sameSubnet)) {
+        return a.sameSubnet ? -1 : 1;
+      }
+      return (a.name || a.ipAddress || a.primaryIP || a.id).localeCompare(
+        b.name || b.ipAddress || b.primaryIP || b.id
+      );
+    });
+}
+
+export function buildPivotPrefillForHost(
+  host: KnowledgeHostItem,
+  credentials: KnowledgeCredentialItem[] = []
+): { target: string; credentialId?: string; hostId: string } {
+  const hostAddr = (
+    host.ipAddress ||
+    host.primaryIP ||
+    host.externalIP ||
+    host.hostname ||
+    host.name ||
+    ""
+  ).trim();
+  const ports = host.openPorts || [];
+  const defaultPort = ports.includes(22) || ports.length === 0 ? 22 : ports[0];
+
+  const byId = new Map<string, KnowledgeCredentialItem>();
+  for (const c of host.credentials || []) {
+    if (c?.id) byId.set(String(c.id), c);
+  }
+  for (const c of credentials) {
+    if (c?.id && !byId.has(String(c.id))) {
+      byId.set(String(c.id), c);
+    }
+  }
+
+  const hostIps = new Set(
+    [host.ipAddress, host.primaryIP, host.externalIP]
+      .filter(Boolean)
+      .map((ip) => String(ip).trim())
+  );
+  const hostNames = new Set(
+    [host.name, host.hostname]
+      .filter(Boolean)
+      .map((n) => String(n).trim().toLowerCase())
+  );
+  const hostCredIds = new Set(
+    (host.credentials || []).map((hc) => String(hc.id))
+  );
+
+  const matchingCreds = Array.from(byId.values())
+    .filter((cred) => {
+      if (host.hostId && cred.hostId && String(cred.hostId) === String(host.hostId)) {
+        return true;
+      }
+      if (cred.hostId && String(cred.hostId) === String(host.id)) {
+        return true;
+      }
+      if (hostCredIds.has(String(cred.id))) {
+        return true;
+      }
+      if (cred.hostPrimaryIP && hostIps.has(String(cred.hostPrimaryIP).trim())) {
+        return true;
+      }
+      if (cred.hostName && hostNames.has(String(cred.hostName).trim().toLowerCase())) {
+        return true;
+      }
+      return false;
+    })
+    .sort((a, b) => {
+      const aPriv = isPrivilegedPrincipal(a.principal);
+      const bPriv = isPrivilegedPrincipal(b.principal);
+      if (aPriv !== bPriv) return aPriv ? -1 : 1;
+      const aKey = String(a.kind || "").toUpperCase().includes("SSH_KEY");
+      const bKey = String(b.kind || "").toUpperCase().includes("SSH_KEY");
+      if (aKey !== bKey) return aKey ? -1 : 1;
+      return (a.principal || "").localeCompare(b.principal || "");
+    });
+
+  const bestCred = matchingCreds[0];
+  let target = "";
+  if (bestCred?.principal && hostAddr) {
+    target = `${bestCred.principal}@${hostAddr}:${defaultPort}`;
+  } else if (hostAddr) {
+    target = `${hostAddr}:${defaultPort}`;
+  } else if (bestCred?.principal) {
+    target = `${bestCred.principal}@`;
+  }
+
+  return {
+    target,
+    credentialId: bestCred ? String(bestCred.id) : undefined,
+    hostId: host.id,
+  };
 }
 
 export function filterActiveWorkspacePivots(

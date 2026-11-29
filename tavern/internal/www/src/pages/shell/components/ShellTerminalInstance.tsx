@@ -94,6 +94,8 @@ export interface ShellTerminalInstanceProps {
   historyOpen?: boolean;
   hostsOpen?: boolean;
   isSpawningShell?: boolean;
+  autoUpgradePortal?: boolean;
+  onPortalUpgradeComplete?: (shellId: string) => void;
   onTelemetryUpdate: (shellId: string, snapshot: ShellTelemetrySnapshot) => void;
   onOpenPortalTab: (
     shellId: string,
@@ -124,6 +126,8 @@ const ShellTerminalInstance: React.FC<ShellTerminalInstanceProps> = ({
   historyOpen = false,
   hostsOpen = false,
   isSpawningShell = false,
+  autoUpgradePortal = false,
+  onPortalUpgradeComplete,
   onTelemetryUpdate,
   onOpenPortalTab,
   onSyncTabMetadata,
@@ -293,6 +297,39 @@ const ShellTerminalInstance: React.FC<ShellTerminalInstanceProps> = ({
     isReplReady,
     rcCode,
     rcEnabled,
+    shellData?.node?.closedAt,
+    shellId,
+  ]);
+
+  // Automatically upgrade shell to a portal when requested by a pending PTY/SSH action
+  const autoUpgradeAttemptedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!autoUpgradePortal || !shellId) {
+      autoUpgradeAttemptedRef.current = null;
+      return;
+    }
+    if (portalId) {
+      onPortalUpgradeComplete?.(shellId);
+      return;
+    }
+    if (
+      !isReplReady ||
+      connectionStatus !== "connected" ||
+      shellData?.node?.closedAt ||
+      autoUpgradeAttemptedRef.current === shellId
+    ) {
+      return;
+    }
+    if (executeCode("portal.create()")) {
+      autoUpgradeAttemptedRef.current = shellId;
+    }
+  }, [
+    autoUpgradePortal,
+    connectionStatus,
+    executeCode,
+    isReplReady,
+    onPortalUpgradeComplete,
+    portalId,
     shellData?.node?.closedAt,
     shellId,
   ]);

@@ -107,6 +107,7 @@ export interface KnowledgeShellItem {
     beaconInterval?: number | null;
     beaconOnline?: boolean;
     isLive?: boolean;
+    portalId?: number | null;
     activeUsers?: {
         id: string;
         name: string;

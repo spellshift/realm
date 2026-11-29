@@ -19,6 +19,7 @@ export interface PivotModalProps {
     onConnect: (target: string, credentialId?: string, pivotType?: PivotType) => void;
     initialTarget?: string;
     initialCredentialId?: string;
+    initialHostId?: string;
     credentials?: KnowledgeCredentialItem[];
     hosts?: KnowledgeHostItem[];
     currentHostId?: string;
@@ -358,6 +359,7 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
     onConnect,
     initialTarget = "",
     initialCredentialId = "",
+    initialHostId = "",
     credentials = [],
     hosts = [],
     currentHostId,
@@ -371,7 +373,7 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
     const [username, setUsername] = useState<string>("");
     const [password, setPassword] = useState<string>("");
     const [hostPort, setHostPort] = useState<string>("");
-    const [selectedHostId, setSelectedHostId] = useState<string>("");
+    const [selectedHostId, setSelectedHostId] = useState<string>(initialHostId);
     const [selectedHostIp, setSelectedHostIp] = useState<string>("");
     const [selectedCredId, setSelectedCredId] = useState<string>(initialCredentialId);
     const [localCredentials, setLocalCredentials] = useState<KnowledgeCredentialItem[]>([]);
@@ -389,20 +391,29 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
         }
         const parsed = parseSshTarget(initialTarget);
         const { host } = splitHostAndPort(parsed.hostPort);
+        const matchedInitialHost = initialHostId
+            ? hosts.find((h) => String(h.id) === String(initialHostId)) || null
+            : null;
+        const resolvedIp =
+            host ||
+            matchedInitialHost?.ipAddress ||
+            matchedInitialHost?.primaryIP ||
+            matchedInitialHost?.externalIP ||
+            "";
         setPivotType("SSH");
         setTarget(initialTarget);
         setUsername(parsed.username);
         setPassword(parsed.password);
         setHostPort(parsed.hostPort);
         setSelectedCredId(initialCredentialId || "");
-        setSelectedHostIp(host);
-        setSelectedHostId("");
+        setSelectedHostIp(resolvedIp);
+        setSelectedHostId(initialHostId || "");
         setIsAddingCred(false);
         setNewCredPrincipal("");
         setNewCredKind("KIND_PASSWORD");
         setNewCredSecret("");
         setCredSaveError(null);
-    }, [isOpen, initialTarget, initialCredentialId]);
+    }, [isOpen, initialTarget, initialCredentialId, initialHostId, hosts]);
 
     const selectedHost = useMemo(
         () => hosts.find((h) => h.id === selectedHostId) || null,

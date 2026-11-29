@@ -939,6 +939,12 @@ export const buildUnifiedGraphData = ({
                             output: t.output,
                             error: t.error,
                         }));
+                    const openPortalIds = (Array.isArray(s.portals) ? s.portals : [])
+                        .filter((p: any) => p && !p.closedAt)
+                        .map((p: any) => parseInt(p.id, 10))
+                        .filter((id: number) => !Number.isNaN(id));
+                    const activePortalId =
+                        openPortalIds.length > 0 ? Math.max(...openPortalIds) : null;
                     hostShells.push({
                         id: sId,
                         createdAt: s.createdAt,
@@ -951,6 +957,7 @@ export const buildUnifiedGraphData = ({
                         beaconInterval: b.interval,
                         beaconOnline,
                         isLive: !s.closedAt && beaconOnline,
+                        portalId: activePortalId,
                         activeUsers: shellActiveUsers,
                         ownerId: s.owner?.id ? String(s.owner.id) : undefined,
                         ownerName: s.owner?.name,

@@ -2,8 +2,11 @@ import { describe, it, expect } from "vitest";
 import {
   buildHostClusters,
   buildLauncherOptions,
+  buildLauncherPivotHosts,
+  buildPivotPrefillForHost,
   getHostDisplayedTab,
   getWorkspaceTabUri,
+  hostHasActiveBeacon,
   isMissingNodeError,
   isWorkspaceTabPrivileged,
   sortHostTabs,
@@ -66,7 +69,7 @@ describe("workspaceClusterUtils", () => {
     ).toBe("/shells/42?pivotId=99");
   });
 
-  it("buildLauncherOptions binds existing open shells and prioritizes online privileged beacons", () => {
+  it("buildLauncherOptions binds existing open shells with active portals and prioritizes online privileged beacons", () => {
     const options = buildLauncherOptions(
       [
         {
@@ -91,15 +94,85 @@ describe("workspaceClusterUtils", () => {
         } as any,
       ],
       [
-        { id: "101", beaconId: "b2", closedAt: null } as any,
+        { id: "101", beaconId: "b2", closedAt: null, portalId: 9 } as any,
         { id: "100", beaconId: "b1", closedAt: "2026-01-01T00:00:00Z" } as any,
       ]
     );
 
     expect(options.map((o) => o.beaconId)).toEqual(["b2", "b1", "b3"]);
     expect(options[0].existingShellId).toBe("101");
+    expect(options[0].existingPortalId).toBe(9);
     expect(options[1].existingShellId).toBeUndefined();
     expect(options[2].offline).toBe(true);
+  });
+
+  it("buildLauncherPivotHosts filters out hosts with active beacons and buildPivotPrefillForHost populates target, port, cred, and hostId", () => {
+    const hosts = [
+      {
+        id: "h-live",
+        hostId: "h-live",
+        name: "live-host",
+        ipAddress: "10.0.0.10",
+        hasOnlineBeacon: true,
+        beacons: [{ id: "b1", name: "b1", isOnline: true }],
+        credentials: [],
+        openPorts: [22],
+      },
+      {
+        id: "nh-20",
+        networkHostId: "20",
+        name: "db-target",
+        ipAddress: "10.0.0.20",
+        hasOnlineBeacon: false,
+        beacons: [],
+        openPorts: [2222, 5432],
+        sameSubnet: true,
+        credentials: [],
+      },
+      {
+        id: "h-dead-beacon",
+        hostId: "h-dead-beacon",
+        name: "dead-host",
+        primaryIP: "10.0.0.30",
+        hasOnlineBeacon: false,
+        beacons: [{ id: "b2", name: "b2", isOnline: false }],
+        openPorts: [],
+        credentials: [],
+      },
+    ] as any[];
+
+    expect(hostHasActiveBeacon(hosts[0])).toBe(true);
+    expect(hostHasActiveBeacon(hosts[1])).toBe(false);
+    expect(hostHasActiveBeacon(hosts[2])).toBe(false);
+
+    const pivotHosts = buildLauncherPivotHosts(hosts);
+    expect(pivotHosts.map((h) => h.id)).toEqual(["nh-20", "h-dead-beacon"]);
+
+    const prefillWithCred = buildPivotPrefillForHost(hosts[1], [
+      {
+        id: "c-20",
+        principal: "deploy",
+        kind: "KIND_SSH_KEY",
+        secret: "---KEY---",
+        createdAt: "2026-01-01T00:00:00Z",
+        hostId: "nh-20",
+        hostName: "db-target",
+        hostPrimaryIP: "10.0.0.20",
+        isCurrentHost: false,
+      },
+    ]);
+    expect(prefillWithCred).toEqual({
+      target: "deploy@10.0.0.20:2222",
+      credentialId: "c-20",
+      hostId: "nh-20",
+    });
+
+    const prefillNoCred = buildPivotPrefillForHost(hosts[2], []);
+    expect(prefillNoCred).toEqual({
+      target: "10.0.0.30:22",
+      credentialId: undefined,
+      hostId: "h-dead-beacon",
+    });
   });
 
   it("isWorkspaceTabPrivileged identifies root, SYSTEM, Administrator, and privileged SSH pivot users", () => {

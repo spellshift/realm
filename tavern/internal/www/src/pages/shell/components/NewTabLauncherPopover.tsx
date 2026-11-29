@@ -1,30 +1,66 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { LauncherBeaconOption } from "../utils/workspaceClusterUtils";
+import { CornerDownRight, SquareTerminal } from "lucide-react";
+import eldritchLogo from "../../../assets/eldrich.png";
+import { KnowledgeHostItem } from "../hooks/useShellData";
+import {
+  buildLauncherPivotHosts,
+  LauncherActionMode,
+  LauncherBeaconOption,
+} from "../utils/workspaceClusterUtils";
 import HostPlatformIcon from "./HostPlatformIcon";
 
 export interface NewTabLauncherPopoverProps {
   isOpen: boolean;
   options: LauncherBeaconOption[];
+  pivotHosts?: KnowledgeHostItem[];
   openShellIds: Set<string>;
   position: { left: number; top: number };
   onClose: () => void;
   onSelectBeacon: (option: LauncherBeaconOption) => void;
+  onSelectPty?: (option: LauncherBeaconOption) => void;
+  onSelectPivotHost?: (host: KnowledgeHostItem) => void;
 }
+
+const MODE_OPTIONS: {
+  value: LauncherActionMode;
+  label: string;
+  title: string;
+}[] = [
+  {
+    value: "shell",
+    label: "Eldritch Shell",
+    title: "Open a new Eldritch shell on selected beacon",
+  },
+  {
+    value: "pty",
+    label: "PTY",
+    title: "Open a new PTY session on selected beacon",
+  },
+  {
+    value: "pivot",
+    label: "Pivot",
+    title: "Open Pivot modal for selected NetworkHost",
+  },
+];
 
 const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
   isOpen,
   options,
-  openShellIds,
+  pivotHosts = [],
   position,
   onClose,
   onSelectBeacon,
+  onSelectPty,
+  onSelectPivotHost,
 }) => {
   const [query, setQuery] = useState("");
+  const [mode, setMode] = useState<LauncherActionMode>("shell");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setQuery("");
+      setMode("shell");
       return;
     }
     const timer = setTimeout(() => {
@@ -43,82 +79,184 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
     );
   }, [options, query]);
 
+  const availablePivotHosts = useMemo(
+    () => buildLauncherPivotHosts(pivotHosts),
+    [pivotHosts]
+  );
+
+  const filteredPivotHosts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return availablePivotHosts;
+    return availablePivotHosts.filter((host) => {
+      const portsText = (host.openPorts || []).join(" ");
+      return `${host.name} ${host.hostname || ""} ${host.ipAddress || ""} ${host.primaryIP || ""} ${host.externalIP || ""} ${host.subnet || ""} ${portsText}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [availablePivotHosts, query]);
+
   if (!isOpen) {
     return null;
   }
+
+  const searchPlaceholder =
+    mode === "pivot"
+      ? "Filter pivot host..."
+      : mode === "pty"
+      ? "New PTY on beacon..."
+      : "New Eldritch shell...";
 
   return (
     <div
       data-testid="new-tab-launcher-popover"
       style={{ left: position.left, top: position.top }}
       onClick={(e) => e.stopPropagation()}
-      className="fixed w-80 max-w-[calc(100vw-16px)] z-40 rounded-lg bg-[#181b24] border border-[#374151] shadow-2xl overflow-hidden text-xs text-gray-200"
+      className="fixed w-[352px] max-w-[calc(100vw-16px)] z-40 rounded-lg bg-[#181b24] border border-[#374151] shadow-2xl overflow-hidden text-xs text-gray-200"
     >
-      <div className="p-2 border-b border-[#2d3345]">
+      <div className="p-2 border-b border-[#2d3345] flex items-center gap-1.5">
         <input
           ref={inputRef}
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Open host or beacon..."
-          aria-label="Open host or beacon"
-          className="w-full bg-[#11131a] border border-[#374151] rounded px-2.5 py-1.5 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-purple-500"
+          placeholder={searchPlaceholder}
+          aria-label="Search hosts or beacons"
+          className="flex-1 min-w-0 bg-[#11131a] border border-[#374151] rounded px-2.5 py-1.5 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-purple-500"
         />
+
+        <div
+          role="group"
+          aria-label="Session launch mode"
+          data-testid="launcher-action-segmented-control"
+          className="shrink-0 inline-flex items-center p-0.5 rounded-md bg-[#11131a] border border-[#2d3345]"
+        >
+          {MODE_OPTIONS.map((opt) => {
+            const isSelected = mode === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                data-testid={`launcher-mode-${opt.value}`}
+                aria-label={opt.label}
+                aria-pressed={isSelected}
+                title={opt.title}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setMode(opt.value)}
+                className={`inline-flex items-center justify-center w-7 h-6 rounded transition-colors ${
+                  isSelected
+                    ? "bg-purple-600/30 text-white border border-purple-400/50 shadow-sm"
+                    : "text-gray-400 hover:text-gray-200 border border-transparent"
+                }`}
+              >
+                {opt.value === "shell" && (
+                  <img
+                    src={eldritchLogo}
+                    alt=""
+                    draggable={false}
+                    className="w-3.5 h-3.5 rounded-sm object-contain"
+                  />
+                )}
+                {opt.value === "pty" && <SquareTerminal className="w-3.5 h-3.5" />}
+                {opt.value === "pivot" && <CornerDownRight className="w-3.5 h-3.5" />}
+              </button>
+            );
+          })}
+        </div>
       </div>
+
       <div className="max-h-60 overflow-y-auto divide-y divide-[#232836]">
-        {filteredOptions.length === 0 ? (
+        {mode === "pivot" ? (
+          filteredPivotHosts.length === 0 ? (
+            <div className="px-3 py-5 text-center text-gray-400">
+              No NetworkHosts without active beacons.
+            </div>
+          ) : (
+            filteredPivotHosts.map((host) => {
+              const hostIp = host.ipAddress || host.primaryIP || host.externalIP || "";
+              const portsLabel =
+                host.openPorts && host.openPorts.length > 0
+                  ? host.openPorts
+                      .slice(0, 3)
+                      .map((p) => `:${p}`)
+                      .join(", ")
+                  : "";
+              const credCount = host.credentials?.length || host.credentialCount || 0;
+              const credLabel = credCount > 0 ? `${credCount} cred${credCount === 1 ? "" : "s"}` : "";
+              const subDetails = [host.subnet, portsLabel, credLabel].filter(Boolean).join(" · ");
+
+              return (
+                <button
+                  key={host.id}
+                  type="button"
+                  data-testid={`launcher-pivot-host-${host.id}`}
+                  onClick={() => {
+                    onSelectPivotHost?.(host);
+                    onClose();
+                  }}
+                  className="w-full px-3 py-2 flex items-center gap-2 text-left hover:bg-[#232838] transition-colors"
+                >
+                  <HostPlatformIcon
+                    platform={host.platform}
+                    badgeBgClass="bg-[#181b24]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium text-white truncate">
+                      <span>{host.name || hostIp || host.id}</span>{" "}
+                      {hostIp && hostIp !== host.name && (
+                        <span className="text-gray-500 font-mono">{hostIp}</span>
+                      )}
+                    </div>
+                    {subDetails && (
+                      <div className="text-xs text-gray-400 truncate font-mono">
+                        {subDetails}
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })
+          )
+        ) : filteredOptions.length === 0 ? (
           <div className="px-3 py-5 text-center text-gray-400">
             No matching hosts or beacons.
           </div>
         ) : (
-          filteredOptions.map((item) => {
-            const isOpenInWorkspace = Boolean(
-              item.existingShellId && openShellIds.has(item.existingShellId)
-            );
-            return (
-              <button
-                key={`${item.hostId}:${item.beaconId}`}
-                type="button"
-                data-testid={`launcher-item-${item.beaconId}`}
-                onClick={() => {
+          filteredOptions.map((item) => (
+            <button
+              key={`${item.hostId}:${item.beaconId}`}
+              type="button"
+              data-testid={`launcher-item-${item.beaconId}`}
+              onClick={() => {
+                if (mode === "pty" && onSelectPty) {
+                  onSelectPty(item);
+                } else {
                   onSelectBeacon(item);
-                  onClose();
-                }}
-                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#232838] transition-colors"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <HostPlatformIcon
-                    platform={item.platform}
-                    privileged={item.privileged}
-                    badgeBgClass="bg-[#181b24]"
-                  />
-                  <div className="min-w-0">
-                    <div className="font-medium text-white truncate">
-                      <span className={item.offline ? "line-through text-gray-500" : ""}>
-                        {item.hostName}
-                      </span>{" "}
-                      {item.hostIp && (
-                        <span className="text-gray-500 font-mono">{item.hostIp}</span>
-                      )}
-                    </div>
-                    <div className="text-xs text-gray-400 truncate">
-                      {item.beaconName}
-                      {item.principal ? ` · ${item.principal}` : ""} · {item.transport}
-                    </div>
-                  </div>
+                }
+                onClose();
+              }}
+              className="w-full px-3 py-2 flex items-center gap-2 text-left hover:bg-[#232838] transition-colors"
+            >
+              <HostPlatformIcon
+                platform={item.platform}
+                privileged={item.privileged}
+                badgeBgClass="bg-[#181b24]"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="font-medium text-white truncate">
+                  <span className={item.offline ? "line-through text-gray-500" : ""}>
+                    {item.hostName}
+                  </span>{" "}
+                  {item.hostIp && (
+                    <span className="text-gray-500 font-mono">{item.hostIp}</span>
+                  )}
                 </div>
-                <span
-                  className={`shrink-0 px-2 py-0.5 rounded text-xs font-medium ${
-                    isOpenInWorkspace
-                      ? "text-purple-300 bg-purple-600/20"
-                      : "text-gray-300 bg-gray-800"
-                  }`}
-                >
-                  {isOpenInWorkspace ? "Focus" : "Open"}
-                </span>
-              </button>
-            );
-          })
+                <div className="text-xs text-gray-400 truncate">
+                  {item.beaconName}
+                  {item.principal ? ` · ${item.principal}` : ""} · {item.transport}
+                </div>
+              </div>
+            </button>
+          ))
         )}
       </div>
     </div>

@@ -17,6 +17,7 @@ import {
 } from "./graphql";
 import { DEFAULT_RC_ALIASES_SCRIPT, registerUserSymbolsFromCode } from "./utils/eldritchLsp";
 import {
+  buildPivotPrefillForHost,
   buildPivotTabFromGraphPivot,
   buildShellTabFromGraphShell,
   createPivotTabId,
@@ -27,6 +28,7 @@ import {
   LauncherBeaconOption,
   WorkspaceTab,
 } from "./utils/workspaceClusterUtils";
+import { KnowledgeHostItem } from "./hooks/useShellData";
 import { useShellWorkspace } from "./hooks/useShellWorkspace";
 import { useTabHotkeys } from "./hooks/useTabHotkeys";
 import { useWorkspaceData } from "./hooks/useWorkspaceData";
@@ -101,6 +103,10 @@ const ShellContent = () => {
   const [closingTabIds, setClosingTabIds] = useState<string[]>([]);
   const [closingPivotIds, setClosingPivotIds] = useState<string[]>([]);
   const [launchingBeaconId, setLaunchingBeaconId] = useState<string | null>(null);
+  const [pendingPortalUpgradeShells, setPendingPortalUpgradeShells] = useState<
+    Record<string, WorkspaceTab>
+  >({});
+  const pendingTabSeqRef = useRef(0);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -122,6 +128,9 @@ const ShellContent = () => {
   const [sshModalInitialCredentialId, setSshModalInitialCredentialId] = useState<
     string | undefined
   >(undefined);
+  const [sshModalInitialHostId, setSshModalInitialHostId] = useState<string | undefined>(
+    undefined
+  );
   const [showNuxBanner, setShowNuxBanner] = useState<boolean>(() => {
     try {
       return localStorage.getItem(NUX_STORAGE_KEY) !== "true";
@@ -283,6 +292,12 @@ const ShellContent = () => {
         delete next[sId];
         return next;
       });
+      setPendingPortalUpgradeShells((prev) => {
+        if (!(sId in prev)) return prev;
+        const next = { ...prev };
+        delete next[sId];
+        return next;
+      });
     },
     [removeTabsByShellId]
   );
@@ -428,7 +443,8 @@ const ShellContent = () => {
       pivotId?: string,
       focusNewTab = true,
       credentialId?: string,
-      shellDataOverride?: any
+      shellDataOverride?: any,
+      opts?: { allowMultiple?: boolean; portalId?: number | null }
     ) => {
       const normalizedKind: "pty" | "pivot" =
         type.toLowerCase() === "pty" ? "pty" : "pivot";
@@ -482,7 +498,7 @@ const ShellContent = () => {
           }
           return;
         }
-      } else {
+      } else if (!opts?.allowMultiple) {
         // Avoid duplicating identical unbound/bound pivot tab when user re-clicks
         const existingTab = tabs.find(
           (t) =>
@@ -498,9 +514,14 @@ const ShellContent = () => {
         }
       }
 
+      const resolvedPortalId =
+        opts?.portalId ??
+        telemetryByShellId[targetShellId]?.portalId ??
+        existingShellTab?.portalId;
+      const seq = ++pendingTabSeqRef.current;
       const id = pivotId
         ? createPivotTabId(pivotId)
-        : `${normalizedKind}-${targetShellId}-${Date.now()}`;
+        : `${normalizedKind}-${targetShellId}-${Date.now()}-${seq}`;
 
       upsertTab(
         {
@@ -518,11 +539,10 @@ const ShellContent = () => {
           transport: normalizedKind === "pty" ? "PTY" : "SSH",
           shellId: targetShellId,
           pivotId: pivotId ? String(pivotId) : undefined,
-          portalId:
-            telemetryByShellId[targetShellId]?.portalId ?? existingShellTab?.portalId,
+          portalId: resolvedPortalId,
           target: cleanedTarget,
           credentialId,
-          portalActive: true,
+          portalActive: Boolean(resolvedPortalId),
         },
         { focus: focusNewTab, revealInBar: true }
       );
@@ -615,22 +635,18 @@ const ShellContent = () => {
     [createShellMutation, refetchWorkspace, toast, upsertTab]
   );
 
+  const handlePortalUpgradeComplete = useCallback((upgradedShellId: string) => {
+    const sId = String(upgradedShellId);
+    setPendingPortalUpgradeShells((prev) => {
+      if (!(sId in prev)) return prev;
+      const next = { ...prev };
+      delete next[sId];
+      return next;
+    });
+  }, []);
+
   const handleSelectLauncherBeacon = useCallback(
     async (option: LauncherBeaconOption) => {
-      if (option.existingShellId) {
-        const existingTab = tabs.find(
-          (t) => t.kind === "shell" && t.shellId === option.existingShellId
-        );
-        if (existingTab) {
-          focusTab(existingTab.id, { revealInBar: true });
-          return;
-        }
-        const resolved = shellTabById.get(option.existingShellId);
-        if (resolved) {
-          upsertTab(resolved, { focus: true, revealInBar: true });
-          return;
-        }
-      }
       await handleCreateShellOnHost({
         hostId: option.hostId,
         hostName: option.hostName,
@@ -642,7 +658,148 @@ const ShellContent = () => {
         transport: option.transport,
       });
     },
-    [focusTab, handleCreateShellOnHost, shellTabById, tabs, upsertTab]
+    [handleCreateShellOnHost]
+  );
+
+  const handleSelectLauncherPty = useCallback(
+    async (option: LauncherBeaconOption) => {
+      if (!option.beaconId) {
+        toast({
+          title: "Cannot open PTY",
+          description: `No active beacon is available on ${option.hostName || "this host"}.`,
+          status: "warning",
+          duration: 4000,
+          isClosable: true,
+        });
+        return;
+      }
+
+      const openTabsForBeacon = tabs.filter(
+        (t) => t.kind === "shell" && t.beaconId === option.beaconId && !t.closedAt
+      );
+      const tabWithPortal = openTabsForBeacon.find((t) =>
+        Boolean(
+          telemetryByShellId[t.shellId]?.portalId ??
+            t.portalId ??
+            shellTabById.get(t.shellId)?.portalId
+        )
+      );
+
+      let targetShellId =
+        tabWithPortal?.shellId ||
+        (option.existingPortalId ? option.existingShellId : undefined) ||
+        openTabsForBeacon[0]?.shellId ||
+        option.existingShellId;
+
+      let resolvedPortalId: number | undefined =
+        (targetShellId
+          ? telemetryByShellId[targetShellId]?.portalId ??
+            tabs.find((t) => t.kind === "shell" && t.shellId === targetShellId)?.portalId ??
+            shellTabById.get(targetShellId)?.portalId ??
+            undefined
+          : undefined) ?? option.existingPortalId;
+
+      if (!targetShellId) {
+        setLaunchingBeaconId(String(option.beaconId));
+        try {
+          const response = await createShellMutation({
+            variables: { beaconId: option.beaconId },
+          });
+          const newShellId = response.data?.createShell?.id;
+          if (!newShellId) {
+            return;
+          }
+          targetShellId = String(newShellId);
+          refetchWorkspace().catch(() => {});
+        } catch (err: any) {
+          toast({
+            title: "Failed to open PTY",
+            description:
+              err?.message || "An error occurred while creating a shell for PTY.",
+            status: "error",
+            duration: 5000,
+            isClosable: true,
+          });
+          return;
+        } finally {
+          setLaunchingBeaconId(null);
+        }
+      }
+
+      const syntheticShellData = {
+        node: {
+          id: targetShellId,
+          beacon: {
+            id: option.beaconId,
+            name: option.beaconName,
+            principal: option.principal,
+            transport: option.transport,
+            host: {
+              id: option.hostId,
+              name: option.hostName,
+              primaryIP: option.hostIp,
+              platform: option.platform,
+            },
+          },
+        },
+      };
+
+      handleOpenPortalTab(
+        targetShellId,
+        "pty",
+        "PTY",
+        undefined,
+        true,
+        undefined,
+        syntheticShellData,
+        { allowMultiple: true, portalId: resolvedPortalId ?? null }
+      );
+
+      if (!resolvedPortalId) {
+        const stubTab: WorkspaceTab = {
+          id: createShellTabId(targetShellId),
+          kind: "shell",
+          hostId: option.hostId,
+          hostName: option.hostName,
+          hostIp: option.hostIp,
+          platform: option.platform,
+          beaconId: option.beaconId,
+          beaconName: option.beaconName,
+          principal: option.principal,
+          privileged: option.privileged,
+          transport: option.transport,
+          shellId: targetShellId,
+        };
+        setPendingPortalUpgradeShells((prev) => ({
+          ...prev,
+          [targetShellId!]: stubTab,
+        }));
+      }
+    },
+    [
+      createShellMutation,
+      handleOpenPortalTab,
+      refetchWorkspace,
+      shellTabById,
+      tabs,
+      telemetryByShellId,
+      toast,
+    ]
+  );
+
+  const handleSelectLauncherPivotHost = useCallback(
+    (host: KnowledgeHostItem) => {
+      const credsPool =
+        workspaceAllCredentials.length > 0
+          ? workspaceAllCredentials
+          : activeTelemetry?.allCredentials || [];
+      const prefill = buildPivotPrefillForHost(host, credsPool);
+      setSshModalInitialTarget(prefill.target);
+      setSshModalInitialCredentialId(prefill.credentialId);
+      setSshModalInitialHostId(prefill.hostId);
+      setSshModalOpenExternal(true);
+    },
+    [activeTelemetry?.allCredentials, workspaceAllCredentials]
   );
 
   const handleSpawnFreshShell = useCallback(
@@ -853,7 +1010,11 @@ const ShellContent = () => {
 
   const handleSshConnect = useCallback(
     (target: string, credentialId?: string) => {
-      if (!activeShellId) {
+      const fallbackOption =
+        launcherOptions.find((o) => o.existingShellId && o.existingPortalId) ||
+        launcherOptions.find((o) => o.existingShellId);
+      const targetShellId = activeShellId || fallbackOption?.existingShellId || "";
+      if (!targetShellId) {
         toast({
           title: "No active shell",
           description: "Open or select a shell session before opening an SSH pivot.",
@@ -863,9 +1024,42 @@ const ShellContent = () => {
         });
         return;
       }
-      handleOpenPortalTab(activeShellId, "ssh", target, undefined, true, credentialId);
+      const existingPortal =
+        telemetryByShellId[targetShellId]?.portalId ??
+        shellTabById.get(targetShellId)?.portalId ??
+        (shellTabById.get(targetShellId)?.portalActive ? 1 : undefined) ??
+        fallbackOption?.existingPortalId;
+      handleOpenPortalTab(
+        targetShellId,
+        "ssh",
+        target,
+        undefined,
+        true,
+        credentialId,
+        undefined,
+        { portalId: existingPortal }
+      );
+      if (!existingPortal) {
+        const stub =
+          shellTabById.get(targetShellId) ||
+          tabs.find((t) => t.kind === "shell" && t.shellId === targetShellId);
+        if (stub) {
+          setPendingPortalUpgradeShells((prev) => ({
+            ...prev,
+            [targetShellId]: stub,
+          }));
+        }
+      }
     },
-    [activeShellId, handleOpenPortalTab, toast]
+    [
+      activeShellId,
+      handleOpenPortalTab,
+      launcherOptions,
+      shellTabById,
+      tabs,
+      telemetryByShellId,
+      toast,
+    ]
   );
 
   const handlePtyOpen = useCallback(() => {
@@ -1042,6 +1236,7 @@ const ShellContent = () => {
           activeTabId,
           revealTabIdRef,
           launcherOptions,
+          pivotHosts: mergedNetworkHosts,
           openShellIds,
           closingTabIds,
           editingTabId,
@@ -1061,6 +1256,8 @@ const ShellContent = () => {
           onCloseTab: handleCloseWorkspaceTab,
           onReorderHosts: reorderHosts,
           onSelectLauncherBeacon: handleSelectLauncherBeacon,
+          onSelectLauncherPty: handleSelectLauncherPty,
+          onSelectLauncherPivotHost: handleSelectLauncherPivotHost,
           onContextMenuTab: (e, tab) => {
             e.preventDefault();
             e.stopPropagation();
@@ -1097,10 +1294,12 @@ const ShellContent = () => {
         sshModalOpenExternal={sshModalOpenExternal}
         sshModalInitialTarget={sshModalInitialTarget}
         sshModalInitialCredentialId={sshModalInitialCredentialId}
+        sshModalInitialHostId={sshModalInitialHostId}
         onCloseSshModalExternal={() => {
           setSshModalOpenExternal(false);
           setSshModalInitialTarget("");
           setSshModalInitialCredentialId(undefined);
+          setSshModalInitialHostId(undefined);
         }}
         onLoadIntoComposer={handleLoadIntoComposer}
         composerOpen={composerOpen}
@@ -1152,6 +1351,8 @@ const ShellContent = () => {
               historyOpen={historyOpen && activeShellId === tab.shellId}
               hostsOpen={hostsOpen && activeShellId === tab.shellId}
               isSpawningShell={isSpawningShell}
+              autoUpgradePortal={Boolean(pendingPortalUpgradeShells[tab.shellId])}
+              onPortalUpgradeComplete={handlePortalUpgradeComplete}
               onTelemetryUpdate={handleTelemetryUpdate}
               onOpenPortalTab={handleOpenPortalTab}
               onSyncTabMetadata={updateTabMetadata}
@@ -1161,21 +1362,46 @@ const ShellContent = () => {
             />
           ))}
 
-          {needsTelemetryBridge && activeTab && (
-            <ShellTelemetryBridge
-              shellId={activeTab.shellId}
-              historyOpen={historyOpen}
-              hostsOpen={hostsOpen}
-              onTelemetryUpdate={handleTelemetryUpdate}
-              onShellNotFound={handleShellNotFound}
-            />
-          )}
+          {Object.values(pendingPortalUpgradeShells)
+            .filter((stubTab) => !openShellTabs.some((t) => t.shellId === stubTab.shellId))
+            .map((stubTab) => (
+              <ShellTerminalInstance
+                key={`portal-upgrade-${stubTab.shellId}`}
+                tab={stubTab}
+                shellId={stubTab.shellId}
+                isActive={false}
+                fontSize={shellFontSize}
+                rcCode={rcCode}
+                rcEnabled={false}
+                autoUpgradePortal={true}
+                onPortalUpgradeComplete={handlePortalUpgradeComplete}
+                onTelemetryUpdate={handleTelemetryUpdate}
+                onOpenPortalTab={handleOpenPortalTab}
+                onSyncTabMetadata={updateTabMetadata}
+                onSpawnFreshShell={handleSpawnFreshShell}
+                onCommandSubmitted={() => refetchWorkspace().catch(() => {})}
+                onShellNotFound={handleShellNotFound}
+              />
+            ))}
+
+          {needsTelemetryBridge &&
+            activeTab &&
+            !pendingPortalUpgradeShells[activeTab.shellId] && (
+              <ShellTelemetryBridge
+                shellId={activeTab.shellId}
+                historyOpen={historyOpen}
+                hostsOpen={hostsOpen}
+                onTelemetryUpdate={handleTelemetryUpdate}
+                onShellNotFound={handleShellNotFound}
+              />
+            )}
 
           {openPivotTabs.map((tab) => {
             const isTabActive = activeTabId === tab.id;
             const resolvedPortalId =
               telemetryByShellId[tab.shellId]?.portalId ??
               tab.portalId ??
+              shellTabById.get(tab.shellId)?.portalId ??
               (shellTabById.get(tab.shellId)?.portalActive ? 1 : 0);
             const canMountStream = Boolean(resolvedPortalId || tab.pivotId);
             const layoutKey = `${activeTabId}:${historyOpen}:${hostsOpen}:${composerOpen}:${sessionSettingsOpen}:${scratchpadOpen}:${shellFontSize}`;
@@ -1226,7 +1452,9 @@ const ShellContent = () => {
                 )}
                 {!canMountStream && (
                   <div className="flex-1 flex items-center justify-center text-xs text-gray-400">
-                    Waiting for active portal stream on Shell #{tab.shellId}...
+                    {pendingPortalUpgradeShells[tab.shellId]
+                      ? `Opening interactive portal on Shell #${tab.shellId} for PTY...`
+                      : `Waiting for active portal stream on Shell #${tab.shellId}...`}
                   </div>
                 )}
               </div>

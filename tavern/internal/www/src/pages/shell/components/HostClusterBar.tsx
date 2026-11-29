@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Plus } from "lucide-react";
 import { useClusterStripTransitions } from "../hooks/useClusterStripTransitions";
 import { useHostClusterDrag } from "../hooks/useHostClusterDrag";
+import { KnowledgeHostItem } from "../hooks/useShellData";
 import {
   HostClusterGroup,
   LauncherBeaconOption,
@@ -16,6 +17,7 @@ export interface HostClusterBarProps {
   activeTabId: string | null;
   revealTabIdRef: React.RefObject<string | null>;
   launcherOptions: LauncherBeaconOption[];
+  pivotHosts?: KnowledgeHostItem[];
   openShellIds: Set<string>;
   closingTabIds?: string[];
   editingTabId?: string | null;
@@ -29,6 +31,8 @@ export interface HostClusterBarProps {
   onCloseTab: (tab: WorkspaceTab) => void;
   onReorderHosts: (orderedHostIds: string[]) => void;
   onSelectLauncherBeacon: (option: LauncherBeaconOption) => void;
+  onSelectLauncherPty?: (option: LauncherBeaconOption) => void;
+  onSelectLauncherPivotHost?: (host: KnowledgeHostItem) => void;
   onContextMenuTab?: (e: React.MouseEvent, tab: WorkspaceTab) => void;
 }
 
@@ -37,6 +41,7 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
   activeTabId,
   revealTabIdRef,
   launcherOptions,
+  pivotHosts = [],
   openShellIds,
   closingTabIds = [],
   editingTabId = null,
@@ -50,6 +55,8 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
   onCloseTab,
   onReorderHosts,
   onSelectLauncherBeacon,
+  onSelectLauncherPty,
+  onSelectLauncherPivotHost,
   onContextMenuTab,
 }) => {
   const stripRef = useRef<HTMLDivElement>(null);
@@ -143,7 +150,7 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
     const rect = plusBtnRef.current.getBoundingClientRect();
     const maxW = typeof window !== "undefined" ? window.innerWidth : 1200;
     setLauncherPos({
-      left: Math.max(8, Math.min(rect.left, Math.max(8, maxW - 336))),
+      left: Math.max(8, Math.min(rect.left, Math.max(8, maxW - 364))),
       top: Math.max(36, rect.bottom + 4),
     });
   }, [launcherOpen, clusters]);
@@ -293,12 +300,20 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
       <NewTabLauncherPopover
         isOpen={launcherOpen}
         options={launcherOptions}
+        pivotHosts={pivotHosts}
         openShellIds={openShellIds}
         position={launcherPos}
         onClose={() => setLauncherOpen(false)}
         onSelectBeacon={(option) => {
           captureSnapshotBeforeMutation();
           onSelectLauncherBeacon(option);
+        }}
+        onSelectPty={(option) => {
+          captureSnapshotBeforeMutation();
+          onSelectLauncherPty?.(option);
+        }}
+        onSelectPivotHost={(host) => {
+          onSelectLauncherPivotHost?.(host);
         }}
       />
     </div>

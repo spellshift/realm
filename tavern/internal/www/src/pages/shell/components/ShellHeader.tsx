@@ -47,6 +47,7 @@ interface ShellHeaderProps {
   sshModalOpenExternal?: boolean;
   sshModalInitialTarget?: string;
   sshModalInitialCredentialId?: string;
+  sshModalInitialHostId?: string;
   onCloseSshModalExternal?: () => void;
   credentials?: KnowledgeCredentialItem[];
   hosts?: KnowledgeHostItem[];
@@ -79,6 +80,7 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
   sshModalOpenExternal,
   sshModalInitialTarget,
   sshModalInitialCredentialId,
+  sshModalInitialHostId,
   onCloseSshModalExternal,
   credentials,
   hosts,
@@ -219,6 +221,7 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
             sshModalOpenExternal={sshModalOpenExternal}
             sshModalInitialTarget={sshModalInitialTarget}
             sshModalInitialCredentialId={sshModalInitialCredentialId}
+            sshModalInitialHostId={sshModalInitialHostId}
             onCloseSshModalExternal={onCloseSshModalExternal}
             credentials={credentials}
             hosts={hosts}

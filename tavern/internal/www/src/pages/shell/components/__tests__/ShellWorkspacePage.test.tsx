@@ -810,4 +810,153 @@ describe("ShellWorkspacePage integration", () => {
     expect(screen.queryByText(/Shell Connection Failed/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Could not resolve to a node/i)).not.toBeInTheDocument();
   });
+
+  it("supports + menu segmented control to open new Eldritch shells, PTY sessions, and prefilled Pivot modal for NetworkHosts without active beacons", async () => {
+    let spawnedNewShellOn101 = false;
+    const createShellOn101Mock = {
+      request: { query: CREATE_SHELL_MUTATION, variables: { beaconId: "101" } },
+      result: () => {
+        spawnedNewShellOn101 = true;
+        return { data: { createShell: { id: "99" } } };
+      },
+    };
+
+    const hostsWithNetworkTargetMock = {
+      request: { query: GET_WORKSPACE_HOSTS },
+      result: {
+        data: {
+          hosts: {
+            totalCount: 1,
+            edges: [
+              {
+                node: {
+                  id: "10",
+                  name: "web-01",
+                  primaryIP: "10.1.0.10",
+                  externalIP: null,
+                  platform: "PLATFORM_LINUX",
+                  lastSeenAt: "2099-01-01T00:00:00Z",
+                  tags: { edges: [] },
+                  beacons: {
+                    totalCount: 1,
+                    edges: [
+                      {
+                        node: {
+                          id: "101",
+                          name: "beacon-web",
+                          principal: "root",
+                          transport: "TRANSPORT_GRPC",
+                          lastSeenAt: "2099-01-01T00:00:00Z",
+                          nextSeenAt: "2099-01-01T00:01:00Z",
+                          interval: 60,
+                          shells: {
+                            edges: [
+                              {
+                                node: {
+                                  id: "42",
+                                  createdAt: "2026-01-01T00:00:00Z",
+                                  closedAt: null,
+                                  portals: [{ id: "5", closedAt: null }],
+                                  owner: { id: "u1", name: "op" },
+                                  activeUsers: { edges: [] },
+                                  pivots: { edges: [] },
+                                  shellTasks: { edges: [] },
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      },
+                    ],
+                  },
+                  credentials: { totalCount: 0, edges: [] },
+                  files: { totalCount: 0, edges: [] },
+                },
+              },
+            ],
+          },
+          networkHosts: {
+            totalCount: 1,
+            edges: [
+              {
+                node: {
+                  id: "55",
+                  name: "vault-nh",
+                  hostname: "vault-nh.internal",
+                  ipAddress: "10.1.0.55",
+                  subnet: "10.1.0.0/24",
+                  openPorts: [2222, 8200],
+                  host: null,
+                  credentials: {
+                    totalCount: 1,
+                    edges: [
+                      {
+                        node: {
+                          id: "cred-nh-55",
+                          principal: "ops",
+                          kind: "KIND_PASSWORD",
+                          secret: "hunter2",
+                          createdAt: "2026-01-01T00:00:00Z",
+                        },
+                      },
+                    ],
+                  },
+                  networks: { edges: [] },
+                },
+              },
+            ],
+          },
+          networks: { totalCount: 0, edges: [] },
+        },
+      },
+    };
+
+    renderWorkspace(
+      "/shells/42",
+      [
+        hostsWithNetworkTargetMock,
+        hostsWithNetworkTargetMock,
+        hostsWithNetworkTargetMock,
+        createShellOn101Mock,
+        ...makeShellQueryMocks("99", "10", "web-01", "101", "beacon-web"),
+      ],
+      true
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("host-cluster-toggle-10")).toBeInTheDocument();
+    });
+
+    // 1. Default Eldritch control opens a NEW shell on beacon-web even though shell 42 already exists
+    fireEvent.click(screen.getByTestId("open-launcher-btn"));
+    expect(screen.getByTestId("launcher-mode-shell")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByTestId("launcher-item-101"));
+
+    await waitFor(() => {
+      expect(spawnedNewShellOn101).toBe(true);
+      expect(screen.getByTestId("current-uri")).toHaveTextContent("/shells/99");
+    });
+
+    // 2. PTY control opens a new PTY tab on beacon-web reusing its active portal
+    fireEvent.click(screen.getByTestId("open-launcher-btn"));
+    fireEvent.click(screen.getByTestId("launcher-mode-pty"));
+    fireEvent.click(screen.getByTestId("launcher-item-101"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("current-uri")).toHaveTextContent("/shells/42");
+    });
+
+    // 3. Pivot control excludes web-01 (has active beacon) and opens prefilled Pivot modal for vault-nh
+    fireEvent.click(screen.getByTestId("open-launcher-btn"));
+    fireEvent.click(screen.getByTestId("launcher-mode-pivot"));
+    expect(screen.queryByTestId("launcher-pivot-host-10")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("launcher-pivot-host-nh-55"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Pivot" })).toBeInTheDocument();
+    });
+    expect((screen.getByLabelText("Target") as HTMLInputElement).value).toBe("ops@10.1.0.55:2222");
+    expect(screen.getByTestId("ssh-host-option-nh-55")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("ssh-cred-option-cred-nh-55")).toHaveAttribute("aria-pressed", "true");
+  });
 });

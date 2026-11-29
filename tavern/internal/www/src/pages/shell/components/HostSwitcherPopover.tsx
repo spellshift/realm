@@ -46,26 +46,21 @@ const HostSwitcherPopover: React.FC<HostSwitcherPopoverProps> = ({
       className="fixed z-40 pt-2 w-[274px] select-none"
     >
       <div className="flex flex-col gap-1.5">
-        {cluster.tabs.map((tab, idx) => {
+        {cluster.tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
           const isClosedOrOffline = Boolean(tab.offline || tab.closedAt);
           const isClosing = closingTabIds.includes(tab.id);
           const isPrivileged = isWorkspaceTabPrivileged(tab);
           const primaryLabel = getTabDisplayLabel(tab);
           const secondaryLabel = getTabSwitcherSecondaryLabel(tab);
-          const cascadeOffset = Math.min(idx * 7, 21);
 
           return (
             <div
               key={tab.id}
               data-testid={`switcher-card-${tab.id}`}
-              style={{
-                marginLeft: `${cascadeOffset}px`,
-                width: `calc(100% - ${cascadeOffset}px)`,
-              }}
-              className={`stage-fan-card group flex items-center gap-1.5 pr-1.5 py-1.5 rounded-lg border backdrop-blur-md transition-all shadow-[0_8px_18px_rgba(0,0,0,0.45)] ${
+              className={`stage-fan-card w-full group flex items-center gap-1.5 pr-1.5 py-1.5 rounded-lg border backdrop-blur-md transition-all shadow-[0_8px_18px_rgba(0,0,0,0.45)] ${
                 isActive
-                  ? "bg-[#151a27]/95 border-[#2a3245] border-l-[3px] border-l-purple-400 pl-[8px] text-white"
+                  ? "bg-[#151a27]/95 border-[#2a3245] border-l-2 border-l-purple-400 pl-[9px] text-white"
                   : "bg-[#121622]/92 border-[#2a3245] pl-2.5 text-gray-200 hover:bg-[#192032]/95 hover:border-[#3b4661] hover:translate-x-0.5"
               }`}
             >
