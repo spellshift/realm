@@ -48,8 +48,10 @@ describe("RedirectorsTab", () => {
         expect(screen.getByText("two.example")).toBeInTheDocument();
         expect(screen.getAllByRole("button")).toHaveLength(2);
         expect(screen.getAllByText("Connection:")).toHaveLength(2);
-        expect(screen.getByText("Online")).toHaveClass("bg-green-600");
-        expect(screen.getByText("Offline")).toHaveClass("bg-red-600");
+        expect(screen.getByRole("img", { name: "Online" })).toHaveClass("bg-green-500");
+        expect(screen.getByRole("img", { name: "Offline" })).toHaveClass("bg-red-500");
+        expect(screen.queryByText("Online")).not.toBeInTheDocument();
+        expect(screen.queryByText("Offline")).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: /Disable redirector for one.example, two.example/ })).toHaveClass("text-red-700");
         expect(query.mock.calls[0][1]).toMatchObject({ pollInterval: 30000 });
     });

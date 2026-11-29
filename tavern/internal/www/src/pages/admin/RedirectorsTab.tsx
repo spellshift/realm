@@ -1,6 +1,5 @@
 import { gql, useMutation, useQuery } from "@apollo/client";
 import AlertError from "../../components/tavern-base-ui/AlertError";
-import Badge from "../../components/tavern-base-ui/badge/Badge";
 import Button from "../../components/tavern-base-ui/button/Button";
 
 export const GET_REDIRECTORS = gql`
@@ -65,9 +64,12 @@ export const RedirectorsTab = () => {
                         <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2 text-sm text-gray-700">
                                 <span>Connection:</span>
-                                <Badge badgeStyle={{ color: redirector.online ? "green" : "red" }}>
-                                    {redirector.online ? "Online" : "Offline"}
-                                </Badge>
+                                <span
+                                    role="img"
+                                    aria-label={redirector.online ? "Online" : "Offline"}
+                                    title={redirector.online ? "Online" : "Offline"}
+                                    className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${redirector.online ? "bg-green-500" : "bg-red-500"}`}
+                                />
                             </div>
                             <Button
                                 aria-label={`${redirector.enabled ? "Disable" : "Enable"} redirector for ${redirector.domains.join(", ")}`}
