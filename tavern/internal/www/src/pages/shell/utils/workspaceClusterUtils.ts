@@ -511,6 +511,90 @@ export function buildPivotPrefillForHost(
   };
 }
 
+export interface NetworkHostDraft {
+  kind: "ip" | "hostname";
+  rawQuery: string;
+  ipAddress: string;
+  name: string;
+  openPorts: number[];
+}
+
+export function isValidIpv4(candidate: string): boolean {
+  const parts = candidate.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((part) => {
+    if (!/^\d{1,3}$/.test(part)) return false;
+    if (part.length > 1 && part.startsWith("0")) return false;
+    const n = Number(part);
+    return n >= 0 && n <= 255;
+  });
+}
+
+export function isValidIpv6(candidate: string): boolean {
+  const cleaned = candidate.replace(/^\[|\]$/g, "");
+  const colonCount = (cleaned.match(/:/g) || []).length;
+  if (colonCount < 2 || cleaned.includes(":::")) return false;
+  return /^[0-9a-fA-F:.]+$/.test(cleaned);
+}
+
+export function parseNetworkHostDraftFromQuery(rawQuery: string): NetworkHostDraft {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) {
+    return {
+      kind: "hostname",
+      rawQuery: "",
+      ipAddress: "",
+      name: "",
+      openPorts: [],
+    };
+  }
+
+  let hostPart = trimmed;
+  const openPorts: number[] = [];
+
+  if (trimmed.startsWith("[")) {
+    const closeIdx = trimmed.indexOf("]");
+    if (closeIdx > 1) {
+      hostPart = trimmed.slice(1, closeIdx);
+      const after = trimmed.slice(closeIdx + 1);
+      if (after.startsWith(":")) {
+        const portNum = Number(after.slice(1));
+        if (Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535) {
+          openPorts.push(portNum);
+        }
+      }
+    }
+  } else {
+    const firstColon = trimmed.indexOf(":");
+    const lastColon = trimmed.lastIndexOf(":");
+    if (firstColon > 0 && firstColon === lastColon) {
+      const portNum = Number(trimmed.slice(lastColon + 1));
+      if (Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535) {
+        hostPart = trimmed.slice(0, lastColon);
+        openPorts.push(portNum);
+      }
+    }
+  }
+
+  if (isValidIpv4(hostPart) || isValidIpv6(hostPart)) {
+    return {
+      kind: "ip",
+      rawQuery: trimmed,
+      ipAddress: hostPart.replace(/^\[|\]$/g, ""),
+      name: "",
+      openPorts,
+    };
+  }
+
+  return {
+    kind: "hostname",
+    rawQuery: trimmed,
+    ipAddress: "",
+    name: hostPart,
+    openPorts,
+  };
+}
+
 export function filterActiveWorkspacePivots(
   pivots: ShellPivotItem[],
   shellId?: string

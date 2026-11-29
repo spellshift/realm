@@ -26,12 +26,14 @@ import {
   getWorkspaceTabUri,
   isMissingNodeError,
   LauncherBeaconOption,
+  NetworkHostDraft,
   WorkspaceTab,
 } from "./utils/workspaceClusterUtils";
 import { KnowledgeHostItem } from "./hooks/useShellData";
 import { useShellWorkspace } from "./hooks/useShellWorkspace";
 import { useTabHotkeys } from "./hooks/useTabHotkeys";
 import { useWorkspaceData } from "./hooks/useWorkspaceData";
+import HostModal from "./components/graph/HostModal";
 import MultiLineComposer, {
   loadRcEnabled,
   loadRcScript,
@@ -131,6 +133,9 @@ const ShellContent = () => {
   const [sshModalInitialHostId, setSshModalInitialHostId] = useState<string | undefined>(
     undefined
   );
+  const [hostModalOpen, setHostModalOpen] = useState(false);
+  const [hostModalDraft, setHostModalDraft] = useState<NetworkHostDraft | null>(null);
+  const [optimisticNetworkHosts, setOptimisticNetworkHosts] = useState<KnowledgeHostItem[]>([]);
   const [showNuxBanner, setShowNuxBanner] = useState<boolean>(() => {
     try {
       return localStorage.getItem(NUX_STORAGE_KEY) !== "true";
@@ -802,6 +807,33 @@ const ShellContent = () => {
     [activeTelemetry?.allCredentials, workspaceAllCredentials]
   );
 
+  const handleCreateNetworkHostFromLauncher = useCallback((draft: NetworkHostDraft) => {
+    setHostModalDraft(draft);
+    setHostModalOpen(true);
+  }, []);
+
+  const handleHostSaved = useCallback(
+    (savedHost?: KnowledgeHostItem) => {
+      if (savedHost) {
+        setOptimisticNetworkHosts((prev) => {
+          const existingIdx = prev.findIndex(
+            (h) =>
+              (savedHost.networkHostId && h.networkHostId === savedHost.networkHostId) ||
+              h.id === savedHost.id
+          );
+          if (existingIdx >= 0) {
+            const next = [...prev];
+            next[existingIdx] = savedHost;
+            return next;
+          }
+          return [savedHost, ...prev];
+        });
+      }
+      refetchWorkspace().catch(() => {});
+    },
+    [refetchWorkspace]
+  );
+
   const handleSpawnFreshShell = useCallback(
     (target?: { hostId?: string; hostName?: string; beaconId?: string }) => {
       const sNode = activeTelemetry?.shellData?.node;
@@ -1136,10 +1168,27 @@ const ShellContent = () => {
     workspaceAllCredentials.length > 0
       ? workspaceAllCredentials
       : activeTelemetry?.allCredentials || [];
-  const mergedNetworkHosts =
-    workspaceNetworkHosts.length > 0
-      ? workspaceNetworkHosts
-      : activeTelemetry?.networkHosts || [];
+  const mergedNetworkHosts = useMemo(() => {
+    const base =
+      workspaceNetworkHosts.length > 0
+        ? workspaceNetworkHosts
+        : activeTelemetry?.networkHosts || [];
+    if (optimisticNetworkHosts.length === 0) return base;
+    const seenIds = new Set(
+      base.map((h) => String(h.networkHostId || h.id))
+    );
+    const seenIps = new Set(
+      base
+        .map((h) => (h.ipAddress || "").trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const extras = optimisticNetworkHosts.filter((h) => {
+      const id = String(h.networkHostId || h.id);
+      const ip = (h.ipAddress || "").trim().toLowerCase();
+      return !seenIds.has(id) && (!ip || !seenIps.has(ip));
+    });
+    return [...base, ...extras];
+  }, [activeTelemetry?.networkHosts, optimisticNetworkHosts, workspaceNetworkHosts]);
   const mergedHostShells =
     workspaceHostShells.length > 0
       ? workspaceHostShells
@@ -1258,6 +1307,7 @@ const ShellContent = () => {
           onSelectLauncherBeacon: handleSelectLauncherBeacon,
           onSelectLauncherPty: handleSelectLauncherPty,
           onSelectLauncherPivotHost: handleSelectLauncherPivotHost,
+          onCreateNetworkHost: handleCreateNetworkHostFromLauncher,
           onContextMenuTab: (e, tab) => {
             e.preventDefault();
             e.stopPropagation();
@@ -1576,7 +1626,7 @@ const ShellContent = () => {
           }}
           onClosePivot={handleClosePivotFromDrawer}
           closingPivotIds={closingPivotIds}
-          onHostSaved={() => refetchWorkspace()}
+          onHostSaved={handleHostSaved}
           onCredentialCreated={() => refetchWorkspace()}
         />
 
@@ -1664,6 +1714,17 @@ const ShellContent = () => {
             handleCloseWorkspaceTab(contextMenu.tab);
           }
         }}
+      />
+
+      <HostModal
+        isOpen={hostModalOpen}
+        onClose={() => {
+          setHostModalOpen(false);
+          setHostModalDraft(null);
+        }}
+        initialDraft={hostModalDraft}
+        availableCredentials={mergedCredentials}
+        onHostSaved={handleHostSaved}
       />
     </div>
   );

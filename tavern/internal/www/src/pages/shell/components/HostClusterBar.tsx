@@ -6,6 +6,7 @@ import { KnowledgeHostItem } from "../hooks/useShellData";
 import {
   HostClusterGroup,
   LauncherBeaconOption,
+  NetworkHostDraft,
   WorkspaceTab,
 } from "../utils/workspaceClusterUtils";
 import HostClusterChip from "./HostClusterChip";
@@ -33,6 +34,7 @@ export interface HostClusterBarProps {
   onSelectLauncherBeacon: (option: LauncherBeaconOption) => void;
   onSelectLauncherPty?: (option: LauncherBeaconOption) => void;
   onSelectLauncherPivotHost?: (host: KnowledgeHostItem) => void;
+  onCreateNetworkHost?: (draft: NetworkHostDraft) => void;
   onContextMenuTab?: (e: React.MouseEvent, tab: WorkspaceTab) => void;
 }
 
@@ -57,6 +59,7 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
   onSelectLauncherBeacon,
   onSelectLauncherPty,
   onSelectLauncherPivotHost,
+  onCreateNetworkHost,
   onContextMenuTab,
 }) => {
   const stripRef = useRef<HTMLDivElement>(null);
@@ -214,48 +217,7 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
   };
 
   return (
-    <div
-      ref={stripRef}
-      id="host-clusters-strip"
-      data-testid="host-clusters-strip"
-      className="flex-1 min-w-0 h-full flex items-stretch gap-1.5 overflow-x-auto no-scrollbar"
-    >
-      {clusters.map((cluster) => (
-        <HostClusterChip
-          key={cluster.hostId}
-          cluster={cluster}
-          isStageOpen={stageFanHostId === cluster.hostId}
-          isDragging={draggingHostId === cluster.hostId}
-          closingTabIds={closingTabIds}
-          editingTabId={editingTabId}
-          editingTabTitle={editingTabTitle}
-          editInputRef={editInputRef}
-          onChangeEditingTitle={onChangeEditingTitle}
-          onCommitRename={onCommitRename}
-          onCancelRename={onCancelRename}
-          onStartRename={onStartRename}
-          onToggleHostMenu={handleToggleHostMenu}
-          onFocusTab={handleFocusFromCluster}
-          onCloseTab={handleCloseFromSwitcher}
-          onContextMenuTab={onContextMenuTab}
-          onBeginDrag={beginHostClusterDrag}
-          onHostMouseEnter={(hostId) => {
-            if (stageFanHostId === hostId) {
-              clearStageFanTimer();
-            }
-          }}
-          onHostMouseLeave={(e, hostId) => {
-            if (stageFanHostId !== hostId) return;
-            const rt = e.relatedTarget;
-            const popEl = document.getElementById("stage-fan-popover");
-            if (rt instanceof Node && popEl && popEl.contains(rt)) {
-              return;
-            }
-            scheduleStageFanAutoClose(hostId);
-          }}
-        />
-      ))}
-
+    <div className="flex-1 min-w-0 h-full flex items-stretch gap-1.5">
       <div className="shrink-0 flex items-center py-1.5">
         <button
           ref={plusBtnRef}
@@ -274,6 +236,49 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
         >
           <Plus className="w-4 h-4" />
         </button>
+      </div>
+
+      <div
+        ref={stripRef}
+        id="host-clusters-strip"
+        data-testid="host-clusters-strip"
+        className="flex-1 min-w-0 h-full flex items-stretch gap-1.5 overflow-x-auto no-scrollbar"
+      >
+        {clusters.map((cluster) => (
+          <HostClusterChip
+            key={cluster.hostId}
+            cluster={cluster}
+            isStageOpen={stageFanHostId === cluster.hostId}
+            isDragging={draggingHostId === cluster.hostId}
+            closingTabIds={closingTabIds}
+            editingTabId={editingTabId}
+            editingTabTitle={editingTabTitle}
+            editInputRef={editInputRef}
+            onChangeEditingTitle={onChangeEditingTitle}
+            onCommitRename={onCommitRename}
+            onCancelRename={onCancelRename}
+            onStartRename={onStartRename}
+            onToggleHostMenu={handleToggleHostMenu}
+            onFocusTab={handleFocusFromCluster}
+            onCloseTab={handleCloseFromSwitcher}
+            onContextMenuTab={onContextMenuTab}
+            onBeginDrag={beginHostClusterDrag}
+            onHostMouseEnter={(hostId) => {
+              if (stageFanHostId === hostId) {
+                clearStageFanTimer();
+              }
+            }}
+            onHostMouseLeave={(e, hostId) => {
+              if (stageFanHostId !== hostId) return;
+              const rt = e.relatedTarget;
+              const popEl = document.getElementById("stage-fan-popover");
+              if (rt instanceof Node && popEl && popEl.contains(rt)) {
+                return;
+              }
+              scheduleStageFanAutoClose(hostId);
+            }}
+          />
+        ))}
       </div>
 
       <HostSwitcherPopover
@@ -314,6 +319,9 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
         }}
         onSelectPivotHost={(host) => {
           onSelectLauncherPivotHost?.(host);
+        }}
+        onCreateNetworkHost={(draft) => {
+          onCreateNetworkHost?.(draft);
         }}
       />
     </div>

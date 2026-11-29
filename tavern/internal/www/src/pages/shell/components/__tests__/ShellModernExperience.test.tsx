@@ -2250,6 +2250,111 @@ describe("Access Drawer (HostsTreeDrawer) & SshConnectionModal", () => {
         });
     });
 
+    it("prepopulates HostModal fields cleanly when initialDraft is provided from the + launcher", async () => {
+        const onHostSaved = vi.fn();
+        const createFromDraftMock = {
+            request: {
+                query: CREATE_NETWORK_HOST_MUTATION,
+                variables: {
+                    input: {
+                        name: "edge-box",
+                        hostname: "edge-box",
+                        ipAddress: "10.9.9.9",
+                        subnet: "10.9.9.0/24",
+                        openPorts: [2222],
+                    },
+                },
+            },
+            result: {
+                data: {
+                    createNetworkHost: {
+                        id: "nh-draft-1",
+                        name: "edge-box",
+                        hostname: "edge-box",
+                        ipAddress: "10.9.9.9",
+                        subnet: "10.9.9.0/24",
+                        openPorts: [2222],
+                        host: null,
+                        networks: { edges: [] },
+                    },
+                },
+            },
+        };
+
+        const { rerender } = render(
+            <MockedProvider mocks={[createFromDraftMock]} addTypename={false}>
+                <HostModal
+                    isOpen={true}
+                    onClose={vi.fn()}
+                    initialDraft={{
+                        kind: "ip",
+                        rawQuery: "10.9.9.9:2222",
+                        ipAddress: "10.9.9.9",
+                        name: "",
+                        openPorts: [2222],
+                    }}
+                    onHostSaved={onHostSaved}
+                />
+            </MockedProvider>
+        );
+
+        expect(screen.getByText("New Host")).toBeInTheDocument();
+        expect(
+            (screen.getByLabelText("IP Address") as HTMLInputElement).value
+        ).toBe("10.9.9.9");
+        expect(
+            (screen.getByLabelText("Name / Hostname") as HTMLInputElement).value
+        ).toBe("");
+        expect(
+            (screen.getByLabelText("Open Ports") as HTMLInputElement).value
+        ).toBe("2222");
+
+        fireEvent.change(screen.getByLabelText("Name / Hostname"), {
+            target: { value: "edge-box" },
+        });
+        fireEvent.click(screen.getByTestId("host-modal-submit"));
+
+        await waitFor(() => {
+            expect(onHostSaved).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    networkHostId: "nh-draft-1",
+                    ipAddress: "10.9.9.9",
+                    name: "edge-box",
+                    openPorts: [2222],
+                }),
+                "create"
+            );
+        });
+
+        rerender(
+            <MockedProvider mocks={[]} addTypename={false}>
+                <HostModal
+                    isOpen={true}
+                    onClose={vi.fn()}
+                    initialDraft={{
+                        kind: "hostname",
+                        rawQuery: "pivot-dc.internal:5985",
+                        ipAddress: "",
+                        name: "pivot-dc.internal",
+                        openPorts: [5985],
+                    }}
+                    onHostSaved={onHostSaved}
+                />
+            </MockedProvider>
+        );
+
+        expect(screen.getByText("New Host")).toBeInTheDocument();
+        expect(
+            (screen.getByLabelText("IP Address") as HTMLInputElement).value
+        ).toBe("");
+        expect(
+            (screen.getByLabelText("Name / Hostname") as HTMLInputElement).value
+        ).toBe("pivot-dc.internal");
+        expect(
+            (screen.getByLabelText("Open Ports") as HTMLInputElement).value
+        ).toBe("5985");
+    });
+
     it("automatically associates CredentialModal submissions with the current host resolved from hosts when currentHostId prop is omitted", async () => {
         const onCredentialCreated = vi.fn();
         const fallbackCredMock = {

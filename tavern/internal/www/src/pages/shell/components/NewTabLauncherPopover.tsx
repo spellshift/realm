@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CornerDownRight, SquareTerminal } from "lucide-react";
+import { CornerDownRight, Plus, SquareTerminal } from "lucide-react";
 import eldritchLogo from "../../../assets/eldrich.png";
 import { KnowledgeHostItem } from "../hooks/useShellData";
 import {
   buildLauncherPivotHosts,
   LauncherActionMode,
   LauncherBeaconOption,
+  NetworkHostDraft,
+  parseNetworkHostDraftFromQuery,
 } from "../utils/workspaceClusterUtils";
 import HostPlatformIcon from "./HostPlatformIcon";
 
@@ -19,6 +21,7 @@ export interface NewTabLauncherPopoverProps {
   onSelectBeacon: (option: LauncherBeaconOption) => void;
   onSelectPty?: (option: LauncherBeaconOption) => void;
   onSelectPivotHost?: (host: KnowledgeHostItem) => void;
+  onCreateNetworkHost?: (draft: NetworkHostDraft) => void;
 }
 
 const MODE_OPTIONS: {
@@ -52,6 +55,7 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
   onSelectBeacon,
   onSelectPty,
   onSelectPivotHost,
+  onCreateNetworkHost,
 }) => {
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<LauncherActionMode>("shell");
@@ -95,9 +99,21 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
     });
   }, [availablePivotHosts, query]);
 
+  const trimmedQuery = query.trim();
+  const networkHostDraft = useMemo(
+    () => (trimmedQuery ? parseNetworkHostDraftFromQuery(trimmedQuery) : null),
+    [trimmedQuery]
+  );
+
   if (!isOpen) {
     return null;
   }
+
+  const isEmptyForMode =
+    mode === "pivot" ? filteredPivotHosts.length === 0 : filteredOptions.length === 0;
+  const canCreateNetworkHost = Boolean(
+    trimmedQuery && networkHostDraft && isEmptyForMode && onCreateNetworkHost
+  );
 
   const searchPlaceholder =
     mode === "pivot"
@@ -105,6 +121,20 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
       : mode === "pty"
       ? "New PTY on beacon..."
       : "New Eldritch shell...";
+
+  const draftPreview = networkHostDraft
+    ? networkHostDraft.kind === "ip"
+      ? `IP: ${networkHostDraft.ipAddress}${
+          networkHostDraft.openPorts.length > 0
+            ? ` · port ${networkHostDraft.openPorts.join(", ")}`
+            : ""
+        }`
+      : `Hostname: ${networkHostDraft.name}${
+          networkHostDraft.openPorts.length > 0
+            ? ` · port ${networkHostDraft.openPorts.join(", ")}`
+            : ""
+        }`
+    : "";
 
   return (
     <div
@@ -165,7 +195,30 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
       </div>
 
       <div className="max-h-60 overflow-y-auto divide-y divide-[#232836]">
-        {mode === "pivot" ? (
+        {canCreateNetworkHost && networkHostDraft ? (
+          <button
+            type="button"
+            data-testid="launcher-create-network-host"
+            onClick={() => {
+              onCreateNetworkHost?.(networkHostDraft);
+              onClose();
+            }}
+            className="w-full px-3 py-2.5 flex items-center gap-2.5 text-left hover:bg-[#232838] transition-colors"
+          >
+            <span className="w-6 h-6 rounded bg-purple-600/15 border border-purple-500/35 flex items-center justify-center shrink-0">
+              <Plus className="w-3.5 h-3.5 text-purple-300" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium text-white truncate">
+                Create NetworkHost{" "}
+                <span className="font-mono text-purple-300">{trimmedQuery}</span>
+              </div>
+              <div className="text-[11px] text-gray-400 truncate font-mono">
+                {draftPreview}
+              </div>
+            </div>
+          </button>
+        ) : mode === "pivot" ? (
           filteredPivotHosts.length === 0 ? (
             <div className="px-3 py-5 text-center text-gray-400">
               No NetworkHosts without active beacons.

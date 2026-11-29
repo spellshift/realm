@@ -17,11 +17,19 @@ import {
     parsePortList,
     togglePortInList,
 } from "../../utils/networkGraphUtils";
+import { NetworkHostDraft } from "../../utils/workspaceClusterUtils";
+
+export interface HostModalDraft {
+    ipAddress?: string;
+    name?: string;
+    openPorts?: number[];
+}
 
 export interface HostModalProps {
     isOpen: boolean;
     onClose: () => void;
     initialHost?: KnowledgeHostItem | null;
+    initialDraft?: NetworkHostDraft | HostModalDraft | null;
     availableCredentials?: KnowledgeCredentialItem[];
     onHostSaved?: (savedHost: KnowledgeHostItem, mode: "create" | "edit") => void;
 }
@@ -148,6 +156,7 @@ export const HostModal: React.FC<HostModalProps> = ({
     isOpen,
     onClose,
     initialHost = null,
+    initialDraft = null,
     availableCredentials = [],
     onHostSaved,
 }) => {
@@ -169,24 +178,29 @@ export const HostModal: React.FC<HostModalProps> = ({
         if (!isOpen) {
             return;
         }
-        const initIp = initialHost?.ipAddress || initialHost?.primaryIP || "";
-        const initName = initialHost?.name || initialHost?.hostname || "";
-        const initPorts = Array.isArray(initialHost?.openPorts)
-            ? [...initialHost!.openPorts].sort((a, b) => a - b)
+        const initIp = initialHost
+            ? initialHost.ipAddress || initialHost.primaryIP || ""
+            : initialDraft?.ipAddress || "";
+        const initName = initialHost
+            ? initialHost.name || initialHost.hostname || ""
+            : initialDraft?.name || "";
+        const sourcePorts = initialHost ? initialHost.openPorts : initialDraft?.openPorts;
+        const initPorts = Array.isArray(sourcePorts)
+            ? [...sourcePorts].sort((a, b) => a - b)
             : [];
         const initCredIds = new Set<string>(
             (initialHost?.credentials || []).map((c) => String(c.id))
         );
 
         setIpAddress(initIp);
-        setName(initName === initIp ? "" : initName);
+        setName(initIp && initName === initIp ? "" : initName);
         setOpenPorts(initPorts);
         setPortsInput(formatPortListInput(initPorts));
         setTrackedPorts(initPorts.length > 0 ? initPorts : COMMON_QUICK_PORTS);
         setSelectedCredIds(initCredIds);
         setIsSubmitting(false);
         setSubmitError(null);
-    }, [isOpen, initialHost]);
+    }, [isOpen, initialHost, initialDraft]);
 
     const dedupedCredentials = useMemo(() => {
         const byId = new Map<string, KnowledgeCredentialItem>();
@@ -498,7 +512,7 @@ export const HostModal: React.FC<HostModalProps> = ({
                                             value={ipAddress}
                                             onChange={(e) => setIpAddress(e.target.value)}
                                             placeholder="10.0.0.25"
-                                            autoFocus
+                                            autoFocus={!(!initialHost && Boolean(initialDraft?.ipAddress) && !initialDraft?.name)}
                                             className="w-full px-3 py-1.5 bg-[#12151c] border border-[#343b4d] rounded-md text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-gray-500"
                                         />
                                     </div>
@@ -515,6 +529,7 @@ export const HostModal: React.FC<HostModalProps> = ({
                                             value={name}
                                             onChange={(e) => setName(e.target.value)}
                                             placeholder="db-01.corp.local"
+                                            autoFocus={!initialHost && Boolean(initialDraft?.ipAddress) && !initialDraft?.name}
                                             className="w-full px-3 py-1.5 bg-[#12151c] border border-[#343b4d] rounded-md text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-gray-500"
                                         />
                                     </div>
