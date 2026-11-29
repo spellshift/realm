@@ -11,7 +11,6 @@ import {
   Unplug,
   X,
 } from "lucide-react";
-import NotificationBell from "../../../components/notifications/NotificationBell";
 import { ShellTaskItem } from "../hooks/useShellData";
 import { CallbackStats, computeCallbackStats } from "../hooks/useCallbackTimer";
 import ShellTooltip from "./ShellTooltip";
@@ -418,14 +417,8 @@ const ShellStatusBar: React.FC<ShellStatusBarProps> = ({
         data-tour="shell-status-bar"
         className="relative z-30 bg-gray-900 px-3 py-1 border-t border-gray-800 text-xs text-gray-400 flex justify-between items-center select-none"
       >
-        {/* Left side: Notification Bell, Session Settings, Composer, Scratchpad */}
+        {/* Left side: Session Settings, Composer, Scratchpad */}
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <NotificationBell
-            placement="top-start"
-            buttonClassName="relative inline-flex items-center justify-center p-1 rounded-md transition-colors text-gray-400 hover:text-white hover:bg-gray-800"
-            iconClassName="w-4 h-4"
-          />
-
           <ShellTooltip label="Session settings (RC)" placement="top">
             <button
               type="button"

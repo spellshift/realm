@@ -8,14 +8,12 @@ import { PageNavItem } from "../../../../utils/enums";
 import { ConnectionStatus } from "../../../../lib/browser-adapter";
 import React from "react";
 import { expect, describe, it, vi } from "vitest";
-import { BrowserRouter, MemoryRouter } from "react-router-dom";
-import { MockedProvider } from "@apollo/client/testing";
+import { MemoryRouter } from "react-router-dom";
 import { ChakraProvider } from "@chakra-ui/react";
 import { AuthorizationContext } from "../../../../context/AuthorizationContext";
-import { GET_NOTIFICATIONS } from "../../../../lib/notifications";
 import "@testing-library/jest-dom";
 
-// Mock NotificationBell to avoid requiring ApolloProvider in ShellStatusBar tests
+// Mock NotificationBell rendered by FullSidebarNav / MinimizedSidebarNav so tests don't need ApolloProvider
 vi.mock("../../../../components/notifications/NotificationBell", () => ({
     default: () => <div data-testid="notification-bell" />,
 }));
@@ -82,19 +80,17 @@ describe("ShellStatusBar", () => {
         );
         expect(screen.getByText("Portal Active")).toBeInTheDocument();
         expect(screen.queryByText("(ID: 123)")).not.toBeInTheDocument();
-        const bellEl = screen.getByTestId("notification-bell");
+        expect(screen.queryByTestId("notification-bell")).not.toBeInTheDocument();
         const settingsEl = screen.getByTestId("session-settings-toggle");
         const composerEl = screen.getByTestId("status-bar-composer-toggle");
         const scratchpadEl = screen.getByTestId("status-bar-scratchpad-toggle");
-        expect(bellEl).toBeInTheDocument();
         expect(settingsEl).toBeInTheDocument();
         expect(settingsEl).toHaveClass("text-white", "bg-purple-600");
         expect(composerEl).toBeInTheDocument();
         expect(composerEl).toHaveClass("text-white", "bg-purple-600");
         expect(scratchpadEl).toBeInTheDocument();
 
-        // Verify left-toolbar DOM order: Notification Bell -> Settings -> Composer -> Scratchpad
-        expect(bellEl.compareDocumentPosition(settingsEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // Verify left-toolbar DOM order: Settings -> Composer -> Scratchpad
         expect(settingsEl.compareDocumentPosition(composerEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(composerEl.compareDocumentPosition(scratchpadEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
@@ -287,10 +283,11 @@ describe("ShellStatusBar", () => {
         expect(minimizeBtn).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Shells" })).toHaveClass("bg-gray-800", "text-white");
 
-        // Status bar keeps z-30 and NotificationBell
-        const statusBar = document.querySelector('[data-tour="shell-status-bar"]');
+        // Status bar keeps z-30 without duplicating NotificationBell (which lives in the main navbar)
+        const statusBar = document.querySelector('[data-tour="shell-status-bar"]') as HTMLElement;
         expect(statusBar).toHaveClass("relative", "z-30");
-        expect(screen.getAllByTestId("notification-bell").length).toBeGreaterThan(0);
+        expect(statusBar.querySelector('[data-testid="notification-bell"]')).toBeNull();
+        expect(screen.getAllByTestId("notification-bell")).toHaveLength(1);
 
         // Minimize main sidebar -> transitions to MinimizedSidebarNav and persists to localStorage
         fireEvent.click(minimizeBtn);
@@ -324,83 +321,6 @@ describe("ShellStatusBar", () => {
         expect(screen.getByLabelText("Minimize")).toBeInTheDocument();
         expect(localStorage.getItem("tavern.sidebarMinimized")).toBe("false");
         localStorage.clear();
-    });
-
-    it("renders NotificationBell popover positioner above the main side navbar so notifications can be viewed", async () => {
-        const { default: ActualNotificationBell } = await vi.importActual<{
-            default: React.ComponentType<any>;
-        }>("../../../../components/notifications/NotificationBell");
-
-        const mocks = [
-            {
-                request: {
-                    query: GET_NOTIFICATIONS,
-                    variables: { first: 100 },
-                },
-                result: {
-                    data: {
-                        me: {
-                            id: "u1",
-                            notifications: {
-                                totalCount: 0,
-                                pageInfo: {
-                                    hasNextPage: false,
-                                    hasPreviousPage: false,
-                                    startCursor: null,
-                                    endCursor: null,
-                                },
-                                edges: [],
-                            },
-                        },
-                    },
-                },
-            },
-        ];
-
-        const { container } = render(
-            <BrowserRouter>
-                <ChakraProvider>
-                    <MockedProvider mocks={mocks} addTypename={false}>
-                        <AuthorizationContext.Provider
-                            value={{
-                                data: {
-                                    me: {
-                                        id: "u1",
-                                        name: "admin-op",
-                                        photoURL: "",
-                                        isActivated: true,
-                                        isAdmin: true,
-                                    },
-                                },
-                                isLoading: false,
-                                error: undefined,
-                            }}
-                        >
-                            <MinimizedSidebarNav
-                                currNavItem={PageNavItem.shells}
-                                handleSidebarMinimized={vi.fn()}
-                            />
-                            <div className="relative z-30">
-                                <ActualNotificationBell
-                                    placement="top-start"
-                                    buttonClassName="relative inline-flex items-center justify-center p-1 rounded-md"
-                                    iconClassName="w-4 h-4"
-                                />
-                            </div>
-                        </AuthorizationContext.Provider>
-                    </MockedProvider>
-                </ChakraProvider>
-            </BrowserRouter>
-        );
-
-        expect(screen.getByLabelText("Expand")).toBeInTheDocument();
-        const bellButtons = screen.getAllByRole("button", { name: "Notifications" });
-        fireEvent.click(bellButtons[bellButtons.length - 1]);
-
-        expect(screen.getAllByText("Notifications").length).toBeGreaterThan(0);
-        const popperEl = container.querySelector(".chakra-popover__popper") as HTMLElement;
-        expect(popperEl).toBeInTheDocument();
-        expect(popperEl.style.zIndex).toBe("1500");
     });
 
     it("renders bottom breadcrumb elements as selectable text and links the host to /hosts/:hostId", () => {
