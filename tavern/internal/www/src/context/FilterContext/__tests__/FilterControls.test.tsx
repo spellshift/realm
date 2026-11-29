@@ -110,6 +110,14 @@ describe('FilterControls', () => {
       expect(screen.queryByTestId('free-text-search-Task output')).not.toBeInTheDocument();
     });
 
+    it('should render beacon filter for SHELLS empty landing page', () => {
+      render(<TestWrapper path="/shells" />);
+
+      expect(screen.getByTestId('beacon-filter-bar')).toBeInTheDocument();
+      expect(screen.queryByTestId('tome-filter-bar')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('user-filter-bar')).not.toBeInTheDocument();
+    });
+
     it('should render beacon, user, and task output filters for TASKS page', () => {
       render(<TestWrapper path="/tasks" />);
 

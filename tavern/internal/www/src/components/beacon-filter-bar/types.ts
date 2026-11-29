@@ -12,6 +12,7 @@ export interface BeaconFilterBarProps {
     onChange: (selected: FilterBarOption[]) => void;
     isDisabled?: boolean;
     hideStatusFilter?: boolean;
+    theme?: "light" | "dark";
 }
 
 export interface UseBeaconFilterBarProps {

@@ -11,6 +11,7 @@ import {
     GET_SHELL_TOMES,
 } from "../graphql";
 import { buildUnifiedGraphData } from "../utils/networkGraphUtils";
+import { isMissingNodeError } from "../utils/workspaceClusterUtils";
 
 export interface ShellTaskItem {
     id: string;
@@ -106,6 +107,7 @@ export interface KnowledgeShellItem {
     beaconInterval?: number | null;
     beaconOnline?: boolean;
     isLive?: boolean;
+    portalId?: number | null;
     activeUsers?: {
         id: string;
         name: string;
@@ -200,9 +202,15 @@ export const useShellData = (
         setShellRetryCount(0);
     }, [shellId, shellData?.node?.id]);
 
-    // Automatically retry GET_SHELL on transient database lock / network errors
+    // Automatically retry GET_SHELL on transient database lock / network errors (never retry missing-node errors)
+    const missingFromError = isMissingNodeError(rawError);
     const shouldRetryShellLoad = Boolean(
-        shellId && !rawLoading && rawError && !shellData?.node?.id && shellRetryCount < MAX_SHELL_LOAD_RETRIES
+        shellId &&
+            !rawLoading &&
+            rawError &&
+            !missingFromError &&
+            !shellData?.node?.id &&
+            shellRetryCount < MAX_SHELL_LOAD_RETRIES
     );
     useEffect(() => {
         if (!shouldRetryShellLoad) return;
@@ -218,6 +226,11 @@ export const useShellData = (
 
     const loading = rawLoading || shouldRetryShellLoad;
     const error = shouldRetryShellLoad ? undefined : rawError;
+    const isShellMissing = Boolean(
+        shellId &&
+            !loading &&
+            (missingFromError || (!error && shellData?.node === null))
+    );
 
     // Fetch shell history (current session tasks & pivots)
     const { data: historyData, refetch: refetchCurrentHistory } = useQuery(GET_SHELL_HISTORY, {
@@ -548,6 +561,7 @@ export const useShellData = (
     return {
         loading,
         error,
+        isShellMissing,
         shellData,
         beaconData,
         portalData,

@@ -10,6 +10,7 @@ export enum PageNavItem {
     playground='API Playground',
     tasks='Tasks',
     hosts="Hosts",
+    shells="Shells",
     tomes="Tomes",
     assets="Assets",
     admin="Admin",

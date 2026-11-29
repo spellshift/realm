@@ -21,8 +21,10 @@ export function VirtualizedTable<TData, TResponse = unknown>({
     height = "calc(100vh - 180px)",
     minHeight = "400px",
     headerVisible = true,
-    growWithContent = false
+    growWithContent = false,
+    theme = "light"
 }: VirtualizedTableProps<TData, TResponse>) {
+    const isDark = theme === "dark";
     const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
     const useDynamicSizing = expandable !== undefined;
     const parentRef = useRef<HTMLDivElement>(null);
@@ -126,7 +128,11 @@ export function VirtualizedTable<TData, TResponse = unknown>({
     return (
         <div
             ref={parentRef}
-            className="overflow-auto border border-gray-200 rounded-lg"
+            className={
+                isDark
+                    ? "overflow-auto border border-gray-800 rounded-lg bg-[#151821] shell-scrollbar"
+                    : "overflow-auto border border-gray-200 rounded-lg"
+            }
             style={{
                 height: growWithContent ? 'auto' : height,
                 maxHeight: growWithContent ? height : undefined,
@@ -137,7 +143,11 @@ export function VirtualizedTable<TData, TResponse = unknown>({
             {/* Header */}
             {headerVisible && 
                 <div
-                    className="bg-gray-50 sticky top-0 grid gap-2 px-4 py-3 border-b border-gray-200 z-10"
+                    className={
+                        isDark
+                            ? "bg-[#1a1f2b] sticky top-0 grid gap-2 px-4 py-3 border-b border-gray-800 z-10"
+                            : "bg-gray-50 sticky top-0 grid gap-2 px-4 py-3 border-b border-gray-200 z-10"
+                    }
                     style={{
                         gridTemplateColumns: headerGridTemplateColumns,
                         minWidth,
@@ -147,7 +157,9 @@ export function VirtualizedTable<TData, TResponse = unknown>({
                     {columns.map((column) => (
                         <div
                             key={column.key}
-                            className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                            className={`text-left text-xs font-medium uppercase tracking-wider ${
+                                isDark ? "text-gray-400" : "text-gray-500"
+                            }`}
                         >
                             {column.label}
                         </div>
@@ -187,6 +199,7 @@ export function VirtualizedTable<TData, TResponse = unknown>({
                                 isExpanded={expandedItems.has(itemId)}
                                 onToggleExpand={handleToggleExpand}
                                 expandable={expandable}
+                                theme={theme}
                             />
                         </div>
                     );

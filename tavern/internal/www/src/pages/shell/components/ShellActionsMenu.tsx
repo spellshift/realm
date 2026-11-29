@@ -19,6 +19,7 @@ interface ShellActionsMenuProps {
     sshModalOpenExternal?: boolean;
     sshModalInitialTarget?: string;
     sshModalInitialCredentialId?: string;
+    sshModalInitialHostId?: string;
     onCloseSshModalExternal?: () => void;
     credentials?: KnowledgeCredentialItem[];
     hosts?: KnowledgeHostItem[];
@@ -39,6 +40,7 @@ const ShellActionsMenu: React.FC<ShellActionsMenuProps> = ({
     sshModalOpenExternal,
     sshModalInitialTarget,
     sshModalInitialCredentialId,
+    sshModalInitialHostId,
     onCloseSshModalExternal,
     credentials,
     hosts,
@@ -236,6 +238,7 @@ const ShellActionsMenu: React.FC<ShellActionsMenuProps> = ({
                 onConnect={onSshConnect}
                 initialTarget={sshModalInitialTarget}
                 initialCredentialId={sshModalInitialCredentialId}
+                initialHostId={sshModalInitialHostId}
                 credentials={credentials}
                 hosts={hosts}
                 currentHostId={currentHostId}

@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Minus, Pencil, RotateCcw } from "lucide-react";
+import { Pencil, RotateCcw, X } from "lucide-react";
 
 export interface TabContextMenuProps {
     isOpen: boolean;
@@ -41,7 +41,7 @@ const TabContextMenu: React.FC<TabContextMenuProps> = ({
 
     if (!isOpen) return null;
 
-    const handleMinimizeAction = onMinimize ?? onCloseTab;
+    const handleCloseTabAction = onCloseTab ?? onMinimize;
     const menuWidth = 160;
     const menuHeight = hasCustomName ? 120 : 90;
     const posX = Math.max(
@@ -97,7 +97,7 @@ const TabContextMenu: React.FC<TabContextMenuProps> = ({
                     </button>
                 )}
 
-                {handleMinimizeAction && (
+                {handleCloseTabAction && (
                     <>
                         <div className="border-t border-[#2d3345] my-1" />
                         <button
@@ -105,12 +105,12 @@ const TabContextMenu: React.FC<TabContextMenuProps> = ({
                             role="menuitem"
                             onClick={() => {
                                 onClose();
-                                handleMinimizeAction();
+                                handleCloseTabAction();
                             }}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-gray-300 hover:text-white hover:bg-gray-800 transition-colors text-left"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-gray-300 hover:text-red-300 hover:bg-red-950/40 transition-colors text-left"
                         >
-                            <Minus className="w-3.5 h-3.5 text-gray-400" />
-                            <span>Minimize</span>
+                            <X className="w-3.5 h-3.5 text-gray-400" />
+                            <span>Close</span>
                         </button>
                     </>
                 )}

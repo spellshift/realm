@@ -16,6 +16,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
+import ShellTooltip from "./ShellTooltip";
 
 export interface WalkthroughStep {
   id: string;
@@ -531,15 +532,16 @@ const ShellWalkthrough: React.FC<ShellWalkthroughProps> = ({
               </h3>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleDismiss}
-            aria-label="Dismiss welcome guide"
-            title="Skip walkthrough"
-            className="p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors flex-shrink-0"
-          >
-            <X size={14} />
-          </button>
+          <ShellTooltip label="Skip walkthrough" placement="top">
+            <button
+              type="button"
+              onClick={handleDismiss}
+              aria-label="Dismiss welcome guide"
+              className="p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors flex-shrink-0"
+            >
+              <X size={14} />
+            </button>
+          </ShellTooltip>
         </div>
 
         {/* Body */}

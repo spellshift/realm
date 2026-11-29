@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { ConnectionStatus } from "../../../lib/browser-adapter";
 import {
   WifiOff,
@@ -10,9 +11,87 @@ import {
   Unplug,
   X,
 } from "lucide-react";
-import NotificationBell from "../../../components/notifications/NotificationBell";
 import { ShellTaskItem } from "../hooks/useShellData";
 import { CallbackStats, computeCallbackStats } from "../hooks/useCallbackTimer";
+import ShellTooltip from "./ShellTooltip";
+
+export interface StatusBarTabContext {
+  kind: "shell" | "pty" | "pivot";
+  hostId?: string;
+  hostName: string;
+  beaconName: string;
+  principal?: string;
+  target?: string;
+  transport?: string;
+}
+
+const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null }> = ({
+  context,
+}) => {
+  const inRouter = useInRouterContext();
+  if (!context) return null;
+
+  let protocolLabel = context.transport || "Eldritch";
+  let badgeClass = "bg-purple-500/15 text-purple-300 border-purple-500/30";
+
+  if (context.kind === "pty") {
+    protocolLabel = "PTY";
+    badgeClass = "bg-cyan-500/15 text-cyan-300 border-cyan-500/30";
+  } else if (context.kind === "pivot") {
+    protocolLabel = "SSH";
+    badgeClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+  }
+
+  const cleanHostId =
+    context.hostId && !String(context.hostId).startsWith("shell-host-")
+      ? String(context.hostId)
+      : undefined;
+  const hostHref = cleanHostId ? `/hosts/${encodeURIComponent(cleanHostId)}` : undefined;
+  const hostLinkClassName =
+    "shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-200 font-medium hover:text-purple-300 hover:underline transition-colors cursor-pointer select-text";
+
+  return (
+    <div
+      data-testid="status-bar-tab-context"
+      className="hidden md:inline-flex items-center gap-1 ml-1.5 pl-2 border-l border-gray-800 text-[11px] text-gray-300 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden select-text cursor-text"
+    >
+      <span
+        className={`shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none select-text cursor-text ${badgeClass}`}
+      >
+        {protocolLabel}
+      </span>
+      {hostHref ? (
+        inRouter ? (
+          <Link to={hostHref} draggable={false} className={hostLinkClassName}>
+            {context.hostName}
+          </Link>
+        ) : (
+          <a href={hostHref} draggable={false} className={hostLinkClassName}>
+            {context.hostName}
+          </a>
+        )
+      ) : (
+        <span className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-200 font-medium select-text cursor-text">
+          {context.hostName}
+        </span>
+      )}
+      <span className="shrink-0 text-gray-600 select-text cursor-text">/</span>
+      <span className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-400 select-text cursor-text">
+        {context.beaconName}
+      </span>
+      {context.principal && (
+        <span className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-400 select-text cursor-text">
+          ({context.principal})
+        </span>
+      )}
+      {context.kind === "pivot" && context.target && (
+        <span className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-emerald-300 font-mono select-text cursor-text">
+          -&gt; {context.target}
+        </span>
+      )}
+    </div>
+  );
+};
 
 interface ShellStatusBarProps {
   portalId: number | null;
@@ -24,13 +103,12 @@ interface ShellStatusBarProps {
   connectionMessage?: string;
   isConnecting?: boolean;
   closedAt?: string | null;
+  activeTabContext?: StatusBarTabContext | null;
   queuedCount?: number;
   runningCount?: number;
   queuedTasks?: ShellTaskItem[];
   runningTasks?: ShellTaskItem[];
   queueTourOpen?: boolean;
-  sidebarOpen?: boolean;
-  onToggleSidebar?: () => void;
   sessionSettingsOpen?: boolean;
   onToggleSessionSettings?: () => void;
   composerOpen?: boolean;
@@ -289,6 +367,7 @@ const ShellStatusBar: React.FC<ShellStatusBarProps> = ({
   connectionMessage,
   isConnecting = false,
   closedAt,
+  activeTabContext,
   sessionSettingsOpen = false,
   onToggleSessionSettings,
   composerOpen = false,
@@ -338,66 +417,65 @@ const ShellStatusBar: React.FC<ShellStatusBarProps> = ({
         data-tour="shell-status-bar"
         className="relative z-30 bg-gray-900 px-3 py-1 border-t border-gray-800 text-xs text-gray-400 flex justify-between items-center select-none"
       >
-        {/* Left side: Notification Bell, Session Settings, Composer, Scratchpad */}
-        <div className="flex items-center gap-1.5">
-          <NotificationBell
-            placement="top-start"
-            buttonClassName="relative inline-flex items-center justify-center p-1 rounded-md transition-colors text-gray-400 hover:text-white hover:bg-gray-800"
-            iconClassName="w-4 h-4"
-          />
-
-          <button
-            type="button"
-            data-tour="shell-session-settings-toggle"
-            data-testid="session-settings-toggle"
-            aria-label="Session settings"
-            aria-expanded={sessionSettingsOpen}
-            title="Session settings (RC)"
-            onClick={onToggleSessionSettings}
-            className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
-              sessionSettingsOpen
-                ? "text-white bg-purple-600"
-                : "text-gray-400 hover:text-white hover:bg-gray-800"
-            }`}
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-
-          {onToggleComposer && (
+        {/* Left side: Session Settings, Composer, Scratchpad */}
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <ShellTooltip label="Session settings (RC)" placement="top">
             <button
               type="button"
-              data-tour="shell-composer-toggle"
-              data-testid="status-bar-composer-toggle"
-              aria-label="Toggle multi-line composer"
-              aria-expanded={composerOpen}
-              title="Eldritch Composer"
-              onClick={onToggleComposer}
+              data-tour="shell-session-settings-toggle"
+              data-testid="session-settings-toggle"
+              aria-label="Session settings"
+              aria-expanded={sessionSettingsOpen}
+              onClick={onToggleSessionSettings}
               className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
-                composerOpen
+                sessionSettingsOpen
                   ? "text-white bg-purple-600"
                   : "text-gray-400 hover:text-white hover:bg-gray-800"
               }`}
             >
-              <Code2 className="w-4 h-4" />
+              <Settings className="w-4 h-4" />
             </button>
+          </ShellTooltip>
+
+          {onToggleComposer && (
+            <ShellTooltip label="Eldritch Composer" placement="top">
+              <button
+                type="button"
+                data-tour="shell-composer-toggle"
+                data-testid="status-bar-composer-toggle"
+                aria-label="Toggle multi-line composer"
+                aria-expanded={composerOpen}
+                onClick={onToggleComposer}
+                className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
+                  composerOpen
+                    ? "text-white bg-purple-600"
+                    : "text-gray-400 hover:text-white hover:bg-gray-800"
+                }`}
+              >
+                <Code2 className="w-4 h-4" />
+              </button>
+            </ShellTooltip>
           )}
 
-          <button
-            type="button"
-            data-tour="shell-scratchpad-toggle"
-            data-testid="status-bar-scratchpad-toggle"
-            aria-label="Toggle scratchpad"
-            aria-expanded={scratchpadOpen}
-            title="Scratchpad"
-            onClick={onToggleScratchpad}
-            className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
-              scratchpadOpen
-                ? "text-white bg-purple-600"
-                : "text-gray-400 hover:text-white hover:bg-gray-800"
-            }`}
-          >
-            <NotebookPen className="w-4 h-4" />
-          </button>
+          <ShellTooltip label="Scratchpad" placement="top">
+            <button
+              type="button"
+              data-tour="shell-scratchpad-toggle"
+              data-testid="status-bar-scratchpad-toggle"
+              aria-label="Toggle scratchpad"
+              aria-expanded={scratchpadOpen}
+              onClick={onToggleScratchpad}
+              className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
+                scratchpadOpen
+                  ? "text-white bg-purple-600"
+                  : "text-gray-400 hover:text-white hover:bg-gray-800"
+              }`}
+            >
+              <NotebookPen className="w-4 h-4" />
+            </button>
+          </ShellTooltip>
+
+          <StatusBarTabContextBadge context={activeTabContext} />
 
           {closedAt && (
             <span className="flex items-center gap-2 text-red-400 font-semibold ml-1">
@@ -414,7 +492,7 @@ const ShellStatusBar: React.FC<ShellStatusBarProps> = ({
         </div>
 
         {/* Right side: 1) Reconnect status icon, 2) Async (or Portal Active), 3) Next countdown */}
-        <div data-testid="status-bar-right-group" className="flex items-center gap-2">
+        <div data-testid="status-bar-right-group" className="flex items-center gap-2 shrink-0">
           {connectionStatusIcon && (
             <div data-testid="status-bar-reconnect-indicator" className="flex items-center">
               {connectionStatusIcon}

@@ -1,11 +1,13 @@
-import React, { Fragment, useContext, useEffect, useMemo, useState } from "react";
+import React, { Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getApolloContext } from "@apollo/client";
 import { Dialog, Transition } from "@headlessui/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
-import { Check, Code2, CornerDownRight, KeyRound, Monitor, Plus, X } from "lucide-react";
+import { Code2, CornerDownRight, KeyRound, Monitor, Plus } from "lucide-react";
 import { CREATE_CREDENTIAL_MUTATION } from "../graphql";
 import { KnowledgeCredentialItem, KnowledgeHostItem } from "../hooks/useShellData";
 import { formatSubnetCidr } from "../utils/networkGraphUtils";
+import ShellTooltip from "./ShellTooltip";
+import InlineCredentialEditor from "./graph/InlineCredentialEditor";
 
 export type PivotType = "SSH";
 
@@ -19,6 +21,7 @@ export interface PivotModalProps {
     onConnect: (target: string, credentialId?: string, pivotType?: PivotType) => void;
     initialTarget?: string;
     initialCredentialId?: string;
+    initialHostId?: string;
     credentials?: KnowledgeCredentialItem[];
     hosts?: KnowledgeHostItem[];
     currentHostId?: string;
@@ -27,11 +30,6 @@ export interface PivotModalProps {
 }
 
 type SshConnectionModalProps = PivotModalProps;
-
-const CREDENTIAL_KIND_OPTIONS = [
-    { value: "KIND_PASSWORD", label: "Password" },
-    { value: "KIND_SSH_KEY", label: "SSH Key" },
-];
 
 const formatCredKind = (kind?: string) => {
     if (!kind) return "CRED";
@@ -265,99 +263,13 @@ const CredentialPickerList: React.FC<{
     );
 };
 
-interface InlineCredentialEditorProps {
-    principal: string;
-    kind: string;
-    secret: string;
-    isSaving: boolean;
-    error: string | null;
-    onPrincipalChange: (val: string) => void;
-    onKindChange: (val: string) => void;
-    onSecretChange: (val: string) => void;
-    onSave: () => void;
-    onCancel: () => void;
-}
-
-const InlineCredentialEditor: React.FC<InlineCredentialEditorProps> = ({
-    principal,
-    kind,
-    secret,
-    isSaving,
-    error,
-    onPrincipalChange,
-    onKindChange,
-    onSecretChange,
-    onSave,
-    onCancel,
-}) => {
-    return (
-        <div
-            data-testid="ssh-inline-credential-editor"
-            className="rounded-md bg-[#12151c] border border-purple-500/40 p-2.5 space-y-2"
-        >
-            <div className="grid grid-cols-2 gap-2">
-                <input
-                    type="text"
-                    aria-label="New credential principal"
-                    placeholder="Principal (e.g. root)"
-                    value={principal}
-                    onChange={(e) => onPrincipalChange(e.target.value)}
-                    className="px-2 py-1 rounded bg-[#1a1f2b] border border-[#2f3647] text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
-                />
-                <select
-                    aria-label="New credential kind"
-                    value={kind}
-                    onChange={(e) => onKindChange(e.target.value)}
-                    className="px-2 py-1 rounded bg-[#1a1f2b] border border-[#2f3647] text-xs text-gray-200 focus:outline-none focus:border-purple-500"
-                >
-                    {CREDENTIAL_KIND_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                        </option>
-                    ))}
-                </select>
-            </div>
-            <input
-                type="text"
-                aria-label="New credential secret"
-                placeholder={kind === "KIND_SSH_KEY" ? "-----BEGIN OPENSSH PRIVATE KEY-----" : "Password or secret"}
-                value={secret}
-                onChange={(e) => onSecretChange(e.target.value)}
-                className="w-full px-2 py-1 rounded bg-[#1a1f2b] border border-[#2f3647] text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
-            />
-            {error && (
-                <div className="text-[11px] text-red-400">{error}</div>
-            )}
-            <div className="flex items-center justify-end gap-1.5">
-                <button
-                    type="button"
-                    onClick={onCancel}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-gray-400 hover:text-gray-200 hover:bg-gray-800 transition-colors"
-                >
-                    <X className="w-3 h-3" />
-                    Cancel
-                </button>
-                <button
-                    type="button"
-                    data-testid="ssh-save-inline-credential"
-                    disabled={!principal.trim() || !secret.trim() || isSaving}
-                    onClick={onSave}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-purple-700 hover:bg-purple-600 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-white transition-colors"
-                >
-                    <Check className="w-3 h-3" />
-                    Save
-                </button>
-            </div>
-        </div>
-    );
-};
-
 const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
     isOpen,
     onClose,
     onConnect,
     initialTarget = "",
     initialCredentialId = "",
+    initialHostId = "",
     credentials = [],
     hosts = [],
     currentHostId,
@@ -371,7 +283,7 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
     const [username, setUsername] = useState<string>("");
     const [password, setPassword] = useState<string>("");
     const [hostPort, setHostPort] = useState<string>("");
-    const [selectedHostId, setSelectedHostId] = useState<string>("");
+    const [selectedHostId, setSelectedHostId] = useState<string>(initialHostId);
     const [selectedHostIp, setSelectedHostIp] = useState<string>("");
     const [selectedCredId, setSelectedCredId] = useState<string>(initialCredentialId);
     const [localCredentials, setLocalCredentials] = useState<KnowledgeCredentialItem[]>([]);
@@ -383,26 +295,64 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
     const [isSavingCred, setIsSavingCred] = useState(false);
     const [credSaveError, setCredSaveError] = useState<string | null>(null);
 
+    const prevInitRef = useRef<{
+        isOpen: boolean;
+        initialTarget: string;
+        initialCredentialId: string;
+        initialHostId: string;
+    }>({
+        isOpen: false,
+        initialTarget: "",
+        initialCredentialId: "",
+        initialHostId: "",
+    });
+    const latestHostsRef = useRef(hosts);
+    latestHostsRef.current = hosts;
+
     useEffect(() => {
-        if (!isOpen) {
+        const prev = prevInitRef.current;
+        const openedNow = isOpen && !prev.isOpen;
+        const initialInputsChanged =
+            isOpen &&
+            (prev.initialTarget !== initialTarget ||
+                prev.initialCredentialId !== initialCredentialId ||
+                prev.initialHostId !== initialHostId);
+
+        prevInitRef.current = {
+            isOpen,
+            initialTarget,
+            initialCredentialId,
+            initialHostId,
+        };
+
+        if (!openedNow && !initialInputsChanged) {
             return;
         }
         const parsed = parseSshTarget(initialTarget);
         const { host } = splitHostAndPort(parsed.hostPort);
+        const matchedInitialHost = initialHostId
+            ? latestHostsRef.current.find((h) => String(h.id) === String(initialHostId)) || null
+            : null;
+        const resolvedIp =
+            host ||
+            matchedInitialHost?.ipAddress ||
+            matchedInitialHost?.primaryIP ||
+            matchedInitialHost?.externalIP ||
+            "";
         setPivotType("SSH");
         setTarget(initialTarget);
         setUsername(parsed.username);
         setPassword(parsed.password);
         setHostPort(parsed.hostPort);
         setSelectedCredId(initialCredentialId || "");
-        setSelectedHostIp(host);
-        setSelectedHostId("");
+        setSelectedHostIp(resolvedIp);
+        setSelectedHostId(initialHostId || "");
         setIsAddingCred(false);
         setNewCredPrincipal("");
         setNewCredKind("KIND_PASSWORD");
         setNewCredSecret("");
         setCredSaveError(null);
-    }, [isOpen, initialTarget, initialCredentialId]);
+    }, [isOpen, initialTarget, initialCredentialId, initialHostId]);
 
     const selectedHost = useMemo(
         () => hosts.find((h) => h.id === selectedHostId) || null,
@@ -697,6 +647,7 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
                                     Pivot
                                 </Dialog.Title>
                                 <button
+                                    type="button"
                                     onClick={handleClose}
                                     className="text-gray-400 hover:text-white transition-colors"
                                 >
@@ -771,19 +722,20 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
                                                     </span>
                                                 )}
                                             </span>
-                                            <button
-                                                type="button"
-                                                data-testid="ssh-add-credential-button"
-                                                aria-label="Add credential"
-                                                title="Add credential"
-                                                onClick={() => {
-                                                    setIsAddingCred((prev) => !prev);
-                                                    setCredSaveError(null);
-                                                }}
-                                                className="p-0.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                                            >
-                                                <Plus size={12} />
-                                            </button>
+                                            <ShellTooltip label="Add credential" placement="top">
+                                                <button
+                                                    type="button"
+                                                    data-testid="ssh-add-credential-button"
+                                                    aria-label="Add credential"
+                                                    onClick={() => {
+                                                        setIsAddingCred((prev) => !prev);
+                                                        setCredSaveError(null);
+                                                    }}
+                                                    className="p-0.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                                                >
+                                                    <Plus size={12} />
+                                                </button>
+                                            </ShellTooltip>
                                         </div>
 
                                         {isAddingCred && (

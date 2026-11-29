@@ -1,18 +1,19 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import ShellStatusBar from "../ShellStatusBar";
 import ShellHeader from "../ShellHeader";
-import ShellSidebar from "../ShellSidebar";
+import FullSidebarNav from "../../../../components/page-wrapper/FullSidebarNav";
+import MinimizedSidebarNav from "../../../../components/page-wrapper/MinimizedSidebarNav";
+import { UserPreferencesContext, UserPreferencesContextProvider } from "../../../../context/UserPreferences";
+import { PageNavItem } from "../../../../utils/enums";
 import { ConnectionStatus } from "../../../../lib/browser-adapter";
 import React from "react";
 import { expect, describe, it, vi } from "vitest";
-import { BrowserRouter } from "react-router-dom";
-import { MockedProvider } from "@apollo/client/testing";
+import { MemoryRouter } from "react-router-dom";
 import { ChakraProvider } from "@chakra-ui/react";
 import { AuthorizationContext } from "../../../../context/AuthorizationContext";
-import { GET_NOTIFICATIONS } from "../../../../lib/notifications";
 import "@testing-library/jest-dom";
 
-// Mock NotificationBell to avoid requiring ApolloProvider in ShellStatusBar tests
+// Mock NotificationBell rendered by FullSidebarNav / MinimizedSidebarNav so tests don't need ApolloProvider
 vi.mock("../../../../components/notifications/NotificationBell", () => ({
     default: () => <div data-testid="notification-bell" />,
 }));
@@ -79,19 +80,17 @@ describe("ShellStatusBar", () => {
         );
         expect(screen.getByText("Portal Active")).toBeInTheDocument();
         expect(screen.queryByText("(ID: 123)")).not.toBeInTheDocument();
-        const bellEl = screen.getByTestId("notification-bell");
+        expect(screen.queryByTestId("notification-bell")).not.toBeInTheDocument();
         const settingsEl = screen.getByTestId("session-settings-toggle");
         const composerEl = screen.getByTestId("status-bar-composer-toggle");
         const scratchpadEl = screen.getByTestId("status-bar-scratchpad-toggle");
-        expect(bellEl).toBeInTheDocument();
         expect(settingsEl).toBeInTheDocument();
         expect(settingsEl).toHaveClass("text-white", "bg-purple-600");
         expect(composerEl).toBeInTheDocument();
         expect(composerEl).toHaveClass("text-white", "bg-purple-600");
         expect(scratchpadEl).toBeInTheDocument();
 
-        // Verify left-toolbar DOM order: Notification Bell -> Settings -> Composer -> Scratchpad
-        expect(bellEl.compareDocumentPosition(settingsEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // Verify left-toolbar DOM order: Settings -> Composer -> Scratchpad
         expect(settingsEl.compareDocumentPosition(composerEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(composerEl.compareDocumentPosition(scratchpadEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
@@ -223,11 +222,12 @@ describe("ShellStatusBar", () => {
         expect(screen.queryByText(/queued/i)).not.toBeInTheDocument();
     });
 
-    it("renders sidebar toggle in top bar to the left of Home icon with LogOut when hidden by default and mirrored LogIn when expanded, and toggles icon-only ShellSidebar", () => {
-        const StatefulShellSidebarWrapper = () => {
-            const [sidebarOpen, setSidebarOpen] = React.useState(false);
+    it("renders shared main side navbar for shell pages, toggles between expanded and minimized states via UserPreferencesContext, and persists state", () => {
+        localStorage.clear();
+        const StatefulMainNavbarWrapper = () => {
+            const { sidebarMinimized, setSidebarMinimized } = React.useContext(UserPreferencesContext);
             return (
-                <BrowserRouter>
+                <MemoryRouter initialEntries={["/shells"]}>
                     <AuthorizationContext.Provider
                         value={{
                             data: {
@@ -243,7 +243,17 @@ describe("ShellStatusBar", () => {
                             error: undefined,
                         }}
                     >
-                        <ShellSidebar isOpen={sidebarOpen} />
+                        {sidebarMinimized ? (
+                            <MinimizedSidebarNav
+                                currNavItem={PageNavItem.shells}
+                                handleSidebarMinimized={setSidebarMinimized}
+                            />
+                        ) : (
+                            <FullSidebarNav
+                                currNavItem={PageNavItem.shells}
+                                handleSidebarMinimized={setSidebarMinimized}
+                            />
+                        )}
                         <ShellHeader
                             shellData={null}
                             portalId={null}
@@ -254,45 +264,40 @@ describe("ShellStatusBar", () => {
                             onSendCtrlC={vi.fn()}
                             onSendCtrlR={vi.fn()}
                             onClosePortal={vi.fn()}
-                            sidebarOpen={sidebarOpen}
-                            onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
                         />
                         <ShellStatusBar {...defaultProps} />
                     </AuthorizationContext.Provider>
-                </BrowserRouter>
+                </MemoryRouter>
             );
         };
 
-        render(<StatefulShellSidebarWrapper />);
+        const { unmount } = render(
+            <UserPreferencesContextProvider>
+                <StatefulMainNavbarWrapper />
+            </UserPreferencesContextProvider>
+        );
 
-        // Sidebar is hidden by default and toggle shows LogOut icon
-        expect(screen.queryByTestId("shell-sidebar")).not.toBeInTheDocument();
-        const toggleBtn = screen.getByTestId("status-bar-sidebar-toggle");
-        expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
-        expect(screen.getByTestId("sidebar-toggle-logout-icon")).toBeInTheDocument();
-        expect(screen.queryByTestId("sidebar-toggle-login-icon")).not.toBeInTheDocument();
+        // Full sidebar renders by default with Minimize button and highlighted Shells link
+        expect(screen.queryByTestId("status-bar-sidebar-toggle")).not.toBeInTheDocument();
+        const minimizeBtn = screen.getByLabelText("Minimize");
+        expect(minimizeBtn).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Shells" })).toHaveClass("bg-gray-800", "text-white");
 
-        // Click to expand sidebar from the left
-        fireEvent.click(toggleBtn);
-        const sidebar = screen.getByTestId("shell-sidebar");
-        expect(sidebar).toBeInTheDocument();
-        expect(sidebar).toHaveClass("w-12");
-        expect(sidebar).toHaveClass("z-20");
-
-        // Status bar stacks above the sidebar so notification popover is not hidden behind the sidebar
-        const statusBar = document.querySelector('[data-tour="shell-status-bar"]');
+        // Status bar keeps z-30 without duplicating NotificationBell (which lives in the main navbar)
+        const statusBar = document.querySelector('[data-tour="shell-status-bar"]') as HTMLElement;
         expect(statusBar).toHaveClass("relative", "z-30");
-        expect(screen.getByTestId("notification-bell")).toBeInTheDocument();
+        expect(statusBar.querySelector('[data-testid="notification-bell"]')).toBeNull();
+        expect(screen.getAllByTestId("notification-bell")).toHaveLength(1);
 
-        expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
-        const loginIcon = screen.getByTestId("sidebar-toggle-login-icon");
-        expect(loginIcon).toBeInTheDocument();
-        expect(loginIcon).toHaveClass("-scale-x-100");
-        expect(screen.queryByTestId("sidebar-toggle-logout-icon")).not.toBeInTheDocument();
+        // Minimize main sidebar -> transitions to MinimizedSidebarNav and persists to localStorage
+        fireEvent.click(minimizeBtn);
+        expect(screen.getByLabelText("Expand")).toBeInTheDocument();
+        expect(localStorage.getItem("tavern.sidebarMinimized")).toBe("true");
 
-        // Verify navigation items match the rest of the UI
+        // Verify minimized icon links match the rest of the UI
         expect(screen.getByLabelText("Dashboard")).toHaveAttribute("href", "/dashboard");
         expect(screen.getByLabelText("Hosts")).toHaveAttribute("href", "/hosts");
+        expect(screen.getByLabelText("Shells")).toHaveAttribute("href", "/shells");
         expect(screen.getByLabelText("Quests")).toHaveAttribute("href", "/quests");
         expect(screen.getByLabelText("Tomes")).toHaveAttribute("href", "/tomes");
         expect(screen.getByLabelText("Assets")).toHaveAttribute("href", "/assets");
@@ -302,83 +307,130 @@ describe("ShellStatusBar", () => {
         expect(screen.getByLabelText("Profile")).toHaveAttribute("href", "/profile");
         expect(screen.getByLabelText("Realm")).toHaveAttribute("href", "/");
 
-        // Click again to collapse sidebar
-        fireEvent.click(toggleBtn);
-        expect(screen.queryByTestId("shell-sidebar")).not.toBeInTheDocument();
-        expect(screen.getByTestId("sidebar-toggle-logout-icon")).toBeInTheDocument();
+        // Unmount and remount to confirm persisted minimized state survives across renders
+        unmount();
+        render(
+            <UserPreferencesContextProvider>
+                <StatefulMainNavbarWrapper />
+            </UserPreferencesContextProvider>
+        );
+        expect(screen.getByLabelText("Expand")).toBeInTheDocument();
+
+        // Click Expand to restore full sidebar
+        fireEvent.click(screen.getByLabelText("Expand"));
+        expect(screen.getByLabelText("Minimize")).toBeInTheDocument();
+        expect(localStorage.getItem("tavern.sidebarMinimized")).toBe("false");
+        localStorage.clear();
     });
 
-    it("renders NotificationBell popover positioner above the open sidebar so notifications can be viewed", async () => {
-        const { default: ActualNotificationBell } = await vi.importActual<{
-            default: React.ComponentType<any>;
-        }>("../../../../components/notifications/NotificationBell");
+    it("renders bottom breadcrumb elements as selectable text and links the host to /hosts/:hostId", () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, "clipboard", {
+            value: { writeText },
+            configurable: true,
+        });
 
-        const mocks = [
-            {
-                request: {
-                    query: GET_NOTIFICATIONS,
-                    variables: { first: 100 },
-                },
-                result: {
-                    data: {
-                        me: {
-                            id: "u1",
-                            notifications: {
-                                totalCount: 0,
-                                pageInfo: {
-                                    hasNextPage: false,
-                                    hasPreviousPage: false,
-                                    startCursor: null,
-                                    endCursor: null,
-                                },
-                                edges: [],
-                            },
-                        },
-                    },
-                },
-            },
-        ];
-
-        const { container } = render(
-            <BrowserRouter>
+        render(
+            <MemoryRouter>
                 <ChakraProvider>
-                    <MockedProvider mocks={mocks} addTypename={false}>
-                        <AuthorizationContext.Provider
-                            value={{
-                                data: {
-                                    me: {
-                                        id: "u1",
-                                        name: "admin-op",
-                                        photoURL: "",
-                                        isActivated: true,
-                                        isAdmin: true,
-                                    },
-                                },
-                                isLoading: false,
-                                error: undefined,
-                            }}
-                        >
-                            <ShellSidebar isOpen={true} />
-                            <div className="relative z-30">
-                                <ActualNotificationBell
-                                    placement="top-start"
-                                    buttonClassName="relative inline-flex items-center justify-center p-1 rounded-md"
-                                    iconClassName="w-4 h-4"
-                                />
-                            </div>
-                        </AuthorizationContext.Provider>
-                    </MockedProvider>
+                    <ShellStatusBar
+                        {...defaultProps}
+                        activeTabContext={{
+                            kind: "pivot",
+                            hostId: "42",
+                            hostName: "web-01",
+                            beaconName: "beacon-root",
+                            principal: "root",
+                            target: "admin@10.2.0.5:22",
+                            transport: "SSH",
+                        }}
+                    />
                 </ChakraProvider>
-            </BrowserRouter>
+            </MemoryRouter>
         );
 
-        expect(screen.getByTestId("shell-sidebar")).toBeInTheDocument();
-        const bellButton = screen.getByRole("button", { name: "Notifications" });
-        fireEvent.click(bellButton);
+        const breadcrumb = screen.getByTestId("status-bar-tab-context");
+        expect(breadcrumb).toHaveClass("select-text");
 
-        expect(screen.getByText("Notifications")).toBeInTheDocument();
-        const popperEl = container.querySelector(".chakra-popover__popper") as HTMLElement;
-        expect(popperEl).toBeInTheDocument();
-        expect(popperEl.style.zIndex).toBe("1500");
+        const hostLink = screen.getByRole("link", { name: "web-01" });
+        expect(hostLink).toHaveAttribute("href", "/hosts/42");
+        expect(hostLink).toHaveClass("select-text");
+        expect(hostLink).toHaveAttribute("draggable", "false");
+
+        for (const text of ["SSH", "beacon-root", "(root)", "-> admin@10.2.0.5:22"]) {
+            const tokenEl = screen.getByText(text);
+            expect(tokenEl.closest("button")).toBeNull();
+            expect(tokenEl).toHaveClass("select-text", "cursor-text");
+            fireEvent.click(tokenEl);
+        }
+
+        expect(writeText).not.toHaveBeenCalled();
+        expect(screen.queryByText("Copied to clipboard")).not.toBeInTheDocument();
+    });
+
+    it("renders full pivot breadcrumb fields without artificial max-width or token truncation", () => {
+        render(
+            <MemoryRouter>
+                <ChakraProvider>
+                    <ShellStatusBar
+                        {...defaultProps}
+                        activeTabContext={{
+                            kind: "pivot",
+                            hostId: "99",
+                            hostName: "very-long-bastion-hostname.internal.corp",
+                            beaconName: "very-long-beacon-identifier-01",
+                            principal: "DOMAIN\\svc-long-principal",
+                            target: "deployer@10.240.128.42:2222",
+                            transport: "SSH",
+                        }}
+                    />
+                </ChakraProvider>
+            </MemoryRouter>
+        );
+
+        const breadcrumb = screen.getByTestId("status-bar-tab-context");
+        expect(breadcrumb.className).not.toContain("max-w-[460px]");
+        expect(breadcrumb.className).not.toContain("truncate");
+
+        const hostLink = screen.getByRole("link", {
+            name: "very-long-bastion-hostname.internal.corp",
+        });
+        expect(hostLink).toHaveAttribute("href", "/hosts/99");
+
+        for (const text of [
+            "SSH",
+            "very-long-bastion-hostname.internal.corp",
+            "very-long-beacon-identifier-01",
+            "(DOMAIN\\svc-long-principal)",
+            "-> deployer@10.240.128.42:2222",
+        ]) {
+            const tokenEl = screen.getByText(text);
+            expect(tokenEl).toBeInTheDocument();
+            expect(tokenEl.className).not.toContain("truncate");
+            expect(tokenEl.className).toContain("whitespace-nowrap");
+        }
+    });
+
+    it("renders host as non-link selectable text when hostId is missing or synthetic", () => {
+        render(
+            <MemoryRouter>
+                <ChakraProvider>
+                    <ShellStatusBar
+                        {...defaultProps}
+                        activeTabContext={{
+                            kind: "shell",
+                            hostId: "shell-host-42",
+                            hostName: "Shell #42",
+                            beaconName: "beacon-root",
+                            transport: "gRPC",
+                        }}
+                    />
+                </ChakraProvider>
+            </MemoryRouter>
+        );
+
+        const hostEl = screen.getByText("Shell #42");
+        expect(hostEl.closest("a")).toBeNull();
+        expect(hostEl).toHaveClass("select-text", "cursor-text");
     });
 });
