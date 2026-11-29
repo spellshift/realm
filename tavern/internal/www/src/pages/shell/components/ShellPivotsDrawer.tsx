@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
+    Ghost,
     Network,
     PowerOff,
     Search,
@@ -18,6 +19,7 @@ interface ShellPivotsDrawerProps {
     onOpenPivotTab: (type: "pty" | "ssh", target: string, pivotId?: string) => void;
     onOpenPty: () => void;
     onOpenSshModal: () => void;
+    onOpenGhost?: () => void;
     onCreatePortal?: () => void;
     onNewPortal?: () => void;
     onClosePortal: () => void;
@@ -31,6 +33,7 @@ const ShellPivotsDrawer: React.FC<ShellPivotsDrawerProps> = ({
     onOpenPivotTab,
     onOpenPty,
     onOpenSshModal,
+    onOpenGhost,
     onCreatePortal,
     onNewPortal,
     onClosePortal,
@@ -108,13 +111,13 @@ const ShellPivotsDrawer: React.FC<ShellPivotsDrawerProps> = ({
                                 Close Portal
                             </button>
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-3 gap-2">
                             <button
                                 type="button"
                                 onClick={onOpenPty}
                                 className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 hover:text-white text-xs font-semibold shadow-sm transition-colors"
                             >
-                                <SquareTerminal className="w-4 h-4 text-gray-400" />
+                                <SquareTerminal className="w-4 h-4 text-gray-400 shrink-0" />
                                 PTY
                             </button>
                             <button
@@ -122,15 +125,23 @@ const ShellPivotsDrawer: React.FC<ShellPivotsDrawerProps> = ({
                                 onClick={onOpenSshModal}
                                 className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 hover:text-white text-xs font-semibold shadow-sm transition-colors"
                             >
-                                <Terminal className="w-4 h-4 text-gray-400" />
+                                <Terminal className="w-4 h-4 text-gray-400 shrink-0" />
                                 SSH
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onOpenGhost?.()}
+                                className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 hover:text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap"
+                            >
+                                <Ghost className="w-4 h-4 text-gray-400 shrink-0" />
+                                Ghost Shell
                             </button>
                         </div>
                     </>
                 ) : (
                     <div className="flex items-center justify-between gap-2">
                         <div className="text-xs text-gray-400">
-                            An active portal is required for interactive PTY & SSH pivots.
+                            An active portal is required for interactive PTY, SSH & Ghost Shell pivots.
                         </div>
                         <button
                             type="button"

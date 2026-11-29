@@ -105,6 +105,9 @@ export function formatPivotTabLabel(tab: {
         const hostOnly = afterAt.replace(/:\d+$/, "");
         return hostOnly || afterAt || raw;
     }
+    if (tab.type.toLowerCase() === "ghost") {
+        return "Ghost";
+    }
     return "PTY";
 }
 

@@ -449,6 +449,23 @@ export class BrowserWasmAdapter {
             }
         }
 
+        const safeCursor = Math.max(0, Math.min(cursor, line.length));
+        const beforeCursor = line.slice(0, safeCursor);
+        const currentLine = beforeCursor.slice(beforeCursor.lastIndexOf("\n") + 1);
+        const metaMatch = currentLine.match(/^\s*([a-zA-Z_][a-zA-Z0-9_]*)$/);
+        if (metaMatch) {
+            const metaPrefix = metaMatch[1];
+            const metaStart = safeCursor - metaPrefix.length;
+            if ("ghost".startsWith(metaPrefix) && !suggestions.includes("ghost()")) {
+                if (suggestions.length === 0) {
+                    start = metaStart;
+                }
+                if (start === metaStart) {
+                    suggestions.push("ghost()");
+                }
+            }
+        }
+
         return { suggestions, start };
     }
 
