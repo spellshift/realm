@@ -63,13 +63,13 @@ describe("ShellHeader", () => {
         onClosePortal: vi.fn(),
     };
 
-    it("renders sidebar toggle on the left and omits legacy Home link, breadcrumbs, and Pivots toggle", () => {
+    it("omits shell-specific sidebar toggle, legacy Home link, breadcrumbs, and Pivots toggle", () => {
         render(
             <BrowserRouter>
                 <ShellHeader {...defaultProps} onToggleHosts={vi.fn()} onToggleHistory={vi.fn()} />
             </BrowserRouter>
         );
-        expect(screen.getByTestId("status-bar-sidebar-toggle")).toBeInTheDocument();
+        expect(screen.queryByTestId("status-bar-sidebar-toggle")).not.toBeInTheDocument();
         expect(screen.queryByTitle("Return Home")).not.toBeInTheDocument();
         expect(screen.queryByTestId("shell-breadcrumb-user-icon")).not.toBeInTheDocument();
         expect(screen.queryByLabelText("Toggle pivots")).not.toBeInTheDocument();
@@ -220,7 +220,7 @@ describe("ShellHeader", () => {
         const toolbar = screen.getByTestId("shell-header-toolbar");
         expect(toolbar).toBeInTheDocument();
         expect(screen.getByTestId("shell-header-users-divider")).toBeInTheDocument();
-        expect(screen.getByTestId("status-bar-sidebar-toggle")).toBeInTheDocument();
+        expect(screen.queryByTestId("status-bar-sidebar-toggle")).not.toBeInTheDocument();
 
         expect(screen.queryByLabelText("Toggle knowledge graph")).not.toBeInTheDocument();
         expect(screen.queryByLabelText("Toggle pivots")).not.toBeInTheDocument();

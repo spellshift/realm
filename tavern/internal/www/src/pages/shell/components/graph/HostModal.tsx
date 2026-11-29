@@ -2,8 +2,9 @@ import React, { Fragment, useEffect, useMemo, useState } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { BugAntIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { useMutation } from "@apollo/client";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Plus } from "lucide-react";
 import {
+    CREATE_CREDENTIAL_MUTATION,
     CREATE_NETWORK_HOST_MUTATION,
     UPDATE_NETWORK_HOST_MUTATION,
 } from "../../graphql";
@@ -18,6 +19,8 @@ import {
     togglePortInList,
 } from "../../utils/networkGraphUtils";
 import { NetworkHostDraft } from "../../utils/workspaceClusterUtils";
+import ShellTooltip from "../ShellTooltip";
+import InlineCredentialEditor from "./InlineCredentialEditor";
 
 export interface HostModalDraft {
     ipAddress?: string;
@@ -32,6 +35,7 @@ export interface HostModalProps {
     initialDraft?: NetworkHostDraft | HostModalDraft | null;
     availableCredentials?: KnowledgeCredentialItem[];
     onHostSaved?: (savedHost: KnowledgeHostItem, mode: "create" | "edit") => void;
+    onCredentialCreated?: (cred: KnowledgeCredentialItem, targetHostId?: string) => void;
 }
 
 const COMMON_QUICK_PORTS = [22, 80, 443, 445, 3389, 5432];
@@ -67,7 +71,7 @@ const HostPortPills: React.FC<HostPortPillsProps> = ({
                 const isOpen = openPortSet.has(port);
                 const pillStyle = isOpen
                     ? "bg-gray-800 border-gray-600 text-gray-100"
-                    : "bg-gray-900/50 border-gray-800 text-gray-500 line-through";
+                    : "bg-gray-900/50 border-gray-800 text-gray-400 hover:text-gray-200";
                 const dotStyle = isOpen ? "bg-emerald-400" : "bg-gray-600";
                 const actionLabel = isOpen ? `Close port ${port}` : `Open port ${port}`;
 
@@ -159,9 +163,11 @@ export const HostModal: React.FC<HostModalProps> = ({
     initialDraft = null,
     availableCredentials = [],
     onHostSaved,
+    onCredentialCreated,
 }) => {
     const [createNetworkHost] = useMutation(CREATE_NETWORK_HOST_MUTATION);
     const [updateNetworkHost] = useMutation(UPDATE_NETWORK_HOST_MUTATION);
+    const [createCredential] = useMutation(CREATE_CREDENTIAL_MUTATION);
 
     const isEditMode = Boolean(initialHost);
 
@@ -171,6 +177,13 @@ export const HostModal: React.FC<HostModalProps> = ({
     const [openPorts, setOpenPorts] = useState<number[]>([]);
     const [trackedPorts, setTrackedPorts] = useState<number[]>([]);
     const [selectedCredIds, setSelectedCredIds] = useState<Set<string>>(new Set());
+    const [localCredentials, setLocalCredentials] = useState<KnowledgeCredentialItem[]>([]);
+    const [isAddingCred, setIsAddingCred] = useState(false);
+    const [newCredPrincipal, setNewCredPrincipal] = useState("");
+    const [newCredKind, setNewCredKind] = useState("KIND_PASSWORD");
+    const [newCredSecret, setNewCredSecret] = useState("");
+    const [isSavingCred, setIsSavingCred] = useState(false);
+    const [credSaveError, setCredSaveError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -198,6 +211,13 @@ export const HostModal: React.FC<HostModalProps> = ({
         setPortsInput(formatPortListInput(initPorts));
         setTrackedPorts(initPorts.length > 0 ? initPorts : COMMON_QUICK_PORTS);
         setSelectedCredIds(initCredIds);
+        setLocalCredentials([]);
+        setIsAddingCred(false);
+        setNewCredPrincipal("");
+        setNewCredKind("KIND_PASSWORD");
+        setNewCredSecret("");
+        setIsSavingCred(false);
+        setCredSaveError(null);
         setIsSubmitting(false);
         setSubmitError(null);
     }, [isOpen, initialHost, initialDraft]);
@@ -214,8 +234,13 @@ export const HostModal: React.FC<HostModalProps> = ({
                 byId.set(String(c.id), c);
             }
         }
+        for (const c of localCredentials) {
+            if (c?.id && !byId.has(String(c.id))) {
+                byId.set(String(c.id), c);
+            }
+        }
         return Array.from(byId.values());
-    }, [initialHost, availableCredentials]);
+    }, [initialHost, availableCredentials, localCredentials]);
 
     const openPortSet = useMemo(() => new Set(openPorts), [openPorts]);
 
@@ -262,6 +287,70 @@ export const HostModal: React.FC<HostModalProps> = ({
             }
             return next;
         });
+    };
+
+    const handleSaveInlineCredential = async () => {
+        const cleanPrincipal = newCredPrincipal.trim();
+        if (!cleanPrincipal || !newCredSecret.trim() || isSavingCred) {
+            return;
+        }
+
+        setIsSavingCred(true);
+        setCredSaveError(null);
+
+        const cleanIp = ipAddress.trim();
+        const cleanHostName = name.trim() || initialHost?.name || cleanIp || "";
+
+        let createdCred: KnowledgeCredentialItem = {
+            id: `cred-inline-${Date.now()}`,
+            principal: cleanPrincipal,
+            secret: newCredSecret,
+            kind: newCredKind,
+            createdAt: new Date().toISOString(),
+            hostId: initialHost?.hostId || initialHost?.id || "",
+            hostName: cleanHostName,
+            hostPrimaryIP: cleanIp || initialHost?.primaryIP || initialHost?.ipAddress || undefined,
+            isCurrentHost: Boolean(initialHost?.isCurrentHost),
+        };
+
+        try {
+            const res = await createCredential({
+                variables: {
+                    input: {
+                        principal: cleanPrincipal,
+                        secret: newCredSecret,
+                        kind: newCredKind,
+                    },
+                },
+            });
+            const node = res.data?.createCredential;
+            if (node?.id) {
+                createdCred = {
+                    ...createdCred,
+                    id: String(node.id),
+                    principal: node.principal || createdCred.principal,
+                    kind: node.kind || createdCred.kind,
+                    secret: node.secret || createdCred.secret,
+                    createdAt: node.createdAt || createdCred.createdAt,
+                };
+            }
+
+            setLocalCredentials((prev) => [...prev, createdCred]);
+            setSelectedCredIds((prev) => {
+                const next = new Set(prev);
+                next.add(createdCred.id);
+                return next;
+            });
+            onCredentialCreated?.(createdCred, initialHost?.id);
+            setIsAddingCred(false);
+            setNewCredPrincipal("");
+            setNewCredSecret("");
+            setNewCredKind("KIND_PASSWORD");
+        } catch (err: any) {
+            setCredSaveError(err?.message || "Failed to create credential.");
+        } finally {
+            setIsSavingCred(false);
+        }
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -536,17 +625,12 @@ export const HostModal: React.FC<HostModalProps> = ({
                                 </div>
 
                                 <div>
-                                    <div className="flex items-center justify-between mb-1">
-                                        <label
-                                            htmlFor="host-open-ports"
-                                            className="block text-xs font-medium text-gray-300"
-                                        >
-                                            Open Ports
-                                        </label>
-                                        <span className="text-[11px] text-gray-500">
-                                            Click port to toggle open/closed
-                                        </span>
-                                    </div>
+                                    <label
+                                        htmlFor="host-open-ports"
+                                        className="block text-xs font-medium text-gray-300 mb-1"
+                                    >
+                                        Open Ports
+                                    </label>
                                     <input
                                         id="host-open-ports"
                                         type="text"
@@ -562,18 +646,50 @@ export const HostModal: React.FC<HostModalProps> = ({
                                     />
                                 </div>
 
-                                <div>
-                                    <div className="flex items-center justify-between mb-1.5">
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between text-[11px] text-gray-400">
                                         <span className="text-xs font-medium text-gray-300 flex items-center gap-1.5">
                                             <KeyRound size={12} className="text-gray-400" />
-                                            <span>Credentials</span>
+                                            <span>Credentials ({dedupedCredentials.length})</span>
+                                            {selectedCredIds.size > 0 && (
+                                                <span className="text-[11px] font-normal text-gray-400">
+                                                    · {selectedCredIds.size} associated
+                                                </span>
+                                            )}
                                         </span>
-                                        {selectedCredIds.size > 0 && (
-                                            <span className="text-[11px] text-gray-400">
-                                                {selectedCredIds.size} associated
-                                            </span>
-                                        )}
+                                        <ShellTooltip label="Add credential" placement="top">
+                                            <button
+                                                type="button"
+                                                data-testid="host-add-credential-button"
+                                                aria-label="Add credential"
+                                                onClick={() => {
+                                                    setIsAddingCred((prev) => !prev);
+                                                    setCredSaveError(null);
+                                                }}
+                                                className="p-0.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                                            >
+                                                <Plus size={12} />
+                                            </button>
+                                        </ShellTooltip>
                                     </div>
+                                    {isAddingCred && (
+                                        <InlineCredentialEditor
+                                            testIdPrefix="host"
+                                            principal={newCredPrincipal}
+                                            kind={newCredKind}
+                                            secret={newCredSecret}
+                                            isSaving={isSavingCred}
+                                            error={credSaveError}
+                                            onPrincipalChange={setNewCredPrincipal}
+                                            onKindChange={setNewCredKind}
+                                            onSecretChange={setNewCredSecret}
+                                            onSave={handleSaveInlineCredential}
+                                            onCancel={() => {
+                                                setIsAddingCred(false);
+                                                setCredSaveError(null);
+                                            }}
+                                        />
+                                    )}
                                     <HostCredentialList
                                         credentials={dedupedCredentials}
                                         selectedIds={selectedCredIds}

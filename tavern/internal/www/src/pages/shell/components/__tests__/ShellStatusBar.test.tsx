@@ -1,11 +1,14 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import ShellStatusBar from "../ShellStatusBar";
 import ShellHeader from "../ShellHeader";
-import ShellSidebar from "../ShellSidebar";
+import FullSidebarNav from "../../../../components/page-wrapper/FullSidebarNav";
+import MinimizedSidebarNav from "../../../../components/page-wrapper/MinimizedSidebarNav";
+import { UserPreferencesContext, UserPreferencesContextProvider } from "../../../../context/UserPreferences";
+import { PageNavItem } from "../../../../utils/enums";
 import { ConnectionStatus } from "../../../../lib/browser-adapter";
 import React from "react";
 import { expect, describe, it, vi } from "vitest";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter, MemoryRouter } from "react-router-dom";
 import { MockedProvider } from "@apollo/client/testing";
 import { ChakraProvider } from "@chakra-ui/react";
 import { AuthorizationContext } from "../../../../context/AuthorizationContext";
@@ -223,11 +226,12 @@ describe("ShellStatusBar", () => {
         expect(screen.queryByText(/queued/i)).not.toBeInTheDocument();
     });
 
-    it("renders sidebar toggle in top bar to the left of Home icon with LogOut when hidden by default and mirrored LogIn when expanded, and toggles icon-only ShellSidebar", () => {
-        const StatefulShellSidebarWrapper = () => {
-            const [sidebarOpen, setSidebarOpen] = React.useState(false);
+    it("renders shared main side navbar for shell pages, toggles between expanded and minimized states via UserPreferencesContext, and persists state", () => {
+        localStorage.clear();
+        const StatefulMainNavbarWrapper = () => {
+            const { sidebarMinimized, setSidebarMinimized } = React.useContext(UserPreferencesContext);
             return (
-                <BrowserRouter>
+                <MemoryRouter initialEntries={["/shells"]}>
                     <AuthorizationContext.Provider
                         value={{
                             data: {
@@ -243,7 +247,17 @@ describe("ShellStatusBar", () => {
                             error: undefined,
                         }}
                     >
-                        <ShellSidebar isOpen={sidebarOpen} />
+                        {sidebarMinimized ? (
+                            <MinimizedSidebarNav
+                                currNavItem={PageNavItem.shells}
+                                handleSidebarMinimized={setSidebarMinimized}
+                            />
+                        ) : (
+                            <FullSidebarNav
+                                currNavItem={PageNavItem.shells}
+                                handleSidebarMinimized={setSidebarMinimized}
+                            />
+                        )}
                         <ShellHeader
                             shellData={null}
                             portalId={null}
@@ -254,45 +268,39 @@ describe("ShellStatusBar", () => {
                             onSendCtrlC={vi.fn()}
                             onSendCtrlR={vi.fn()}
                             onClosePortal={vi.fn()}
-                            sidebarOpen={sidebarOpen}
-                            onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
                         />
                         <ShellStatusBar {...defaultProps} />
                     </AuthorizationContext.Provider>
-                </BrowserRouter>
+                </MemoryRouter>
             );
         };
 
-        render(<StatefulShellSidebarWrapper />);
+        const { unmount } = render(
+            <UserPreferencesContextProvider>
+                <StatefulMainNavbarWrapper />
+            </UserPreferencesContextProvider>
+        );
 
-        // Sidebar is hidden by default and toggle shows LogOut icon
-        expect(screen.queryByTestId("shell-sidebar")).not.toBeInTheDocument();
-        const toggleBtn = screen.getByTestId("status-bar-sidebar-toggle");
-        expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
-        expect(screen.getByTestId("sidebar-toggle-logout-icon")).toBeInTheDocument();
-        expect(screen.queryByTestId("sidebar-toggle-login-icon")).not.toBeInTheDocument();
+        // Full sidebar renders by default with Minimize button and highlighted Shells link
+        expect(screen.queryByTestId("status-bar-sidebar-toggle")).not.toBeInTheDocument();
+        const minimizeBtn = screen.getByLabelText("Minimize");
+        expect(minimizeBtn).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Shells" })).toHaveClass("bg-gray-800", "text-white");
 
-        // Click to expand sidebar from the left
-        fireEvent.click(toggleBtn);
-        const sidebar = screen.getByTestId("shell-sidebar");
-        expect(sidebar).toBeInTheDocument();
-        expect(sidebar).toHaveClass("w-12");
-        expect(sidebar).toHaveClass("z-20");
-
-        // Status bar stacks above the sidebar so notification popover is not hidden behind the sidebar
+        // Status bar keeps z-30 and NotificationBell
         const statusBar = document.querySelector('[data-tour="shell-status-bar"]');
         expect(statusBar).toHaveClass("relative", "z-30");
-        expect(screen.getByTestId("notification-bell")).toBeInTheDocument();
+        expect(screen.getAllByTestId("notification-bell").length).toBeGreaterThan(0);
 
-        expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
-        const loginIcon = screen.getByTestId("sidebar-toggle-login-icon");
-        expect(loginIcon).toBeInTheDocument();
-        expect(loginIcon).toHaveClass("-scale-x-100");
-        expect(screen.queryByTestId("sidebar-toggle-logout-icon")).not.toBeInTheDocument();
+        // Minimize main sidebar -> transitions to MinimizedSidebarNav and persists to localStorage
+        fireEvent.click(minimizeBtn);
+        expect(screen.getByLabelText("Expand")).toBeInTheDocument();
+        expect(localStorage.getItem("tavern.sidebarMinimized")).toBe("true");
 
-        // Verify navigation items match the rest of the UI
+        // Verify minimized icon links match the rest of the UI
         expect(screen.getByLabelText("Dashboard")).toHaveAttribute("href", "/dashboard");
         expect(screen.getByLabelText("Hosts")).toHaveAttribute("href", "/hosts");
+        expect(screen.getByLabelText("Shells")).toHaveAttribute("href", "/shells");
         expect(screen.getByLabelText("Quests")).toHaveAttribute("href", "/quests");
         expect(screen.getByLabelText("Tomes")).toHaveAttribute("href", "/tomes");
         expect(screen.getByLabelText("Assets")).toHaveAttribute("href", "/assets");
@@ -302,13 +310,23 @@ describe("ShellStatusBar", () => {
         expect(screen.getByLabelText("Profile")).toHaveAttribute("href", "/profile");
         expect(screen.getByLabelText("Realm")).toHaveAttribute("href", "/");
 
-        // Click again to collapse sidebar
-        fireEvent.click(toggleBtn);
-        expect(screen.queryByTestId("shell-sidebar")).not.toBeInTheDocument();
-        expect(screen.getByTestId("sidebar-toggle-logout-icon")).toBeInTheDocument();
+        // Unmount and remount to confirm persisted minimized state survives across renders
+        unmount();
+        render(
+            <UserPreferencesContextProvider>
+                <StatefulMainNavbarWrapper />
+            </UserPreferencesContextProvider>
+        );
+        expect(screen.getByLabelText("Expand")).toBeInTheDocument();
+
+        // Click Expand to restore full sidebar
+        fireEvent.click(screen.getByLabelText("Expand"));
+        expect(screen.getByLabelText("Minimize")).toBeInTheDocument();
+        expect(localStorage.getItem("tavern.sidebarMinimized")).toBe("false");
+        localStorage.clear();
     });
 
-    it("renders NotificationBell popover positioner above the open sidebar so notifications can be viewed", async () => {
+    it("renders NotificationBell popover positioner above the main side navbar so notifications can be viewed", async () => {
         const { default: ActualNotificationBell } = await vi.importActual<{
             default: React.ComponentType<any>;
         }>("../../../../components/notifications/NotificationBell");
@@ -358,7 +376,10 @@ describe("ShellStatusBar", () => {
                                 error: undefined,
                             }}
                         >
-                            <ShellSidebar isOpen={true} />
+                            <MinimizedSidebarNav
+                                currNavItem={PageNavItem.shells}
+                                handleSidebarMinimized={vi.fn()}
+                            />
                             <div className="relative z-30">
                                 <ActualNotificationBell
                                     placement="top-start"
@@ -372,11 +393,11 @@ describe("ShellStatusBar", () => {
             </BrowserRouter>
         );
 
-        expect(screen.getByTestId("shell-sidebar")).toBeInTheDocument();
-        const bellButton = screen.getByRole("button", { name: "Notifications" });
-        fireEvent.click(bellButton);
+        expect(screen.getByLabelText("Expand")).toBeInTheDocument();
+        const bellButtons = screen.getAllByRole("button", { name: "Notifications" });
+        fireEvent.click(bellButtons[bellButtons.length - 1]);
 
-        expect(screen.getByText("Notifications")).toBeInTheDocument();
+        expect(screen.getAllByText("Notifications").length).toBeGreaterThan(0);
         const popperEl = container.querySelector(".chakra-popover__popper") as HTMLElement;
         expect(popperEl).toBeInTheDocument();
         expect(popperEl.style.zIndex).toBe("1500");
@@ -418,5 +439,40 @@ describe("ShellStatusBar", () => {
         expect(writeText).toHaveBeenCalledWith("admin@10.2.0.5:22");
 
         expect(screen.getAllByText("Copied to clipboard").length).toBeGreaterThan(0);
+    });
+
+    it("renders full pivot breadcrumb fields without artificial max-width or token truncation", () => {
+        render(
+            <ChakraProvider>
+                <ShellStatusBar
+                    {...defaultProps}
+                    activeTabContext={{
+                        kind: "pivot",
+                        hostName: "very-long-bastion-hostname.internal.corp",
+                        beaconName: "very-long-beacon-identifier-01",
+                        principal: "DOMAIN\\svc-long-principal",
+                        target: "deployer@10.240.128.42:2222",
+                        transport: "SSH",
+                    }}
+                />
+            </ChakraProvider>
+        );
+
+        const breadcrumb = screen.getByTestId("status-bar-tab-context");
+        expect(breadcrumb.className).not.toContain("max-w-[460px]");
+        expect(breadcrumb.className).not.toContain("truncate");
+
+        for (const text of [
+            "SSH",
+            "very-long-bastion-hostname.internal.corp",
+            "very-long-beacon-identifier-01",
+            "(DOMAIN\\svc-long-principal)",
+            "-> deployer@10.240.128.42:2222",
+        ]) {
+            const button = screen.getByText(text).closest("button") ?? screen.getByText(text);
+            expect(button).toBeInTheDocument();
+            expect(button.className).not.toContain("truncate");
+            expect(button.className).toContain("whitespace-nowrap");
+        }
     });
 });

@@ -1,8 +1,6 @@
 import React from "react";
 import {
   History,
-  LogIn,
-  LogOut,
   Network,
 } from "lucide-react";
 import PlaceholderUser from "../../../assets/PlaceholderUser.png";
@@ -22,8 +20,6 @@ interface ShellHeaderProps {
   shellData: any;
   activeUsers?: any[];
   portalId: number | null;
-  sidebarOpen?: boolean;
-  onToggleSidebar?: () => void;
   clusterBarProps?: HostClusterBarProps;
   onExport: () => void;
   onNewPortal: () => void;
@@ -60,8 +56,6 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
   shellData,
   activeUsers,
   portalId,
-  sidebarOpen = false,
-  onToggleSidebar,
   clusterBarProps,
   onExport,
   onNewPortal,
@@ -90,37 +84,6 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
 }) => {
   return (
     <div className="relative z-30 bg-gray-900 px-3 border-b border-gray-800 flex items-stretch gap-2 text-xs text-gray-200 min-w-0 min-h-[42px]">
-      {/* Left: Sidebar Toggle */}
-      <div className="flex items-center shrink-0 py-1.5">
-        <ShellTooltip
-          label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-          placement="bottom"
-        >
-          <button
-            type="button"
-            data-tour="shell-sidebar-toggle"
-            data-testid="status-bar-sidebar-toggle"
-            aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-            aria-expanded={sidebarOpen}
-            onClick={onToggleSidebar}
-            className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
-              sidebarOpen
-                ? "bg-gray-800 text-white"
-                : "text-gray-400 hover:bg-gray-800 hover:text-white"
-            }`}
-          >
-            {sidebarOpen ? (
-              <LogIn
-                data-testid="sidebar-toggle-login-icon"
-                className="w-4 h-4 -scale-x-100"
-              />
-            ) : (
-              <LogOut data-testid="sidebar-toggle-logout-icon" className="w-4 h-4" />
-            )}
-          </button>
-        </ShellTooltip>
-      </div>
-
       {/* Center: Host Cluster Strip */}
       <div className="flex-1 min-w-0 flex items-stretch">
         {clusterBarProps && <HostClusterBar {...clusterBarProps} />}

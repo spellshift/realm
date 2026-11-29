@@ -2355,6 +2355,135 @@ describe("Access Drawer (HostsTreeDrawer) & SshConnectionModal", () => {
         ).toBe("5985");
     });
 
+    it("removes port recommendation strikethrough and help text, and supports inline credential creation in New Host modal", async () => {
+        const onHostSaved = vi.fn();
+        const onCredentialCreated = vi.fn();
+
+        const createInlineCredMock = {
+            request: {
+                query: CREATE_CREDENTIAL_MUTATION,
+                variables: {
+                    input: {
+                        principal: "deploy",
+                        secret: "SecretPass!1",
+                        kind: "KIND_PASSWORD",
+                    },
+                },
+            },
+            result: {
+                data: {
+                    createCredential: {
+                        id: "cred-inline-host",
+                        principal: "deploy",
+                        kind: "KIND_PASSWORD",
+                        secret: "SecretPass!1",
+                        createdAt: "2026-01-01T00:00:00Z",
+                    },
+                },
+            },
+        };
+
+        const createHostMock = {
+            request: {
+                query: CREATE_NETWORK_HOST_MUTATION,
+                variables: {
+                    input: {
+                        name: "jump-02",
+                        hostname: "jump-02",
+                        ipAddress: "10.12.0.50",
+                        subnet: "10.12.0.0/24",
+                        openPorts: [22],
+                        credentialIDs: ["cred-inline-host"],
+                    },
+                },
+            },
+            result: {
+                data: {
+                    createNetworkHost: {
+                        id: "nh-inline-1",
+                        name: "jump-02",
+                        hostname: "jump-02",
+                        ipAddress: "10.12.0.50",
+                        subnet: "10.12.0.0/24",
+                        openPorts: [22],
+                        host: null,
+                        networks: { edges: [] },
+                    },
+                },
+            },
+        };
+
+        render(
+            <MockedProvider
+                mocks={[createInlineCredMock, createHostMock]}
+                addTypename={false}
+            >
+                <HostModal
+                    isOpen={true}
+                    onClose={vi.fn()}
+                    availableCredentials={[]}
+                    onHostSaved={onHostSaved}
+                    onCredentialCreated={onCredentialCreated}
+                />
+            </MockedProvider>
+        );
+
+        expect(screen.queryByText("Click port to toggle open/closed")).not.toBeInTheDocument();
+        const port22Pill = screen.getByTestId("host-port-pill-22");
+        expect(port22Pill).toHaveAttribute("aria-pressed", "false");
+        expect(port22Pill.className).not.toContain("line-through");
+
+        fireEvent.click(port22Pill);
+        expect(port22Pill).toHaveAttribute("aria-pressed", "true");
+
+        fireEvent.change(screen.getByLabelText("IP Address"), {
+            target: { value: "10.12.0.50" },
+        });
+        fireEvent.change(screen.getByLabelText("Name / Hostname"), {
+            target: { value: "jump-02" },
+        });
+
+        fireEvent.click(screen.getByTestId("host-add-credential-button"));
+        expect(screen.getByTestId("host-inline-credential-editor")).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText("New credential principal"), {
+            target: { value: "deploy" },
+        });
+        fireEvent.change(screen.getByLabelText("New credential secret"), {
+            target: { value: "SecretPass!1" },
+        });
+        fireEvent.click(screen.getByTestId("host-save-inline-credential"));
+
+        await waitFor(() => {
+            expect(onCredentialCreated).toHaveBeenCalledWith(
+                expect.objectContaining({ id: "cred-inline-host", principal: "deploy" }),
+                undefined
+            );
+        });
+
+        const createdCredOption = screen.getByTestId("host-cred-option-cred-inline-host");
+        expect(createdCredOption).toHaveAttribute("aria-pressed", "true");
+
+        fireEvent.click(screen.getByTestId("host-modal-submit"));
+
+        await waitFor(() => {
+            expect(onHostSaved).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    networkHostId: "nh-inline-1",
+                    ipAddress: "10.12.0.50",
+                    openPorts: [22],
+                    credentials: [
+                        expect.objectContaining({
+                            id: "cred-inline-host",
+                            principal: "deploy",
+                        }),
+                    ],
+                }),
+                "create"
+            );
+        });
+    });
+
     it("automatically associates CredentialModal submissions with the current host resolved from hosts when currentHostId prop is omitted", async () => {
         const onCredentialCreated = vi.fn();
         const fallbackCredMock = {

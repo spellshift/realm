@@ -68,6 +68,7 @@ export interface LauncherBeaconOption {
   offline: boolean;
   existingShellId?: string;
   existingPortalId?: number;
+  hasActiveSession?: boolean;
 }
 
 export const KIND_SORT_ORDER: Record<WorkspaceTabKind, number> = {
@@ -346,9 +347,121 @@ export function buildPivotTabFromGraphPivot(
   };
 }
 
+interface ActiveSessionHostContext {
+  hostIds: Set<string>;
+  beaconIds: Set<string>;
+  tokens: Set<string>;
+}
+
+const normalizeLauncherHostToken = (value?: string | null): string =>
+  String(value || "").trim().toLowerCase();
+
+const extractLauncherShortName = (token: string): string => {
+  if (!token || !token.includes(".") || /^\d{1,3}(\.\d{1,3}){3}$/.test(token)) {
+    return "";
+  }
+  return token.split(".")[0];
+};
+
+function addNormalizedLauncherToken(tokens: Set<string>, raw?: string | null): void {
+  const token = normalizeLauncherHostToken(raw);
+  if (!token) {
+    return;
+  }
+  tokens.add(token);
+  const shortName = extractLauncherShortName(token);
+  if (shortName) {
+    tokens.add(shortName);
+  }
+}
+
+export function collectActiveSessionHostContext(
+  hostShells: KnowledgeShellItem[] = [],
+  pivots: ShellPivotItem[] = []
+): ActiveSessionHostContext {
+  const hostIds = new Set<string>();
+  const beaconIds = new Set<string>();
+  const tokens = new Set<string>();
+  const shellById = new Map<string, KnowledgeShellItem>();
+
+  for (const s of hostShells) {
+    if (!s?.id) continue;
+    shellById.set(String(s.id), s);
+    if (s.closedAt) continue;
+    if (s.hostId) {
+      hostIds.add(String(s.hostId));
+    }
+    if (s.beaconId) {
+      beaconIds.add(String(s.beaconId));
+    }
+    addNormalizedLauncherToken(tokens, s.hostName);
+  }
+
+  for (const p of pivots) {
+    if (!p || p.closedAt || !hasPivotActivity(p)) continue;
+    if (p.hostId) {
+      hostIds.add(String(p.hostId));
+    }
+    addNormalizedLauncherToken(tokens, p.hostName);
+
+    const ownerShell = p.shellId ? shellById.get(String(p.shellId)) : undefined;
+    if (ownerShell) {
+      if (ownerShell.hostId) {
+        hostIds.add(String(ownerShell.hostId));
+      }
+      if (ownerShell.beaconId) {
+        beaconIds.add(String(ownerShell.beaconId));
+      }
+      addNormalizedLauncherToken(tokens, ownerShell.hostName);
+    }
+
+    const isPty = String(p.kind || "").toLowerCase() === "pty";
+    if (!isPty) {
+      addNormalizedLauncherToken(tokens, extractPivotTargetHost(p.activeTarget));
+      addNormalizedLauncherToken(tokens, extractPivotTargetHost(p.destination));
+    }
+  }
+
+  return { hostIds, beaconIds, tokens };
+}
+
+export function doesHostHaveActiveSession(
+  host: KnowledgeHostItem,
+  ctx: ActiveSessionHostContext
+): boolean {
+  if (host.hostId && ctx.hostIds.has(String(host.hostId))) {
+    return true;
+  }
+  if (host.id && ctx.hostIds.has(String(host.id))) {
+    return true;
+  }
+  if ((host.beacons || []).some((b) => ctx.beaconIds.has(String(b.id)))) {
+    return true;
+  }
+  const candidates = [
+    host.ipAddress,
+    host.primaryIP,
+    host.externalIP,
+    host.name,
+    host.hostname,
+  ];
+  return candidates.some((candidate) => {
+    const token = normalizeLauncherHostToken(candidate);
+    if (!token) {
+      return false;
+    }
+    if (ctx.tokens.has(token)) {
+      return true;
+    }
+    const shortName = extractLauncherShortName(token);
+    return Boolean(shortName && ctx.tokens.has(shortName));
+  });
+}
+
 export function buildLauncherOptions(
   hosts: KnowledgeHostItem[],
-  hostShells: KnowledgeShellItem[]
+  hostShells: KnowledgeShellItem[],
+  pivots: ShellPivotItem[] = []
 ): LauncherBeaconOption[] {
   const openShellByBeacon = new Map<string, { shellId: string; portalId?: number }>();
   for (const s of hostShells) {
@@ -365,12 +478,15 @@ export function buildLauncherOptions(
     }
   }
 
+  const activeCtx = collectActiveSessionHostContext(hostShells, pivots);
+
   const options: LauncherBeaconOption[] = [];
   for (const host of hosts) {
     if (!host.hostId && (!host.beacons || host.beacons.length === 0)) {
       continue;
     }
     const hId = String(host.hostId || host.id);
+    const hostActive = doesHostHaveActiveSession(host, activeCtx);
     const beacons = host.beacons || [];
     for (const b of beacons) {
       const openShell = openShellByBeacon.get(String(b.id));
@@ -388,12 +504,19 @@ export function buildLauncherOptions(
         offline: !b.isOnline,
         existingShellId: openShell?.shellId,
         existingPortalId: openShell?.portalId,
+        hasActiveSession: hostActive || Boolean(openShell),
       });
     }
   }
 
   return options.sort((a, b) => {
+    if (Boolean(a.hasActiveSession) !== Boolean(b.hasActiveSession)) {
+      return a.hasActiveSession ? -1 : 1;
+    }
     if (a.offline !== b.offline) return a.offline ? 1 : -1;
+    if (Boolean(a.existingShellId) !== Boolean(b.existingShellId)) {
+      return a.existingShellId ? -1 : 1;
+    }
     if (a.privileged !== b.privileged) return a.privileged ? -1 : 1;
     const hostCmp = a.hostName.localeCompare(b.hostName);
     if (hostCmp !== 0) return hostCmp;
@@ -408,24 +531,32 @@ export function hostHasActiveBeacon(host: KnowledgeHostItem): boolean {
   return Boolean((host.beacons || []).some((b) => b.isOnline));
 }
 
-export function buildLauncherPivotHosts(hosts: KnowledgeHostItem[]): KnowledgeHostItem[] {
-  return hosts
-    .filter((host) => !hostHasActiveBeacon(host))
-    .sort((a, b) => {
-      const aHasCredsOrPorts =
-        (a.credentials?.length || 0) > 0 || (a.openPorts?.length || 0) > 0;
-      const bHasCredsOrPorts =
-        (b.credentials?.length || 0) > 0 || (b.openPorts?.length || 0) > 0;
-      if (aHasCredsOrPorts !== bHasCredsOrPorts) {
-        return aHasCredsOrPorts ? -1 : 1;
-      }
-      if (Boolean(a.sameSubnet) !== Boolean(b.sameSubnet)) {
-        return a.sameSubnet ? -1 : 1;
-      }
-      return (a.name || a.ipAddress || a.primaryIP || a.id).localeCompare(
-        b.name || b.ipAddress || b.primaryIP || b.id
-      );
-    });
+export function buildLauncherPivotHosts(
+  hosts: KnowledgeHostItem[],
+  hostShells: KnowledgeShellItem[] = [],
+  pivots: ShellPivotItem[] = []
+): KnowledgeHostItem[] {
+  const activeCtx = collectActiveSessionHostContext(hostShells, pivots);
+  return [...hosts].sort((a, b) => {
+    const aActive = doesHostHaveActiveSession(a, activeCtx);
+    const bActive = doesHostHaveActiveSession(b, activeCtx);
+    if (aActive !== bActive) {
+      return aActive ? -1 : 1;
+    }
+    const aHasCredsOrPorts =
+      (a.credentials?.length || 0) > 0 || (a.openPorts?.length || 0) > 0;
+    const bHasCredsOrPorts =
+      (b.credentials?.length || 0) > 0 || (b.openPorts?.length || 0) > 0;
+    if (aHasCredsOrPorts !== bHasCredsOrPorts) {
+      return aHasCredsOrPorts ? -1 : 1;
+    }
+    if (Boolean(a.sameSubnet) !== Boolean(b.sameSubnet)) {
+      return a.sameSubnet ? -1 : 1;
+    }
+    return (a.name || a.ipAddress || a.primaryIP || a.id).localeCompare(
+      b.name || b.ipAddress || b.primaryIP || b.id
+    );
+  });
 }
 
 export function buildPivotPrefillForHost(

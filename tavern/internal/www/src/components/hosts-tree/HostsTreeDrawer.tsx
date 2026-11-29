@@ -1190,6 +1190,7 @@ export const HostsTreeDrawer: React.FC<HostsTreeDrawerProps> = ({
                     onHostSaved={(savedHost, mode) => {
                         onHostSaved?.(savedHost, mode);
                     }}
+                    onCredentialCreated={onCredentialCreated}
                 />
             )}
             {credentialModalOpen && (

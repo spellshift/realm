@@ -219,21 +219,26 @@ export const compareHostTreeNodes = (
     currentUserName?: string
 ): number => {
     const getPriority = (node: HostTreeNode): number => {
-        if (node.activePivots.length > 0) {
+        if (node.isCurrentHost) {
             return 0;
         }
-        if (hasOtherActiveUsers(node, currentUserId, currentUserName)) {
+        if (node.activePivots.length > 0 || node.outgoingActivePivots.length > 0) {
             return 1;
         }
+        if (hasOtherActiveUsers(node, currentUserId, currentUserName)) {
+            return 2;
+        }
+        if (node.activeShells.length > 0) {
+            return 3;
+        }
         if (
-            node.activeShells.length > 0 ||
             Boolean(node.sourceHost?.hasOnlineBeacon) ||
             node.beacons.some((beacon) => beacon.isOnline) ||
             node.isOnline
         ) {
-            return 2;
+            return 4;
         }
-        return 3;
+        return 5;
     };
     const priorityDiff = getPriority(a) - getPriority(b);
     if (priorityDiff !== 0) {
@@ -288,7 +293,6 @@ export const buildHostsTreeSections = ({
             base.ip,
             base.sourceHost?.primaryIP,
             base.sourceHost?.ipAddress,
-            base.sourceHost?.externalIP,
         ];
         for (const candidate of ipCandidates) {
             const trimmedIp = String(candidate || "").trim();
@@ -372,10 +376,48 @@ export const buildHostsTreeSections = ({
     ): HostTreeNode => {
         const normName = base.name.trim().toLowerCase();
         const normIp = base.ip.trim();
-        const existingKey =
-            (base.hostId && keyByHostId.get(String(base.hostId))) ||
-            (normIp && keyByIp.get(normIp)) ||
-            (normName && keyByName.get(normName));
+        const isCompatibleMatch = (existing: HostTreeNode): boolean => {
+            if (existing.hostId && base.hostId && String(existing.hostId) !== String(base.hostId)) {
+                return false;
+            }
+            if (existing.ip && normIp && existing.ip !== normIp) {
+                return false;
+            }
+            const existingNhId = existing.sourceHost?.networkHostId
+                ? String(existing.sourceHost.networkHostId)
+                : "";
+            const baseNhId = base.sourceHost?.networkHostId
+                ? String(base.sourceHost.networkHostId)
+                : "";
+            if (
+                existingNhId &&
+                baseNhId &&
+                existingNhId !== baseNhId &&
+                !base.hostId &&
+                !existing.hostId
+            ) {
+                return false;
+            }
+            return true;
+        };
+
+        const resolveCompatibleKey = (): string | undefined => {
+            const byIdKey = base.hostId ? keyByHostId.get(String(base.hostId)) : undefined;
+            if (byIdKey && nodeByKey.has(byIdKey)) {
+                return byIdKey;
+            }
+            const byIpKey = normIp ? keyByIp.get(normIp) : undefined;
+            if (byIpKey && nodeByKey.has(byIpKey) && isCompatibleMatch(nodeByKey.get(byIpKey)!)) {
+                return byIpKey;
+            }
+            const byNameKey = normName ? keyByName.get(normName) : undefined;
+            if (byNameKey && nodeByKey.has(byNameKey) && isCompatibleMatch(nodeByKey.get(byNameKey)!)) {
+                return byNameKey;
+            }
+            return undefined;
+        };
+
+        const existingKey = resolveCompatibleKey();
 
         if (existingKey && nodeByKey.has(existingKey)) {
             const existing = nodeByKey.get(existingKey)!;
@@ -835,6 +877,7 @@ export const buildHostsTreeSections = ({
                 n.activePivots.length === 0 &&
                 !availableHostKeys.has(n.key) &&
                 (n.activeShells.length > 0 ||
+                    n.outgoingActivePivots.length > 0 ||
                     n.closedShells.length > 0 ||
                     n.closedPivots.length > 0 ||
                     n.beacons.length > 0 ||

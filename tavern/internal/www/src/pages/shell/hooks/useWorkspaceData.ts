@@ -297,8 +297,8 @@ export function useWorkspaceData({
   }, [unifiedGraph.hostShells, allShellTasks]);
 
   const launcherOptions: LauncherBeaconOption[] = useMemo(
-    () => buildLauncherOptions(networkHosts, hostShells),
-    [networkHosts, hostShells]
+    () => buildLauncherOptions(networkHosts, hostShells, pivots),
+    [networkHosts, hostShells, pivots]
   );
 
   const tomes: ShellTomeItem[] = useMemo(() => {

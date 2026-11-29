@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownRight, Monitor, Plus, SquareTerminal } from "lucide-react";
 import eldritchLogo from "../../../assets/eldrich.png";
-import { KnowledgeHostItem } from "../hooks/useShellData";
+import { isPrivilegedPrincipal } from "../../../components/hosts-tree/hostsTreeUtils";
+import { KnowledgeHostItem, KnowledgeShellItem, ShellPivotItem } from "../hooks/useShellData";
 import {
   buildLauncherPivotHosts,
+  collectActiveSessionHostContext,
+  doesHostHaveActiveSession,
   LauncherActionMode,
   LauncherBeaconOption,
   NetworkHostDraft,
@@ -16,6 +19,8 @@ export interface NewTabLauncherPopoverProps {
   isOpen: boolean;
   options: LauncherBeaconOption[];
   pivotHosts?: KnowledgeHostItem[];
+  hostShells?: KnowledgeShellItem[];
+  pivots?: ShellPivotItem[];
   openShellIds: Set<string>;
   position: { left: number; top: number };
   onClose: () => void;
@@ -51,7 +56,7 @@ const MODE_OPTIONS: {
   {
     value: "pivot",
     label: "Pivot",
-    title: "Open Pivot modal for selected NetworkHost",
+    title: "Open Pivot modal for selected host",
   },
 ];
 
@@ -59,6 +64,8 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
   isOpen,
   options,
   pivotHosts = [],
+  hostShells = [],
+  pivots = [],
   position,
   onClose,
   onSelectBeacon,
@@ -92,9 +99,14 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
     );
   }, [options, query]);
 
+  const activeSessionCtx = useMemo(
+    () => collectActiveSessionHostContext(hostShells, pivots),
+    [hostShells, pivots]
+  );
+
   const availablePivotHosts = useMemo(
-    () => buildLauncherPivotHosts(pivotHosts),
-    [pivotHosts]
+    () => buildLauncherPivotHosts(pivotHosts, hostShells, pivots),
+    [pivotHosts, hostShells, pivots]
   );
 
   const filteredPivotHosts = useMemo(() => {
@@ -267,7 +279,7 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
           filteredPivotHosts.length === 0 ? (
             <>
               <div className="px-3 py-4 text-center text-gray-400">
-                No NetworkHosts without active beacons.
+                No hosts available.
               </div>
               {showFooterCreateOption &&
                 renderCreateNetworkHostRow(
@@ -291,12 +303,17 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
                 const credLabel =
                   credCount > 0 ? `${credCount} cred${credCount === 1 ? "" : "s"}` : "";
                 const subDetails = [host.subnet, portsLabel, credLabel].filter(Boolean).join(" · ");
+                const isHostActive = doesHostHaveActiveSession(host, activeSessionCtx);
+                const isHostPrivileged = (host.beacons || []).some(
+                  (b) => b.isOnline && isPrivilegedPrincipal(b.principal)
+                );
 
                 return (
                   <button
                     key={host.id}
                     type="button"
                     data-testid={`launcher-pivot-host-${host.id}`}
+                    data-active-session={isHostActive ? "true" : undefined}
                     onClick={() => {
                       onSelectPivotHost?.(host);
                       onClose();
@@ -305,6 +322,7 @@ const NewTabLauncherPopover: React.FC<NewTabLauncherPopoverProps> = ({
                   >
                     <HostPlatformIcon
                       platform={host.platform}
+                      privileged={isHostPrivileged}
                       badgeBgClass="bg-[#181b24]"
                     />
                     <div className="min-w-0 flex-1">

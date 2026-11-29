@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Plus } from "lucide-react";
 import { useClusterStripTransitions } from "../hooks/useClusterStripTransitions";
 import { useHostClusterDrag } from "../hooks/useHostClusterDrag";
-import { KnowledgeHostItem } from "../hooks/useShellData";
+import { KnowledgeHostItem, KnowledgeShellItem, ShellPivotItem } from "../hooks/useShellData";
 import {
   HostClusterGroup,
   LauncherBeaconOption,
@@ -20,6 +20,8 @@ export interface HostClusterBarProps {
   revealTabIdRef: React.RefObject<string | null>;
   launcherOptions: LauncherBeaconOption[];
   pivotHosts?: KnowledgeHostItem[];
+  hostShells?: KnowledgeShellItem[];
+  pivots?: ShellPivotItem[];
   openShellIds: Set<string>;
   closingTabIds?: string[];
   editingTabId?: string | null;
@@ -45,6 +47,8 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
   revealTabIdRef,
   launcherOptions,
   pivotHosts = [],
+  hostShells = [],
+  pivots = [],
   openShellIds,
   closingTabIds = [],
   editingTabId = null,
@@ -312,6 +316,8 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
         isOpen={launcherOpen}
         options={launcherOptions}
         pivotHosts={pivotHosts}
+        hostShells={hostShells}
+        pivots={pivots}
         openShellIds={openShellIds}
         position={launcherPos}
         onClose={() => setLauncherOpen(false)}

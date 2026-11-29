@@ -836,7 +836,7 @@ describe("HostsTreeDrawer & HostsTreeView", () => {
         expect(screen.getByTestId("hosts-tree-closed-pivot-piv-closed-pty")).toBeInTheDocument();
         fireEvent.click(overviewCurrentToggle);
 
-        // Priority ordering in Hosts section: current host first, then active pivots (app-01, db-01) > other active users (collab-01) > online/own (alpha-own-01, bastion-01, win-dc-01)
+        // Priority ordering in Hosts section: current host first, then active pivots (app-01, db-01) > other active users (collab-01) > active shells (alpha-own-01, win-dc-01) > beacon-only online hosts (bastion-01)
         const renderedBeaconHostIds = Array.from(
             hostsSection.querySelectorAll('[data-testid^="hosts-tree-host-"]')
         ).map((el) => el.getAttribute("data-testid"));
@@ -846,8 +846,8 @@ describe("HostsTreeDrawer & HostsTreeView", () => {
             "hosts-tree-host-host-h-2",
             "hosts-tree-host-host-h-collab",
             "hosts-tree-host-host-h-own",
-            "hosts-tree-host-host-h-multi",
             "hosts-tree-host-host-h-win",
+            "hosts-tree-host-host-h-multi",
         ]);
 
         // Searching by host IP narrows to matching shells/pivots without rendering any beacon rows
@@ -1396,5 +1396,310 @@ describe("HostsTreeDrawer & HostsTreeView", () => {
             "vault-01"
         );
         expect(sectionsWithoutCurrent.visibleHostCount).toBe(2);
+    });
+
+    it("displays all reachable and unreachable hosts and groups active shells, PTYs, and pivots at the top", () => {
+        const zShellHost: KnowledgeHostItem = {
+            id: "h-z-shell",
+            hostId: "h-z-shell",
+            name: "z-shell-host",
+            primaryIP: "172.16.10.20",
+            ipAddress: "172.16.10.20",
+            tags: [],
+            beaconCount: 1,
+            beacons: [
+                {
+                    id: "b-z-shell",
+                    name: "b-z-shell",
+                    principal: "ubuntu",
+                    isOnline: true,
+                    hostId: "h-z-shell",
+                    hostName: "z-shell-host",
+                },
+            ],
+            hasOnlineBeacon: true,
+            credentials: [],
+            credentialCount: 0,
+            isCurrentHost: false,
+            sharedTags: [],
+            sameSubnet: false,
+            isReachable: false,
+        };
+        const yPtyHost: KnowledgeHostItem = {
+            id: "h-y-pty",
+            hostId: "h-y-pty",
+            name: "y-pty-host",
+            primaryIP: "172.16.20.30",
+            ipAddress: "172.16.20.30",
+            tags: [],
+            beaconCount: 1,
+            beacons: [
+                {
+                    id: "b-y-pty",
+                    name: "b-y-pty",
+                    principal: "root",
+                    isOnline: true,
+                    hostId: "h-y-pty",
+                    hostName: "y-pty-host",
+                },
+            ],
+            hasOnlineBeacon: true,
+            credentials: [],
+            credentialCount: 0,
+            isCurrentHost: false,
+            sharedTags: [],
+            sameSubnet: false,
+            isReachable: false,
+        };
+        const aBeaconOnlyHost: KnowledgeHostItem = {
+            id: "h-a-idle",
+            hostId: "h-a-idle",
+            name: "a-idle-beacon-host",
+            primaryIP: "10.0.0.55",
+            ipAddress: "10.0.0.55",
+            tags: [],
+            beaconCount: 1,
+            beacons: [
+                {
+                    id: "b-a-idle",
+                    name: "b-a-idle",
+                    principal: "root",
+                    isOnline: true,
+                    hostId: "h-a-idle",
+                    hostName: "a-idle-beacon-host",
+                },
+            ],
+            hasOnlineBeacon: true,
+            credentials: [],
+            credentialCount: 0,
+            isCurrentHost: false,
+            sharedTags: [],
+            sameSubnet: true,
+            isReachable: true,
+        };
+        const zDiscoveredPivoted: KnowledgeHostItem = {
+            id: "nh-z-piv",
+            networkHostId: "nh-z-piv",
+            name: "z-remote-pivoted",
+            ipAddress: "192.168.77.10",
+            subnet: "192.168.77.0/24",
+            tags: [],
+            beaconCount: 0,
+            beacons: [],
+            hasOnlineBeacon: false,
+            credentials: [],
+            credentialCount: 0,
+            isCurrentHost: false,
+            sharedTags: [],
+            sameSubnet: false,
+            isReachable: false,
+        };
+        const aDiscoveredIdle: KnowledgeHostItem = {
+            id: "nh-a-idle",
+            networkHostId: "nh-a-idle",
+            name: "a-local-idle",
+            ipAddress: "10.0.0.88",
+            subnet: "10.0.0.0/24",
+            tags: [],
+            beaconCount: 0,
+            beacons: [],
+            hasOnlineBeacon: false,
+            credentials: [],
+            credentialCount: 0,
+            isCurrentHost: false,
+            sharedTags: [],
+            sameSubnet: true,
+            isReachable: true,
+        };
+
+        render(
+            <HostsTreeDrawer
+                isOpen={true}
+                onClose={vi.fn()}
+                hosts={[zShellHost, yPtyHost, aBeaconOnlyHost, zDiscoveredPivoted, aDiscoveredIdle]}
+                shells={[
+                    {
+                        id: "shell-z",
+                        createdAt: "2026-01-01T12:00:00Z",
+                        beaconId: "b-z-shell",
+                        beaconName: "b-z-shell",
+                        beaconPrincipal: "ubuntu",
+                        beaconOnline: true,
+                        isLive: true,
+                        hostId: "h-z-shell",
+                        hostName: "z-shell-host",
+                    },
+                    {
+                        id: "shell-y",
+                        createdAt: "2026-01-01T12:00:00Z",
+                        beaconId: "b-y-pty",
+                        beaconName: "b-y-pty",
+                        beaconPrincipal: "root",
+                        beaconOnline: true,
+                        isLive: true,
+                        hostId: "h-y-pty",
+                        hostName: "y-pty-host",
+                    },
+                ]}
+                pivots={[
+                    {
+                        id: "piv-y-pty",
+                        kind: "PTY",
+                        destination: "pty",
+                        closedAt: null,
+                        shellId: "shell-y",
+                        hostId: "h-y-pty",
+                    },
+                    {
+                        id: "piv-z-ssh",
+                        kind: "SSH",
+                        destination: "ops@192.168.77.10:22",
+                        closedAt: null,
+                        shellId: "shell-z",
+                        hostId: "h-z-shell",
+                    },
+                ]}
+            />
+        );
+
+        const hostsSection = screen.getByTestId("hosts-tree-beacon-hosts-section");
+        const renderedHosts = Array.from(
+            hostsSection.querySelectorAll('[data-testid^="hosts-tree-host-"]')
+        ).map((el) => el.getAttribute("data-testid"));
+        expect(renderedHosts).toEqual([
+            "hosts-tree-host-host-h-y-pty",
+            "hosts-tree-host-host-h-z-shell",
+            "hosts-tree-host-host-h-a-idle",
+        ]);
+
+        const discoveredSection = screen.getByTestId("hosts-tree-network-hosts-section");
+        const renderedDiscovered = Array.from(
+            discoveredSection.querySelectorAll('[data-testid^="hosts-tree-host-"]')
+        ).map((el) => el.getAttribute("data-testid"));
+        expect(renderedDiscovered).toEqual([
+            "hosts-tree-host-host-nh-z-piv",
+            "hosts-tree-host-host-nh-a-idle",
+        ]);
+    });
+
+    it("preserves distinct NAT hosts sharing externalIP and hostname as well as new NetworkHosts with the same hostname", () => {
+        const now = Date.now();
+        const futureIso = new Date(now + 120_000).toISOString();
+        const currentHost = {
+            id: "h-bastion",
+            name: "bastion",
+            primaryIP: "10.0.0.1",
+            externalIP: "198.51.100.1",
+            platform: "PLATFORM_LINUX",
+            lastSeenAt: futureIso,
+            tags: { edges: [] },
+            beacons: { edges: [] },
+            credentials: { edges: [] },
+        };
+
+        const graph = buildUnifiedGraphData({
+            currentHostNode: currentHost,
+            hostId: "h-bastion",
+            currentShellId: "1",
+            currentHostTags: [],
+            currentShellPivots: [],
+            knowledgeData: {
+                currentHost,
+                hosts: {
+                    edges: [
+                        { node: currentHost },
+                        {
+                            node: {
+                                id: "h-nat-1",
+                                name: "ubuntu",
+                                primaryIP: "10.0.0.10",
+                                externalIP: "203.0.113.1",
+                                platform: "PLATFORM_LINUX",
+                                lastSeenAt: futureIso,
+                                tags: { edges: [] },
+                                credentials: { edges: [] },
+                                beacons: {
+                                    totalCount: 1,
+                                    edges: [
+                                        {
+                                            node: {
+                                                id: "b-nat-1",
+                                                name: "b-nat-1",
+                                                principal: "ubuntu",
+                                                transport: "TRANSPORT_HTTP1",
+                                                nextSeenAt: futureIso,
+                                                interval: 60,
+                                                shells: { edges: [] },
+                                            },
+                                        },
+                                    ],
+                                },
+                            },
+                        },
+                        {
+                            node: {
+                                id: "h-nat-2",
+                                name: "ubuntu",
+                                primaryIP: "10.0.0.11",
+                                externalIP: "203.0.113.1",
+                                platform: "PLATFORM_LINUX",
+                                lastSeenAt: futureIso,
+                                tags: { edges: [] },
+                                credentials: { edges: [] },
+                                beacons: {
+                                    totalCount: 1,
+                                    edges: [
+                                        {
+                                            node: {
+                                                id: "b-nat-2",
+                                                name: "b-nat-2",
+                                                principal: "ubuntu",
+                                                transport: "TRANSPORT_HTTP1",
+                                                nextSeenAt: futureIso,
+                                                interval: 60,
+                                                shells: { edges: [] },
+                                            },
+                                        },
+                                    ],
+                                },
+                            },
+                        },
+                    ],
+                },
+                networkHosts: {
+                    edges: [
+                        {
+                            node: {
+                                id: "99",
+                                name: "ubuntu",
+                                hostname: "ubuntu",
+                                ipAddress: "10.0.0.99",
+                                subnet: "10.0.0.0/24",
+                                openPorts: [22],
+                                credentials: { edges: [] },
+                                networks: { edges: [] },
+                            },
+                        },
+                    ],
+                },
+            },
+        });
+
+        render(
+            <HostsTreeDrawer
+                isOpen={true}
+                onClose={vi.fn()}
+                hosts={graph.networkHosts}
+                shells={graph.hostShells}
+                pivots={graph.nearbyPivots}
+                currentHostId="h-bastion"
+                currentHostName="bastion"
+                currentHostIp="10.0.0.1"
+            />
+        );
+
+        expect(screen.getByTestId("hosts-tree-host-host-h-nat-1")).toBeInTheDocument();
+        expect(screen.getByTestId("hosts-tree-host-host-h-nat-2")).toBeInTheDocument();
+        expect(screen.getByTestId("hosts-tree-host-host-nh-99")).toBeInTheDocument();
     });
 });

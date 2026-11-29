@@ -245,6 +245,17 @@ describe("HostClusterBar", () => {
             sameSubnet: true,
           },
         ]}
+        hostShells={[
+          {
+            id: "1",
+            createdAt: "2026-01-01T00:00:00Z",
+            beaconId: "b9",
+            beaconName: "beacon-jump",
+            hostId: "h3",
+            hostName: "bastion",
+            closedAt: null,
+          } as any,
+        ]}
         openShellIds={new Set(["1"])}
         onFocusTab={vi.fn()}
         onCloseTab={vi.fn()}
@@ -277,12 +288,18 @@ describe("HostClusterBar", () => {
       expect.objectContaining({ beaconId: "b9" })
     );
 
-    // Pivot mode filters out hosts with active beacons and shows hosts without active beacons
+    // Pivot mode displays ALL hosts (including beacon hosts) and groups active-session hosts at the top
     fireEvent.click(screen.getByTestId("open-launcher-btn"));
     fireEvent.click(screen.getByTestId("launcher-mode-pivot"));
-    expect(screen.queryByTestId("launcher-pivot-host-h3")).not.toBeInTheDocument();
-    expect(screen.getByTestId("launcher-pivot-host-nh-44")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("launcher-pivot-host-nh-44"));
+    const bastionPivotRow = screen.getByTestId("launcher-pivot-host-h3");
+    const dbPivotRow = screen.getByTestId("launcher-pivot-host-nh-44");
+    expect(bastionPivotRow).toBeInTheDocument();
+    expect(dbPivotRow).toBeInTheDocument();
+    expect(bastionPivotRow).toHaveAttribute("data-active-session", "true");
+    expect(
+      bastionPivotRow.compareDocumentPosition(dbPivotRow) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    fireEvent.click(dbPivotRow);
     expect(onSelectLauncherPivotHost).toHaveBeenCalledWith(
       expect.objectContaining({ id: "nh-44", ipAddress: "10.0.0.44" })
     );

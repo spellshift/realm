@@ -375,6 +375,8 @@ export const buildUnifiedGraphData = ({
 
     const hostById = new Map<string, any>();
     const hostByIp = new Map<string, any>();
+    const externalHostByIp = new Map<string, any>();
+    const ambiguousExternalIps = new Set<string>();
     const hostByName = new Map<string, any>();
 
     const registerHostLookup = (h: any) => {
@@ -386,11 +388,22 @@ export const buildUnifiedGraphData = ({
             hostByIp.set(String(h.primaryIP).trim(), h);
         }
         if (h.externalIP) {
-            hostByIp.set(String(h.externalIP).trim(), h);
+            const extIp = String(h.externalIP).trim();
+            if (extIp) {
+                const existingExtHost = externalHostByIp.get(extIp);
+                if (existingExtHost && String(existingExtHost.id) !== String(h.id)) {
+                    ambiguousExternalIps.add(extIp);
+                    externalHostByIp.delete(extIp);
+                } else if (!ambiguousExternalIps.has(extIp)) {
+                    externalHostByIp.set(extIp, h);
+                }
+            }
         }
         const fullName = normalizeHostNameKey(h.name);
         if (fullName) {
-            hostByName.set(fullName, h);
+            if (!hostByName.has(fullName)) {
+                hostByName.set(fullName, h);
+            }
             const shortName = shortHostNameKey(h.name);
             if (shortName && !hostByName.has(shortName)) {
                 hostByName.set(shortName, h);
@@ -404,8 +417,7 @@ export const buildUnifiedGraphData = ({
     }
 
     const mergedHostIds = new Set<string>();
-    const mergedIps = new Set<string>();
-    const mergedNames = new Set<string>();
+    const mergedPrimaryIps = new Set<string>();
     const unifiedHosts: KnowledgeHostItem[] = [];
     const unifiedHostIndexByKey = new Map<string, number>();
 
@@ -472,7 +484,6 @@ export const buildUnifiedGraphData = ({
     const getCanonicalKeysForEntry = (entry: {
         hostId?: string;
         ip?: string;
-        externalIp?: string;
         name?: string;
         hostname?: string;
     }): string[] => {
@@ -482,9 +493,6 @@ export const buildUnifiedGraphData = ({
         }
         if (entry.ip) {
             keys.push(`ip:${entry.ip.trim()}`);
-        }
-        if (entry.externalIp) {
-            keys.push(`ip:${entry.externalIp.trim()}`);
         }
         const n1 = normalizeHostNameKey(entry.name);
         if (n1) {
@@ -501,34 +509,45 @@ export const buildUnifiedGraphData = ({
         const keys = getCanonicalKeysForEntry({
             hostId: candidate.hostId,
             ip: candidate.ipAddress || candidate.primaryIP,
-            externalIp: candidate.externalIP,
             name: candidate.name,
             hostname: candidate.hostname,
         });
 
+        const candidateHostId = candidate.hostId ? String(candidate.hostId) : "";
+        const candidatePrimaryIp = String(candidate.primaryIP || candidate.ipAddress || "").trim();
+
         let existingIdx: number | undefined;
         for (const key of keys) {
             const found = unifiedHostIndexByKey.get(key);
-            if (found !== undefined) {
+            if (found === undefined) {
+                continue;
+            }
+            const existing = unifiedHosts[found];
+            const existingHostId = existing.hostId ? String(existing.hostId) : "";
+            const existingPrimaryIp = String(existing.primaryIP || existing.ipAddress || "").trim();
+            const conflictingHostId = Boolean(
+                existingHostId && candidateHostId && existingHostId !== candidateHostId
+            );
+            const conflictingPrimaryIp = Boolean(
+                existingPrimaryIp && candidatePrimaryIp && existingPrimaryIp !== candidatePrimaryIp
+            );
+            if (!conflictingHostId && !conflictingPrimaryIp) {
                 existingIdx = found;
                 break;
             }
         }
 
         if (candidate.hostId) mergedHostIds.add(candidate.hostId);
-        if (candidate.primaryIP) mergedIps.add(candidate.primaryIP.trim());
-        if (candidate.ipAddress) mergedIps.add(candidate.ipAddress.trim());
-        if (candidate.externalIP) mergedIps.add(candidate.externalIP.trim());
-        if (normalizeHostNameKey(candidate.name)) mergedNames.add(normalizeHostNameKey(candidate.name));
-        if (normalizeHostNameKey(candidate.hostname)) {
-            mergedNames.add(normalizeHostNameKey(candidate.hostname));
-        }
+        if (candidate.primaryIP) mergedPrimaryIps.add(candidate.primaryIP.trim());
+        if (candidate.ipAddress) mergedPrimaryIps.add(candidate.ipAddress.trim());
 
         if (existingIdx === undefined) {
             const newIndex = unifiedHosts.length;
             unifiedHosts.push(candidate);
             for (const key of keys) {
-                unifiedHostIndexByKey.set(key, newIndex);
+                if (!key.startsWith("name:") || !unifiedHostIndexByKey.has(key)) {
+                    unifiedHostIndexByKey.set(key, newIndex);
+                }
             }
             return;
         }
@@ -623,14 +642,32 @@ export const buildUnifiedGraphData = ({
     // 4. Process NetworkHost records first and link to matching Host if present
     for (const nh of rawNetworkHosts) {
         const ipCandidate = String(nh.ipAddress || nh.host?.primaryIP || "").trim();
+        const extCandidateHost =
+            ipCandidate && externalHostByIp.get(ipCandidate) && !externalHostByIp.get(ipCandidate)?.primaryIP
+                ? externalHostByIp.get(ipCandidate)
+                : null;
+        const nameCandidates = [
+            normalizeHostNameKey(nh.hostname),
+            normalizeHostNameKey(nh.name),
+            shortHostNameKey(nh.hostname),
+            shortHostNameKey(nh.name),
+        ].filter(Boolean);
+        let hostMatchedByName: any = null;
+        for (const nameKey of nameCandidates) {
+            const candidateHost = hostByName.get(nameKey);
+            if (!candidateHost) continue;
+            const candidateIp = String(candidateHost.primaryIP || "").trim();
+            if (!ipCandidate || !candidateIp || candidateIp === ipCandidate) {
+                hostMatchedByName = candidateHost;
+                break;
+            }
+        }
         const linkedHost =
             (nh.host?.id && hostById.get(String(nh.host.id))) ||
             nh.host ||
             (ipCandidate && hostByIp.get(ipCandidate)) ||
-            (nh.hostname && hostByName.get(normalizeHostNameKey(nh.hostname))) ||
-            (nh.name && hostByName.get(normalizeHostNameKey(nh.name))) ||
-            (nh.hostname && hostByName.get(shortHostNameKey(nh.hostname))) ||
-            (nh.name && hostByName.get(shortHostNameKey(nh.name))) ||
+            extCandidateHost ||
+            hostMatchedByName ||
             null;
 
         const linkedHostId = linkedHost?.id ? String(linkedHost.id) : undefined;
@@ -713,14 +750,7 @@ export const buildUnifiedGraphData = ({
     for (const h of rawHosts) {
         const hId = String(h.id);
         const ipAddr = String(h.primaryIP || "").trim();
-        const extIp = String(h.externalIP || "").trim();
-        const normName = normalizeHostNameKey(h.name);
-        if (
-            mergedHostIds.has(hId) ||
-            (ipAddr && mergedIps.has(ipAddr)) ||
-            (extIp && mergedIps.has(extIp)) ||
-            (normName && mergedNames.has(normName))
-        ) {
+        if (mergedHostIds.has(hId) || (ipAddr && mergedPrimaryIps.has(ipAddr))) {
             continue;
         }
         const isCurrentHost = hId === currentIdStr;

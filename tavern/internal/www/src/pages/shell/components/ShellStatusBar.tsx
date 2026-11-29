@@ -61,13 +61,13 @@ const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null 
   return (
     <div
       data-testid="status-bar-tab-context"
-      className="hidden md:inline-flex items-center gap-1 ml-1.5 pl-2 border-l border-gray-800 text-[11px] text-gray-300 truncate max-w-[460px]"
+      className="hidden md:inline-flex items-center gap-1 ml-1.5 pl-2 border-l border-gray-800 text-[11px] text-gray-300 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <ShellTooltip label={`Copy ${protocolLabel}`} placement="top">
         <button
           type="button"
           onClick={() => handleCopy(protocolLabel)}
-          className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none hover:brightness-125 transition-all cursor-pointer ${badgeClass}`}
+          className={`shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none hover:brightness-125 transition-all cursor-pointer ${badgeClass}`}
         >
           {protocolLabel}
         </button>
@@ -76,17 +76,17 @@ const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null 
         <button
           type="button"
           onClick={() => handleCopy(context.hostName)}
-          className="px-1 py-0.5 rounded text-gray-200 font-medium hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
+          className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-200 font-medium hover:bg-gray-800 hover:text-white transition-colors cursor-pointer"
         >
           {context.hostName}
         </button>
       </ShellTooltip>
-      <span className="text-gray-600 select-none">/</span>
+      <span className="shrink-0 text-gray-600 select-none">/</span>
       <ShellTooltip label={`Copy ${context.beaconName}`} placement="top">
         <button
           type="button"
           onClick={() => handleCopy(context.beaconName)}
-          className="px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
+          className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors cursor-pointer"
         >
           {context.beaconName}
         </button>
@@ -96,7 +96,7 @@ const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null 
           <button
             type="button"
             onClick={() => handleCopy(context.principal)}
-            className="px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
+            className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors cursor-pointer"
           >
             ({context.principal})
           </button>
@@ -107,7 +107,7 @@ const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null 
           <button
             type="button"
             onClick={() => handleCopy(context.target)}
-            className="px-1 py-0.5 rounded text-emerald-300 font-mono hover:bg-gray-800 hover:text-emerald-200 transition-colors truncate cursor-pointer"
+            className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-emerald-300 font-mono hover:bg-gray-800 hover:text-emerald-200 transition-colors cursor-pointer"
           >
             -&gt; {context.target}
           </button>
@@ -133,8 +133,6 @@ interface ShellStatusBarProps {
   queuedTasks?: ShellTaskItem[];
   runningTasks?: ShellTaskItem[];
   queueTourOpen?: boolean;
-  sidebarOpen?: boolean;
-  onToggleSidebar?: () => void;
   sessionSettingsOpen?: boolean;
   onToggleSessionSettings?: () => void;
   composerOpen?: boolean;
@@ -444,7 +442,7 @@ const ShellStatusBar: React.FC<ShellStatusBarProps> = ({
         className="relative z-30 bg-gray-900 px-3 py-1 border-t border-gray-800 text-xs text-gray-400 flex justify-between items-center select-none"
       >
         {/* Left side: Notification Bell, Session Settings, Composer, Scratchpad */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <NotificationBell
             placement="top-start"
             buttonClassName="relative inline-flex items-center justify-center p-1 rounded-md transition-colors text-gray-400 hover:text-white hover:bg-gray-800"
@@ -524,7 +522,7 @@ const ShellStatusBar: React.FC<ShellStatusBarProps> = ({
         </div>
 
         {/* Right side: 1) Reconnect status icon, 2) Async (or Portal Active), 3) Next countdown */}
-        <div data-testid="status-bar-right-group" className="flex items-center gap-2">
+        <div data-testid="status-bar-right-group" className="flex items-center gap-2 shrink-0">
           {connectionStatusIcon && (
             <div data-testid="status-bar-reconnect-indicator" className="flex items-center">
               {connectionStatusIcon}

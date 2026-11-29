@@ -2,11 +2,10 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { useLazyQuery, useMutation } from "@apollo/client";
 import { useToast } from "@chakra-ui/react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AccessGate } from "../../components/access-gate";
+import { MainSideNavLayout, PageWrapperContext } from "../../components/page-wrapper";
 import HostsTreeDrawer from "../../components/hosts-tree/HostsTreeDrawer";
 import { isPrivilegedPrincipal } from "../../components/hosts-tree/hostsTreeUtils";
 import { AuthorizationContext } from "../../context/AuthorizationContext";
-import { FilterProvider } from "../../context/FilterContext";
 import { formatPivotTabLabel, isMatchingPivotTarget } from "./utils/networkGraphUtils";
 import {
   CLOSE_PIVOT_MUTATION,
@@ -17,6 +16,8 @@ import {
 } from "./graphql";
 import { DEFAULT_RC_ALIASES_SCRIPT, registerUserSymbolsFromCode } from "./utils/eldritchLsp";
 import {
+  buildLauncherOptions,
+  buildLauncherPivotHosts,
   buildPivotPrefillForHost,
   buildPivotTabFromGraphPivot,
   buildShellTabFromGraphShell,
@@ -50,7 +51,6 @@ import ShellEmptyLanding from "./components/ShellEmptyLanding";
 import ShellHeader from "./components/ShellHeader";
 import ShellHistoryDrawer from "./components/ShellHistoryDrawer";
 import ShellScratchpad from "./components/ShellScratchpad";
-import ShellSidebar from "./components/ShellSidebar";
 import ShellStatusBar, { StatusBarTabContext } from "./components/ShellStatusBar";
 import ShellTerminalInstance, {
   ShellTelemetryBridge,
@@ -115,7 +115,6 @@ const ShellContent = () => {
   >({});
   const pendingTabSeqRef = useRef(0);
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [hostsOpen, setHostsOpen] = useState(false);
   const [activeBottomPanel, setActiveBottomPanel] = useState<
@@ -899,7 +898,8 @@ const ShellContent = () => {
       }
 
       // PTY or SSH pivot tab: close pivot explicitly if bound to server pivotId, then remove
-      const pidStr = tab.pivotId ? String(tab.pivotId) : "";
+      const rawPivotId = tab.pivotId != null ? String(tab.pivotId).trim() : "";
+      const pidStr = rawPivotId && !/^(pivot|pty)-/.test(rawPivotId) ? rawPivotId : "";
       if (pidStr) {
         setClosingPivotIds((prev) => (prev.includes(pidStr) ? prev : [...prev, pidStr]));
       }
@@ -913,7 +913,7 @@ const ShellContent = () => {
           description:
             tab.kind === "pty"
               ? "The PTY session has been terminated."
-              : `Closed pivot ${tab.target || `#${pidStr}`}.`,
+              : `Closed pivot ${tab.target || (pidStr ? `#${pidStr}` : "session")}.`,
           status: "success",
           duration: 3000,
           isClosable: true,
@@ -939,14 +939,24 @@ const ShellContent = () => {
 
   const handleClosePivotFromDrawer = useCallback(
     async (pivot: { id: string; kind?: string; destination?: string }) => {
-      const pidStr = String(pivot.id);
+      const pidStr = String(pivot.id || "").trim();
       if (!pidStr) return;
 
       const matchingTab = tabs.find(
-        (t) => String(t.pivotId) === pidStr || t.id === createPivotTabId(pidStr)
+        (t) =>
+          t.id === pidStr ||
+          (t.pivotId != null && String(t.pivotId) === pidStr) ||
+          t.id === createPivotTabId(pidStr)
       );
       if (matchingTab) {
         await handleCloseWorkspaceTab(matchingTab);
+        return;
+      }
+
+      // Synthetic tab IDs (e.g. "pivot-<shellId>-<ts>-<seq>" or "pty-...") are client-local
+      // placeholders before/without server pivot binding and must never hit closePivot GraphQL.
+      if (/^(pivot|pty)-/.test(pidStr)) {
+        removeTab(pidStr);
         return;
       }
 
@@ -973,7 +983,7 @@ const ShellContent = () => {
         setClosingPivotIds((prev) => prev.filter((id) => id !== pidStr));
       }
     },
-    [closePivotMutation, handleCloseWorkspaceTab, refetchWorkspace, tabs, toast]
+    [closePivotMutation, handleCloseWorkspaceTab, refetchWorkspace, removeTab, tabs, toast]
   );
 
   const handleClosePortal = useCallback(async () => {
@@ -1174,25 +1184,47 @@ const ShellContent = () => {
       ? workspaceAllCredentials
       : activeTelemetry?.allCredentials || [];
   const mergedNetworkHosts = useMemo(() => {
-    const base =
-      workspaceNetworkHosts.length > 0
-        ? workspaceNetworkHosts
-        : activeTelemetry?.networkHosts || [];
-    if (optimisticNetworkHosts.length === 0) return base;
-    const seenIds = new Set(
-      base.map((h) => String(h.networkHostId || h.id))
-    );
-    const seenIps = new Set(
-      base
-        .map((h) => (h.ipAddress || "").trim().toLowerCase())
-        .filter(Boolean)
-    );
-    const extras = optimisticNetworkHosts.filter((h) => {
-      const id = String(h.networkHostId || h.id);
+    const combined: typeof workspaceNetworkHosts = [];
+    const seenIds = new Set<string>();
+    const seenNetworkHostIds = new Set<string>();
+    const seenHostIds = new Set<string>();
+    const seenByIp = new Map<string, { hostId: string; networkHostId: string }>();
+
+    const appendHost = (h: (typeof workspaceNetworkHosts)[number]) => {
+      const rawId = String(h.id);
+      const nhId = h.networkHostId ? String(h.networkHostId) : "";
+      const hId = h.hostId ? String(h.hostId) : "";
       const ip = (h.ipAddress || "").trim().toLowerCase();
-      return !seenIds.has(id) && (!ip || !seenIps.has(ip));
-    });
-    return [...base, ...extras];
+
+      if (seenIds.has(rawId)) return;
+      if (nhId && seenNetworkHostIds.has(nhId)) return;
+      if (hId && seenHostIds.has(hId)) return;
+
+      const existingAtIp = ip ? seenByIp.get(ip) : undefined;
+      if (existingAtIp) {
+        const conflictingHostId = Boolean(hId && existingAtIp.hostId && hId !== existingAtIp.hostId);
+        const conflictingNhId = Boolean(
+          nhId && existingAtIp.networkHostId && nhId !== existingAtIp.networkHostId
+        );
+        if (!conflictingHostId && !conflictingNhId) {
+          return;
+        }
+      }
+
+      seenIds.add(rawId);
+      if (nhId) seenNetworkHostIds.add(nhId);
+      if (hId) seenHostIds.add(hId);
+      if (ip && !seenByIp.has(ip)) {
+        seenByIp.set(ip, { hostId: hId, networkHostId: nhId });
+      }
+      combined.push(h);
+    };
+
+    for (const h of workspaceNetworkHosts) appendHost(h);
+    for (const h of activeTelemetry?.networkHosts || []) appendHost(h);
+    for (const h of optimisticNetworkHosts) appendHost(h);
+
+    return combined;
   }, [activeTelemetry?.networkHosts, optimisticNetworkHosts, workspaceNetworkHosts]);
   const activePortalId = activeTelemetry?.portalId ?? activeTab?.portalId ?? null;
   const activeShellData = activeTelemetry?.shellData;
@@ -1372,6 +1404,16 @@ const ShellContent = () => {
   const mergedTomes =
     workspaceTomes.length > 0 ? workspaceTomes : activeTelemetry?.tomes || [];
 
+  const mergedLauncherOptions = useMemo(
+    () => buildLauncherOptions(mergedNetworkHosts, mergedHostShells, mergedPivots),
+    [mergedNetworkHosts, mergedHostShells, mergedPivots]
+  );
+
+  const mergedPivotModalHosts = useMemo(
+    () => buildLauncherPivotHosts(mergedNetworkHosts, mergedHostShells, mergedPivots),
+    [mergedNetworkHosts, mergedHostShells, mergedPivots]
+  );
+
   const mergedHostBeacons: KnowledgeBeaconItem[] = useMemo(() => {
     const byId = new Map<string, KnowledgeBeaconItem>();
     for (const b of workspaceCurrentHostBeacons) {
@@ -1399,7 +1441,7 @@ const ShellContent = () => {
   }, [activeTab]);
 
   return (
-    <div className="shell-font-onest flex flex-col h-screen w-full overflow-hidden bg-[#11131a] text-[#d4d4d4]">
+    <div className="shell-font-onest flex flex-col flex-1 min-h-0 h-full w-full overflow-hidden bg-[#11131a] text-[#d4d4d4]">
       <ShellWalkthrough
         isOpen={
           showNuxBanner &&
@@ -1433,14 +1475,14 @@ const ShellContent = () => {
         shellData={activeShellData}
         activeUsers={activeTelemetry?.activeUsers}
         portalId={activePortalId}
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
         clusterBarProps={{
           clusters,
           activeTabId,
           revealTabIdRef,
-          launcherOptions,
+          launcherOptions: mergedLauncherOptions,
           pivotHosts: mergedNetworkHosts,
+          hostShells: mergedHostShells,
+          pivots: mergedPivots,
           openShellIds,
           closingTabIds,
           editingTabId,
@@ -1494,7 +1536,7 @@ const ShellContent = () => {
           setHistoryOpen(false);
         }}
         credentials={mergedCredentials}
-        hosts={mergedNetworkHosts}
+        hosts={mergedPivotModalHosts}
         onCredentialCreated={() => refetchWorkspace()}
         sshModalOpenExternal={sshModalOpenExternal}
         sshModalInitialTarget={sshModalInitialTarget}
@@ -1522,7 +1564,6 @@ const ShellContent = () => {
 
       {/* Main Workspace Row: Terminal/Landing + Optional Drawers */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        <ShellSidebar isOpen={sidebarOpen} />
         <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           {tabs.length === 0 && (
             <ShellEmptyLanding
@@ -1897,17 +1938,22 @@ const ShellContent = () => {
         initialDraft={hostModalDraft}
         availableCredentials={mergedCredentials}
         onHostSaved={handleHostSaved}
+        onCredentialCreated={() => refetchWorkspace()}
       />
     </div>
   );
 };
 
-const Shell = () => (
-  <AccessGate>
-    <FilterProvider>
+const Shell = () => {
+  const isInPageWrapper = useContext(PageWrapperContext);
+  if (isInPageWrapper) {
+    return <ShellContent />;
+  }
+  return (
+    <MainSideNavLayout>
       <ShellContent />
-    </FilterProvider>
-  </AccessGate>
-);
+    </MainSideNavLayout>
+  );
+};
 
 export default Shell;

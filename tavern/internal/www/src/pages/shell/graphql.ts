@@ -287,7 +287,7 @@ export const GET_SHELL_KNOWLEDGE_GRAPH = gql`
         }
       }
     }
-    hosts(first: 50) {
+    hosts(first: 500, orderBy: [{ field: CREATED_AT, direction: DESC }]) {
       totalCount
       edges {
         node {
@@ -393,7 +393,7 @@ export const GET_SHELL_KNOWLEDGE_GRAPH = gql`
         }
       }
     }
-    networkHosts(first: 100, orderBy: [{ field: CREATED_AT, direction: DESC }]) {
+    networkHosts(first: 500, orderBy: [{ field: CREATED_AT, direction: DESC }]) {
       totalCount
       edges {
         node {
@@ -448,7 +448,7 @@ export const GET_SHELL_KNOWLEDGE_GRAPH = gql`
         }
       }
     }
-    networks(first: 50) {
+    networks(first: 200) {
       totalCount
       edges {
         node {
@@ -594,7 +594,7 @@ export const CLOSE_SHELL_MUTATION = gql`
 
 export const GET_WORKSPACE_HOSTS = gql`
   query GetWorkspaceHosts {
-    hosts(first: 50) {
+    hosts(first: 500, orderBy: [{ field: CREATED_AT, direction: DESC }]) {
       totalCount
       edges {
         node {
@@ -704,7 +704,7 @@ export const GET_WORKSPACE_HOSTS = gql`
         }
       }
     }
-    networkHosts(first: 100, orderBy: [{ field: CREATED_AT, direction: DESC }]) {
+    networkHosts(first: 500, orderBy: [{ field: CREATED_AT, direction: DESC }]) {
       totalCount
       edges {
         node {
@@ -759,7 +759,7 @@ export const GET_WORKSPACE_HOSTS = gql`
         }
       }
     }
-    networks(first: 50) {
+    networks(first: 200) {
       totalCount
       edges {
         node {

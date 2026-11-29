@@ -69,9 +69,19 @@ describe("workspaceClusterUtils", () => {
     ).toBe("/shells/42?pivotId=99");
   });
 
-  it("buildLauncherOptions binds existing open shells with active portals and prioritizes online privileged beacons", () => {
+  it("buildLauncherOptions binds existing open shells with active portals and prioritizes hosts with active shells, PTYs, or pivots", () => {
     const options = buildLauncherOptions(
       [
+        {
+          id: "h-idle",
+          hostId: "h-idle",
+          name: "alpha-idle-root",
+          platform: "PLATFORM_LINUX",
+          primaryIP: "10.0.0.5",
+          beacons: [
+            { id: "b-idle", name: "idle-root", principal: "root", transport: "TRANSPORT_GRPC", isOnline: true },
+          ],
+        } as any,
         {
           id: "h1",
           hostId: "h1",
@@ -81,6 +91,16 @@ describe("workspaceClusterUtils", () => {
           beacons: [
             { id: "b1", name: "regular", principal: "www-data", transport: "TRANSPORT_HTTP", isOnline: true },
             { id: "b2", name: "root-b", principal: "root", transport: "TRANSPORT_GRPC", isOnline: true },
+          ],
+        } as any,
+        {
+          id: "h-pty",
+          hostId: "h-pty",
+          name: "mid-pty-box",
+          platform: "PLATFORM_LINUX",
+          primaryIP: "10.0.0.9",
+          beacons: [
+            { id: "b-pty", name: "pty-b", principal: "ops", transport: "TRANSPORT_GRPC", isOnline: true },
           ],
         } as any,
         {
@@ -96,17 +116,27 @@ describe("workspaceClusterUtils", () => {
       [
         { id: "101", beaconId: "b2", closedAt: null, portalId: 9 } as any,
         { id: "100", beaconId: "b1", closedAt: "2026-01-01T00:00:00Z" } as any,
+      ],
+      [
+        { id: "piv-pty-9", kind: "PTY", destination: "pty", closedAt: null, hostId: "h-pty", shellId: "999" } as any,
       ]
     );
 
-    expect(options.map((o) => o.beaconId)).toEqual(["b2", "b1", "b3"]);
-    expect(options[0].existingShellId).toBe("101");
-    expect(options[0].existingPortalId).toBe(9);
-    expect(options[1].existingShellId).toBeUndefined();
-    expect(options[2].offline).toBe(true);
+    expect(options.map((o) => o.beaconId)).toEqual(["b2", "b-pty", "b1", "b-idle", "b3"]);
+    const b2Opt = options.find((o) => o.beaconId === "b2")!;
+    const b1Opt = options.find((o) => o.beaconId === "b1")!;
+    const bIdleOpt = options.find((o) => o.beaconId === "b-idle")!;
+    const b3Opt = options.find((o) => o.beaconId === "b3")!;
+    expect(b2Opt.existingShellId).toBe("101");
+    expect(b2Opt.existingPortalId).toBe(9);
+    expect(b2Opt.hasActiveSession).toBe(true);
+    expect(b1Opt.existingShellId).toBeUndefined();
+    expect(b1Opt.hasActiveSession).toBe(true);
+    expect(bIdleOpt.hasActiveSession).toBe(false);
+    expect(b3Opt.offline).toBe(true);
   });
 
-  it("buildLauncherPivotHosts filters out hosts with active beacons and buildPivotPrefillForHost populates target, port, cred, and hostId", () => {
+  it("buildLauncherPivotHosts shows all hosts (including active-beacon and unreachable hosts), groups active sessions first, and buildPivotPrefillForHost populates target, port, cred, and hostId", () => {
     const hosts = [
       {
         id: "h-live",
@@ -127,6 +157,7 @@ describe("workspaceClusterUtils", () => {
         beacons: [],
         openPorts: [2222, 5432],
         sameSubnet: true,
+        isReachable: true,
         credentials: [],
       },
       {
@@ -139,14 +170,31 @@ describe("workspaceClusterUtils", () => {
         openPorts: [],
         credentials: [],
       },
+      {
+        id: "nh-remote",
+        networkHostId: "99",
+        name: "remote-subnet-host",
+        ipAddress: "192.168.99.50",
+        hasOnlineBeacon: false,
+        beacons: [],
+        openPorts: [],
+        sameSubnet: false,
+        isReachable: false,
+        credentials: [],
+      },
     ] as any[];
 
     expect(hostHasActiveBeacon(hosts[0])).toBe(true);
     expect(hostHasActiveBeacon(hosts[1])).toBe(false);
     expect(hostHasActiveBeacon(hosts[2])).toBe(false);
 
-    const pivotHosts = buildLauncherPivotHosts(hosts);
-    expect(pivotHosts.map((h) => h.id)).toEqual(["nh-20", "h-dead-beacon"]);
+    const pivotHosts = buildLauncherPivotHosts(
+      hosts,
+      [{ id: "s-1", hostId: "h-live", beaconId: "b1", closedAt: null } as any],
+      [{ id: "p-1", kind: "SSH", destination: "ops@192.168.99.50:22", closedAt: null } as any]
+    );
+    // Both hosts with active sessions (h-live via shell, nh-remote via active pivot) group at the top, and unreachable hosts remain visible
+    expect(pivotHosts.map((h) => h.id)).toEqual(["h-live", "nh-remote", "nh-20", "h-dead-beacon"]);
 
     const prefillWithCred = buildPivotPrefillForHost(hosts[1], [
       {

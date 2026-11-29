@@ -7,6 +7,7 @@ import { GraphQLError } from "graphql";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Shell from "../../index";
 import {
+  CLOSE_PIVOT_MUTATION,
   CLOSE_SHELL_MUTATION,
   CREATE_SHELL_MUTATION,
   GET_BEACON_STATUS,
@@ -28,6 +29,8 @@ import { GET_BEACON_FILTER_OPTIONS } from "../../../../components/beacon-filter-
 import { BeaconOrderField, OrderDirection, TableRowLimit } from "../../../../utils/enums";
 import { WORKSPACE_STORAGE_KEY } from "../../hooks/useShellWorkspace";
 import { AuthorizationContext } from "../../../../context/AuthorizationContext";
+import { PageWrapper } from "../../../../components/page-wrapper";
+import { UserPreferencesContextProvider } from "../../../../context/UserPreferences";
 
 vi.mock("@tanstack/react-virtual", async () => {
   const { useRef } = await import("react");
@@ -439,15 +442,104 @@ describe("ShellWorkspacePage integration", () => {
     sessionStorage.clear();
   });
 
-  it("renders empty landing page at /shells and includes Shells link in ShellSidebar", () => {
-    renderWorkspace("/shells");
+  it("renders empty landing page at /shells, uses the main side navbar, and maintains collapsed state when switching pages", () => {
+    const mocks = [
+      makeWorkspaceHostsMock(),
+      makeWorkspaceHostsMock(),
+      makeWorkspaceHostsMock(),
+      {
+        request: {
+          query: GET_BEACON_IDS_QUERY,
+          variables: {
+            where: {},
+            first: TableRowLimit.HostRowLimit,
+            after: undefined,
+            orderBy: [{ field: BeaconOrderField.LastSeenAt, direction: OrderDirection.Desc }],
+          },
+        },
+        result: {
+          data: {
+            beacons: {
+              totalCount: 0,
+              pageInfo: {
+                hasNextPage: false,
+                hasPreviousPage: false,
+                startCursor: null,
+                endCursor: null,
+              },
+              edges: [],
+            },
+          },
+        },
+      },
+      {
+        request: {
+          query: GET_BEACON_FILTER_OPTIONS,
+          variables: {
+            groupTag: { kind: "group" },
+            serviceTag: { kind: "service" },
+          },
+        },
+        result: {
+          data: {
+            groupTags: { edges: [] },
+            serviceTags: { edges: [] },
+            beacons: { edges: [] },
+            hosts: { edges: [] },
+          },
+        },
+      },
+      { request: { query: GET_SHELL_TOMES }, result: { data: { tomes: { edges: [] } } } },
+    ];
 
+    render(
+      <ChakraProvider>
+        <AuthorizationContext.Provider
+          value={{
+            data: { me: { id: "u1", name: "op", photoURL: "", isActivated: true, isAdmin: true } },
+            isLoading: false,
+            error: undefined,
+          }}
+        >
+          <UserPreferencesContextProvider>
+            <MockedProvider mocks={mocks} addTypename={false}>
+              <MemoryRouter initialEntries={["/hosts"]}>
+                <Routes>
+                  <Route path="/" element={<PageWrapper />}>
+                    <Route path="hosts" element={<div data-testid="hosts-page-view">Hosts Page</div>} />
+                    <Route path="shells" element={<Shell />} />
+                    <Route path="shells/:shellId" element={<Shell />} />
+                  </Route>
+                </Routes>
+              </MemoryRouter>
+            </MockedProvider>
+          </UserPreferencesContextProvider>
+        </AuthorizationContext.Provider>
+      </ChakraProvider>
+    );
+
+    expect(screen.getByTestId("hosts-page-view")).toBeInTheDocument();
+    expect(screen.queryByTestId("status-bar-sidebar-toggle")).not.toBeInTheDocument();
+
+    // Minimize the main side navbar on /hosts before navigating to /shells
+    fireEvent.click(screen.getByLabelText("Minimize"));
+    expect(screen.getByLabelText("Expand")).toBeInTheDocument();
+
+    // Switch to /shells via the main side navbar link -> remains minimized!
+    fireEvent.click(screen.getByLabelText("Shells"));
     expect(screen.getByTestId("shell-empty-landing")).toBeInTheDocument();
-    expect(screen.getByTestId("current-uri")).toHaveTextContent("/shells");
+    expect(screen.getByLabelText("Expand")).toBeInTheDocument();
+    expect(screen.getByLabelText("Shells")).toHaveClass("bg-gray-800", "text-white");
+    expect(screen.queryByTestId("shell-sidebar")).not.toBeInTheDocument();
 
-    // Expand sidebar and check Shells nav link exists
-    fireEvent.click(screen.getByTestId("status-bar-sidebar-toggle"));
-    expect(screen.getByRole("link", { name: "Shells" })).toHaveAttribute("href", "/shells");
+    // Expand on /shells -> switch back to /hosts -> stays expanded!
+    fireEvent.click(screen.getByLabelText("Expand"));
+    expect(screen.getByLabelText("Minimize")).toBeInTheDocument();
+
+    const hostsLinks = screen.getAllByRole("link", { name: "Hosts" });
+    fireEvent.click(hostsLinks[0]);
+    expect(screen.getByTestId("hosts-page-view")).toBeInTheDocument();
+    expect(screen.getByLabelText("Minimize")).toBeInTheDocument();
   });
 
   it("restores previously opened workspace shells on /shells and focuses the last active shell", async () => {
@@ -946,11 +1038,16 @@ describe("ShellWorkspacePage integration", () => {
       expect(screen.getByTestId("current-uri")).toHaveTextContent("/shells/42");
     });
 
-    // 3. Pivot control excludes web-01 (has active beacon) and opens prefilled Pivot modal for vault-nh
+    // 3. Pivot control shows ALL hosts (with active-session web-01 grouped at top) and opens prefilled Pivot modal for vault-nh
     fireEvent.click(screen.getByTestId("open-launcher-btn"));
     fireEvent.click(screen.getByTestId("launcher-mode-pivot"));
-    expect(screen.queryByTestId("launcher-pivot-host-10")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("launcher-pivot-host-nh-55"));
+    const webPivotOption = screen.getByTestId("launcher-pivot-host-10");
+    const vaultPivotOption = screen.getByTestId("launcher-pivot-host-nh-55");
+    expect(webPivotOption).toBeInTheDocument();
+    expect(
+      webPivotOption.compareDocumentPosition(vaultPivotOption) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    fireEvent.click(vaultPivotOption);
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Pivot" })).toBeInTheDocument();
@@ -958,5 +1055,71 @@ describe("ShellWorkspacePage integration", () => {
     expect((screen.getByLabelText("Target") as HTMLInputElement).value).toBe("ops@10.1.0.55:2222");
     expect(screen.getByTestId("ssh-host-option-nh-55")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("ssh-cred-option-cred-nh-55")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("closes unbound synthetic pivot attempts from Access drawer without calling closePivot mutation", async () => {
+    const syntheticPivotTabId = "pivot-42-1795990555078-3";
+    localStorage.setItem(
+      WORKSPACE_STORAGE_KEY,
+      JSON.stringify({
+        tabs: [
+          {
+            id: "shell-42",
+            kind: "shell",
+            hostId: "10",
+            hostName: "web-01",
+            beaconName: "beacon-web",
+            shellId: "42",
+          },
+          {
+            id: syntheticPivotTabId,
+            kind: "pivot",
+            hostId: "10",
+            hostName: "web-01",
+            beaconName: "beacon-web",
+            shellId: "42",
+            target: "ubuntu@10.1.0.55:22",
+          },
+        ],
+        activeTabId: syntheticPivotTabId,
+        hostOrder: ["10"],
+        hostFocusedTab: { "10": syntheticPivotTabId },
+      })
+    );
+
+    let closePivotCalled = false;
+    const closePivotSpyMock = {
+      request: {
+        query: CLOSE_PIVOT_MUTATION,
+        variables: { pivotID: syntheticPivotTabId },
+      },
+      result: () => {
+        closePivotCalled = true;
+        return { data: { closePivot: { id: syntheticPivotTabId } } };
+      },
+    };
+
+    renderWorkspace("/shells/42", [closePivotSpyMock]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("cluster-tab-shell-42")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByLabelText("Toggle access"));
+
+    const pendingPivotRows = await screen.findAllByTestId(`hosts-tree-pivot-${syntheticPivotTabId}`);
+    expect(pendingPivotRows.length).toBeGreaterThan(0);
+
+    const closePivotBtns = screen.getAllByLabelText("Close pivot ubuntu@10.1.0.55:22");
+    fireEvent.click(closePivotBtns[0]);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId(`hosts-tree-pivot-${syntheticPivotTabId}`)).not.toBeInTheDocument();
+    });
+
+    const persisted = JSON.parse(localStorage.getItem(WORKSPACE_STORAGE_KEY) || "{}");
+    expect((persisted.tabs || []).some((t: any) => t.id === syntheticPivotTabId)).toBe(false);
+    expect(closePivotCalled).toBe(false);
+    expect(screen.queryByText(/Failed to close session/i)).not.toBeInTheDocument();
   });
 });
