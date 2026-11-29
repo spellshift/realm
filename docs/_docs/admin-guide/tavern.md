@@ -195,9 +195,10 @@ To disable the builder VM (for example when running builders elsewhere), set `bu
 |max_scale|No|The maximum number of containers to run.|
 |tavern_container_image|No|Override the default tavern image with a custom one. You can use spellshift/tavern:edge to use the latest image.|
 |builder_enabled|No|Deploy the Tavern builder VM. Set to `false` to skip builder deployment. Defaults to `true`.|
-|builder_machine_type|No|Machine type for the builder VM. Defaults to `f1-micro`.|
+|builder_machine_type|No|Machine type for the builder VM. Defaults to `e2-standard-4` (4 vCPUs, 16 GiB RAM).|
 |builder_boot_disk_image|No|Boot disk image for the builder VM (COS). Defaults to `cos-stable-121-18867-294-134`.|
-|builder_boot_disk_size|No|Boot disk size in GB for the builder VM. Defaults to `10`.|
+|builder_boot_disk_size|No|Boot disk size in GB for the builder VM. Defaults to `16`.|
+|builder_cache_disk_size|No|Size in GB of the builder's separate `pd-balanced` build-cache disk. Defaults to `50`.|
 |builder_upstream|No|Upstream Tavern URL the builder enrolls against. Defaults to the Tavern Cloud Run URL (or the OAuth domain when configured).|
 |builder_supported_targets|No|Platforms the builder compiles for. Defaults to `[linux, windows]`.|
 |builder_enrollment_token|No|Sensitive. Preset the builder enrollment token. If empty, the generated token (output `builder_enrollment_token`) is used for both Tavern and the builder VM.|
