@@ -834,6 +834,17 @@ export const buildHostsTreeSections = ({
     };
 };
 
+export const isBeaconHostNode = (node: HostTreeNode): boolean =>
+    Boolean(
+        node.isCurrentHost ||
+            node.hostId ||
+            node.beacons.length > 0 ||
+            (node.sourceHost?.beaconCount ?? 0) > 0 ||
+            node.activeShells.length > 0 ||
+            node.closedShells.length > 0 ||
+            node.sourceHost?.hasOnlineBeacon
+    );
+
 const matchesQueryValue = (value: string | null | undefined, query: string): boolean => {
     if (!value || !query) {
         return false;
@@ -841,13 +852,16 @@ const matchesQueryValue = (value: string | null | undefined, query: string): boo
     return value.toLowerCase().includes(query);
 };
 
+type DetailedFilterField = "name" | "ip" | "input" | "output";
+
 interface NormalizedHostFilters {
+    quickSearch: string;
     name: string;
     ip: string;
     input: string;
     output: string;
     hasAny: boolean;
-    activeFields: Array<keyof HostsFilterState>;
+    activeFields: DetailedFilterField[];
 }
 
 const normalizeHostsFilters = (
@@ -856,9 +870,10 @@ const normalizeHostsFilters = (
     if (typeof rawFilter === "string") {
         const q = rawFilter.trim().toLowerCase();
         if (!q) {
-            return { ...EMPTY_HOSTS_FILTERS, hasAny: false, activeFields: [] };
+            return { ...EMPTY_HOSTS_FILTERS, quickSearch: "", hasAny: false, activeFields: [] };
         }
         return {
+            quickSearch: "",
             name: q,
             ip: q,
             input: q,
@@ -868,27 +883,29 @@ const normalizeHostsFilters = (
         };
     }
 
+    const quickSearch = String(rawFilter.quickSearch || "").trim().toLowerCase();
     const name = String(rawFilter.name || "").trim().toLowerCase();
     const ip = String(rawFilter.ip || "").trim().toLowerCase();
     const input = String(rawFilter.input || "").trim().toLowerCase();
     const output = String(rawFilter.output || "").trim().toLowerCase();
-    const activeFields: Array<keyof HostsFilterState> = [];
+    const activeFields: DetailedFilterField[] = [];
     if (name) activeFields.push("name");
     if (ip) activeFields.push("ip");
     if (input) activeFields.push("input");
     if (output) activeFields.push("output");
 
     return {
+        quickSearch,
         name,
         ip,
         input,
         output,
-        hasAny: activeFields.length > 0,
+        hasAny: Boolean(quickSearch) || activeFields.length > 0,
         activeFields,
     };
 };
 
-const getHostFieldMatches = (node: HostTreeNode, query: string): Record<keyof HostsFilterState, boolean> => {
+const getHostFieldMatches = (node: HostTreeNode, query: string): Record<DetailedFilterField, boolean> => {
     const nameCandidates: Array<string | undefined | null> = [
         node.name,
         node.sourceHost?.hostname,
@@ -919,6 +936,12 @@ const doesHostMatchFilters = (
     if (!filters.hasAny) {
         return true;
     }
+    if (filters.quickSearch) {
+        const quickFields = getHostFieldMatches(node, filters.quickSearch);
+        if (!quickFields.name && !quickFields.ip) {
+            return false;
+        }
+    }
     if (isLegacyStringMode) {
         const q = filters.name;
         const fields = getHostFieldMatches(node, q);
@@ -935,7 +958,7 @@ const doesHostMatchFilters = (
 
 const doesBeaconMatchDirect = (
     beacon: HostBeaconNode,
-    field: keyof HostsFilterState,
+    field: DetailedFilterField,
     query: string
 ): boolean => {
     if (field !== "name") {
@@ -948,7 +971,7 @@ const doesBeaconMatchDirect = (
 
 const doesShellMatchDirectField = (
     shell: KnowledgeShellItem,
-    field: keyof HostsFilterState,
+    field: DetailedFilterField,
     query: string,
     tasksByShellId: Map<string, ShellTaskItem[]>
 ): boolean => {
@@ -984,7 +1007,7 @@ const doesShellMatchDirectField = (
 
 const doesPivotMatchDirectField = (
     pivot: ShellPivotItem,
-    field: keyof HostsFilterState,
+    field: DetailedFilterField,
     query: string
 ): boolean => {
     const isPty = String(pivot.kind || "").toLowerCase() === "pty";
@@ -1023,12 +1046,12 @@ const doesPivotMatchDirectField = (
 const evaluateChildWithAncestorContext = (
     filters: NormalizedHostFilters,
     isLegacyStringMode: boolean,
-    directMatcher: (field: keyof HostsFilterState, query: string) => boolean,
-    ancestorMatcher: (field: keyof HostsFilterState, query: string) => boolean
+    directMatcher: (field: DetailedFilterField, query: string) => boolean,
+    ancestorMatcher: (field: DetailedFilterField, query: string) => boolean
 ): { contextualMatch: boolean; hasDirectMatch: boolean } => {
     if (isLegacyStringMode) {
         const q = filters.name;
-        const fields: Array<keyof HostsFilterState> = ["name", "ip", "input", "output"];
+        const fields: DetailedFilterField[] = ["name", "ip", "input", "output"];
         const matchedDirect = fields.some((f) => directMatcher(f, q));
         return {
             contextualMatch: matchedDirect,
@@ -1037,6 +1060,19 @@ const evaluateChildWithAncestorContext = (
     }
 
     let hasDirectMatch = false;
+    if (filters.quickSearch) {
+        const quickDirect =
+            directMatcher("name", filters.quickSearch) || directMatcher("ip", filters.quickSearch);
+        const quickAncestor =
+            ancestorMatcher("name", filters.quickSearch) || ancestorMatcher("ip", filters.quickSearch);
+        if (!quickDirect && !quickAncestor) {
+            return { contextualMatch: false, hasDirectMatch: false };
+        }
+        if (quickDirect) {
+            hasDirectMatch = true;
+        }
+    }
+
     const contextualMatch = filters.activeFields.every((field) => {
         const query = filters[field];
         const direct = directMatcher(field, query);
@@ -1063,7 +1099,7 @@ const filterHostNode = (
     tasksByShellId: Map<string, ShellTaskItem[]>
 ): HostTreeNode | null => {
     const hostMatchesDirect = doesHostMatchFilters(node, filters, isLegacyStringMode);
-    const hostFieldMatch = (field: keyof HostsFilterState, q: string) =>
+    const hostFieldMatch = (field: DetailedFilterField, q: string) =>
         getHostFieldMatches(node, q)[field];
 
     const beaconByShellId = new Map<string, HostBeaconNode>();
@@ -1185,7 +1221,8 @@ const filterHostNode = (
         (node.isCurrentHost && matchedOutgoingClosed.length > 0) ||
         matchedBeacons.some(
             (b) =>
-                doesBeaconMatchDirect(b, "name", filters.name) ||
+                (filters.name && doesBeaconMatchDirect(b, "name", filters.name)) ||
+                (filters.quickSearch && doesBeaconMatchDirect(b, "name", filters.quickSearch)) ||
                 b.activeShells.length > 0 ||
                 b.activePivots.length > 0 ||
                 Boolean(b.hasMatchingClosed)

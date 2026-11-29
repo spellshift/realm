@@ -15,6 +15,7 @@ import NotificationBell from "../../../components/notifications/NotificationBell
 import { copyTextToClipboard } from "../hooks/shellUtils";
 import { ShellTaskItem } from "../hooks/useShellData";
 import { CallbackStats, computeCallbackStats } from "../hooks/useCallbackTimer";
+import ShellTooltip from "./ShellTooltip";
 
 export interface StatusBarTabContext {
   kind: "shell" | "pty" | "pivot";
@@ -62,50 +63,55 @@ const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null 
       data-testid="status-bar-tab-context"
       className="hidden md:inline-flex items-center gap-1 ml-1.5 pl-2 border-l border-gray-800 text-[11px] text-gray-300 truncate max-w-[460px]"
     >
-      <button
-        type="button"
-        onClick={() => handleCopy(protocolLabel)}
-        title={`Copy ${protocolLabel}`}
-        className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none hover:brightness-125 transition-all cursor-pointer ${badgeClass}`}
-      >
-        {protocolLabel}
-      </button>
-      <button
-        type="button"
-        onClick={() => handleCopy(context.hostName)}
-        title={`Copy ${context.hostName}`}
-        className="px-1 py-0.5 rounded text-gray-200 font-medium hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
-      >
-        {context.hostName}
-      </button>
-      <span className="text-gray-600 select-none">/</span>
-      <button
-        type="button"
-        onClick={() => handleCopy(context.beaconName)}
-        title={`Copy ${context.beaconName}`}
-        className="px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
-      >
-        {context.beaconName}
-      </button>
-      {context.principal && (
+      <ShellTooltip label={`Copy ${protocolLabel}`} placement="top">
         <button
           type="button"
-          onClick={() => handleCopy(context.principal)}
-          title={`Copy ${context.principal}`}
+          onClick={() => handleCopy(protocolLabel)}
+          className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none hover:brightness-125 transition-all cursor-pointer ${badgeClass}`}
+        >
+          {protocolLabel}
+        </button>
+      </ShellTooltip>
+      <ShellTooltip label={`Copy ${context.hostName}`} placement="top">
+        <button
+          type="button"
+          onClick={() => handleCopy(context.hostName)}
+          className="px-1 py-0.5 rounded text-gray-200 font-medium hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
+        >
+          {context.hostName}
+        </button>
+      </ShellTooltip>
+      <span className="text-gray-600 select-none">/</span>
+      <ShellTooltip label={`Copy ${context.beaconName}`} placement="top">
+        <button
+          type="button"
+          onClick={() => handleCopy(context.beaconName)}
           className="px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
         >
-          ({context.principal})
+          {context.beaconName}
         </button>
+      </ShellTooltip>
+      {context.principal && (
+        <ShellTooltip label={`Copy ${context.principal}`} placement="top">
+          <button
+            type="button"
+            onClick={() => handleCopy(context.principal)}
+            className="px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors truncate cursor-pointer"
+          >
+            ({context.principal})
+          </button>
+        </ShellTooltip>
       )}
       {context.kind === "pivot" && context.target && (
-        <button
-          type="button"
-          onClick={() => handleCopy(context.target)}
-          title={`Copy ${context.target}`}
-          className="px-1 py-0.5 rounded text-emerald-300 font-mono hover:bg-gray-800 hover:text-emerald-200 transition-colors truncate cursor-pointer"
-        >
-          -&gt; {context.target}
-        </button>
+        <ShellTooltip label={`Copy ${context.target}`} placement="top">
+          <button
+            type="button"
+            onClick={() => handleCopy(context.target)}
+            className="px-1 py-0.5 rounded text-emerald-300 font-mono hover:bg-gray-800 hover:text-emerald-200 transition-colors truncate cursor-pointer"
+          >
+            -&gt; {context.target}
+          </button>
+        </ShellTooltip>
       )}
     </div>
   );
@@ -445,58 +451,61 @@ const ShellStatusBar: React.FC<ShellStatusBarProps> = ({
             iconClassName="w-4 h-4"
           />
 
-          <button
-            type="button"
-            data-tour="shell-session-settings-toggle"
-            data-testid="session-settings-toggle"
-            aria-label="Session settings"
-            aria-expanded={sessionSettingsOpen}
-            title="Session settings (RC)"
-            onClick={onToggleSessionSettings}
-            className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
-              sessionSettingsOpen
-                ? "text-white bg-purple-600"
-                : "text-gray-400 hover:text-white hover:bg-gray-800"
-            }`}
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-
-          {onToggleComposer && (
+          <ShellTooltip label="Session settings (RC)" placement="top">
             <button
               type="button"
-              data-tour="shell-composer-toggle"
-              data-testid="status-bar-composer-toggle"
-              aria-label="Toggle multi-line composer"
-              aria-expanded={composerOpen}
-              title="Eldritch Composer"
-              onClick={onToggleComposer}
+              data-tour="shell-session-settings-toggle"
+              data-testid="session-settings-toggle"
+              aria-label="Session settings"
+              aria-expanded={sessionSettingsOpen}
+              onClick={onToggleSessionSettings}
               className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
-                composerOpen
+                sessionSettingsOpen
                   ? "text-white bg-purple-600"
                   : "text-gray-400 hover:text-white hover:bg-gray-800"
               }`}
             >
-              <Code2 className="w-4 h-4" />
+              <Settings className="w-4 h-4" />
             </button>
+          </ShellTooltip>
+
+          {onToggleComposer && (
+            <ShellTooltip label="Eldritch Composer" placement="top">
+              <button
+                type="button"
+                data-tour="shell-composer-toggle"
+                data-testid="status-bar-composer-toggle"
+                aria-label="Toggle multi-line composer"
+                aria-expanded={composerOpen}
+                onClick={onToggleComposer}
+                className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
+                  composerOpen
+                    ? "text-white bg-purple-600"
+                    : "text-gray-400 hover:text-white hover:bg-gray-800"
+                }`}
+              >
+                <Code2 className="w-4 h-4" />
+              </button>
+            </ShellTooltip>
           )}
 
-          <button
-            type="button"
-            data-tour="shell-scratchpad-toggle"
-            data-testid="status-bar-scratchpad-toggle"
-            aria-label="Toggle scratchpad"
-            aria-expanded={scratchpadOpen}
-            title="Scratchpad"
-            onClick={onToggleScratchpad}
-            className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
-              scratchpadOpen
-                ? "text-white bg-purple-600"
-                : "text-gray-400 hover:text-white hover:bg-gray-800"
-            }`}
-          >
-            <NotebookPen className="w-4 h-4" />
-          </button>
+          <ShellTooltip label="Scratchpad" placement="top">
+            <button
+              type="button"
+              data-tour="shell-scratchpad-toggle"
+              data-testid="status-bar-scratchpad-toggle"
+              aria-label="Toggle scratchpad"
+              aria-expanded={scratchpadOpen}
+              onClick={onToggleScratchpad}
+              className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${
+                scratchpadOpen
+                  ? "text-white bg-purple-600"
+                  : "text-gray-400 hover:text-white hover:bg-gray-800"
+              }`}
+            >
+              <NotebookPen className="w-4 h-4" />
+            </button>
+          </ShellTooltip>
 
           <StatusBarTabContextBadge context={activeTabContext} />
 

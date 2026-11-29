@@ -209,16 +209,17 @@ describe("HostClusterBar fixed + button, scrollbar hiding, and unmatched Network
     onSelectLauncherPty: vi.fn(),
   };
 
-  it("keeps the + button fixed at the left outside the horizontally scrolling strip and hides scrollbars", () => {
+  it("keeps the + button pinned to the right of tabs outside the horizontally scrolling strip and hides scrollbars", () => {
     render(<HostClusterBar {...baseProps} />);
     const plusBtn = screen.getByTestId("open-launcher-btn");
     const strip = screen.getByTestId("host-clusters-strip");
 
     expect(strip.contains(plusBtn)).toBe(false);
+    expect(strip.className).toContain("max-w-max");
     expect(plusBtn.parentElement?.className).toContain("shrink-0");
-    // + button precedes #host-clusters-strip in DOM order
+    // + button follows #host-clusters-strip in DOM order
     expect(
-      plusBtn.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING
+      strip.compareDocumentPosition(plusBtn) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
 
     expect(strip.className).toContain("no-scrollbar");
@@ -229,6 +230,7 @@ describe("HostClusterBar fixed + button, scrollbar hiding, and unmatched Network
     expect(styleCss).toContain(".no-scrollbar");
     expect(styleCss).toContain("scrollbar-width: none");
     expect(styleCss).toContain(".no-scrollbar::-webkit-scrollbar");
+    expect(styleCss).toContain(".stage-card-enter");
   });
 
   it("shows a Create NetworkHost menu item when no launcher option matches and sends IP or hostname draft", () => {

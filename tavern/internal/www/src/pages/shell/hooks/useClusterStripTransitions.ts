@@ -31,7 +31,9 @@ export function useClusterStripTransitions(
       }
     });
 
-    const plusBtn = stripEl.querySelector<HTMLElement>("[data-testid='open-launcher-btn']");
+    const plusBtn = stripEl.parentElement?.querySelector<HTMLElement>(
+      "[data-testid='open-launcher-btn']"
+    );
     let plusLeft: number | null = null;
     if (plusBtn) {
       const r = plusBtn.getBoundingClientRect();
@@ -49,7 +51,7 @@ export function useClusterStripTransitions(
 
     stripEl.scrollLeft = scrollLeftRef.current;
 
-    const revealId = revealTabIdRef.current;
+    const revealId = revealTabIdRef?.current ?? null;
     if (revealId && revealTabIdRef && "current" in revealTabIdRef) {
       (revealTabIdRef as React.MutableRefObject<string | null>).current = null;
       const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function"
@@ -118,7 +120,9 @@ export function useClusterStripTransitions(
       }
     });
 
-    const newPlus = stripEl.querySelector<HTMLElement>("[data-testid='open-launcher-btn']");
+    const newPlus = stripEl.parentElement?.querySelector<HTMLElement>(
+      "[data-testid='open-launcher-btn']"
+    );
     let plusDx = 0;
     if (snap.plusLeft !== null && newPlus) {
       const r = newPlus.getBoundingClientRect();

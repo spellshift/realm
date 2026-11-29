@@ -1,13 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Tooltip } from "@chakra-ui/react";
 import {
     ChevronDown,
     ChevronUp,
     CornerDownRight,
-    KeyRound,
     Monitor,
     Network,
-    Plus,
     SquareTerminal,
     Terminal,
     User,
@@ -15,8 +12,7 @@ import {
     Zap,
 } from "lucide-react";
 import PlaceholderUser from "../../assets/PlaceholderUser.png";
-import CredentialModal from "../../pages/shell/components/graph/CredentialModal";
-import HostModal from "../../pages/shell/components/graph/HostModal";
+import ShellTooltip from "../../pages/shell/components/ShellTooltip";
 import {
     KnowledgeBeaconItem,
     KnowledgeCredentialItem,
@@ -43,6 +39,7 @@ import {
     filterHostsTreeSections,
     groupPivotsByShellId,
     hasPrivilegedHostAccess,
+    isBeaconHostNode,
     pickBestBeaconIdForBeacons,
     pickPreferredShell,
 } from "./hostsTreeUtils";
@@ -57,25 +54,25 @@ export type {
 export { EMPTY_HOSTS_FILTERS, buildHostsTreeSections, filterHostsTreeSections };
 
 export type HostsTreeTheme = "dark" | "light";
-export type HostsTreeViewMode = "host" | "overview";
 
 interface ThemePalette {
     container: string;
     headerBorder: string;
     headerTitle: string;
-    breadcrumbLink: string;
-    breadcrumbActive: string;
-    breadcrumbSeparator: string;
     headerIcon: string;
     closeBtn: string;
     addBadgeBg: string;
     privilegedIcon: string;
     emptyText: string;
     clearFilterBtn: string;
+    card: string;
+    currentCard: string;
+    sectionHeading: string;
     rowHover: string;
     rowTitle: string;
     rowSubtitle: string;
     hostIcon: string;
+    networkHostIcon: string;
     currentSelectorBar: string;
     branchLine: string;
     shellTag: string;
@@ -92,7 +89,6 @@ interface ThemePalette {
     statusOfflineDot: string;
     ptyButtonEnabled: string;
     ptyButtonDisabled: string;
-    divider: string;
     footer: string;
 }
 
@@ -100,20 +96,22 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
     dark: {
         container: "bg-gray-900 border-gray-800 text-gray-200",
         headerBorder: "border-gray-800",
-        headerTitle: "text-gray-200",
-        breadcrumbLink: "text-purple-400 hover:text-purple-300",
-        breadcrumbActive: "text-gray-100",
-        breadcrumbSeparator: "text-gray-600",
+        headerTitle: "text-gray-100",
         headerIcon: "text-gray-400",
         closeBtn: "text-gray-400 hover:text-white hover:bg-gray-800",
-        addBadgeBg: "bg-gray-900",
+        addBadgeBg: "bg-[#151924]",
         privilegedIcon: "text-amber-400 fill-amber-400",
         emptyText: "text-gray-400",
         clearFilterBtn: "text-purple-400 hover:text-purple-300",
-        rowHover: "hover:bg-gray-800/60",
+        card: "rounded-lg border border-gray-800/90 bg-gray-800/35 px-3 py-2.5 space-y-2 transition-colors hover:border-gray-700 hover:bg-gray-800/50",
+        currentCard:
+            "rounded-lg border border-purple-500/35 bg-[#151924] px-3 py-2.5 space-y-2 transition-colors hover:border-purple-400/50",
+        sectionHeading: "text-[11px] font-semibold uppercase tracking-wider text-gray-400",
+        rowHover: "hover:bg-gray-800/70",
         rowTitle: "text-gray-100",
         rowSubtitle: "text-gray-400",
-        hostIcon: "text-gray-400",
+        hostIcon: "text-gray-300",
+        networkHostIcon: "text-purple-400",
         currentSelectorBar: "bg-purple-400",
         branchLine: "border-gray-700/80",
         shellTag: "text-purple-400",
@@ -124,32 +122,33 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
         mutedItem: "text-gray-400",
         protocolBadge: "bg-gray-800 text-gray-300 border border-gray-700/80",
         transcriptTag: "bg-purple-500/15 text-purple-300",
-        expandButton: "text-gray-400 hover:text-gray-200 hover:bg-gray-800/50",
+        expandButton: "text-gray-400 hover:text-gray-200 hover:bg-gray-800/60",
         avatarRing: "ring-gray-900",
         statusOfflineText: "text-red-400",
         statusOfflineDot: "bg-red-500",
-        ptyButtonEnabled: "text-gray-300 hover:text-white hover:bg-gray-800",
+        ptyButtonEnabled: "text-gray-300 hover:text-white hover:bg-gray-700/80",
         ptyButtonDisabled: "text-gray-600 opacity-50 cursor-not-allowed",
-        divider: "border-gray-800/80",
         footer: "text-gray-500 border-gray-800",
     },
     light: {
         container: "bg-white border-gray-200 text-gray-900",
         headerBorder: "border-gray-200",
         headerTitle: "text-gray-900",
-        breadcrumbLink: "text-purple-700 hover:text-purple-800",
-        breadcrumbActive: "text-gray-900",
-        breadcrumbSeparator: "text-gray-400",
         headerIcon: "text-gray-600",
         closeBtn: "text-gray-500 hover:text-gray-900 hover:bg-gray-100",
-        addBadgeBg: "bg-white",
+        addBadgeBg: "bg-gray-50",
         privilegedIcon: "text-amber-500 fill-amber-500",
         emptyText: "text-gray-500",
         clearFilterBtn: "text-purple-700 hover:text-purple-800",
-        rowHover: "hover:bg-gray-100",
+        card: "rounded-lg border border-gray-200 bg-gray-50/75 px-3 py-2.5 space-y-2 transition-colors hover:border-gray-300 hover:bg-gray-100/80",
+        currentCard:
+            "rounded-lg border border-purple-300 bg-purple-50/40 px-3 py-2.5 space-y-2 transition-colors hover:border-purple-400",
+        sectionHeading: "text-[11px] font-semibold uppercase tracking-wider text-gray-500",
+        rowHover: "hover:bg-gray-200/60",
         rowTitle: "text-gray-900",
         rowSubtitle: "text-gray-500",
-        hostIcon: "text-gray-500",
+        hostIcon: "text-gray-600",
+        networkHostIcon: "text-purple-600",
         currentSelectorBar: "bg-purple-600",
         branchLine: "border-gray-300",
         shellTag: "text-purple-700",
@@ -160,13 +159,12 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
         mutedItem: "text-gray-500",
         protocolBadge: "bg-gray-100 text-gray-700 border border-gray-200",
         transcriptTag: "bg-purple-100 text-purple-700",
-        expandButton: "text-gray-500 hover:text-gray-800 hover:bg-gray-100",
+        expandButton: "text-gray-500 hover:text-gray-800 hover:bg-gray-200/60",
         avatarRing: "ring-white",
         statusOfflineText: "text-red-600",
         statusOfflineDot: "bg-red-500",
         ptyButtonEnabled: "text-gray-600 hover:text-gray-900 hover:bg-gray-200/70",
         ptyButtonDisabled: "text-gray-400 opacity-50 cursor-not-allowed",
-        divider: "border-gray-200",
         footer: "text-gray-500 border-gray-200",
     },
 };
@@ -185,7 +183,7 @@ const ActiveUsersAvatars: React.FC<{
             data-testid="hosts-tree-shell-avatars"
         >
             {users.slice(0, 3).map((user) => (
-                <Tooltip key={user.id} label={user.name} hasArrow>
+                <ShellTooltip key={user.id} label={user.name} placement="top">
                     <img
                         src={user.photoURL || PlaceholderUser}
                         alt={user.name}
@@ -194,7 +192,7 @@ const ActiveUsersAvatars: React.FC<{
                         }}
                         className={`w-4 h-4 rounded-full ring-1 ${ringClass} bg-gray-200 object-cover`}
                     />
-                </Tooltip>
+                </ShellTooltip>
             ))}
         </div>
     );
@@ -228,7 +226,7 @@ const HostRowOpenPtyButton: React.FC<{
     const buttonClasses = portalOpen ? palette.ptyButtonEnabled : palette.ptyButtonDisabled;
 
     return (
-        <Tooltip label={tooltipLabel} hasArrow>
+        <ShellTooltip label={tooltipLabel} placement="top">
             <span className="inline-flex shrink-0">
                 <button
                     type="button"
@@ -246,7 +244,7 @@ const HostRowOpenPtyButton: React.FC<{
                     <Terminal className="w-3.5 h-3.5" />
                 </button>
             </span>
-        </Tooltip>
+        </ShellTooltip>
     );
 };
 
@@ -308,7 +306,7 @@ const PivotTreeItemRow: React.FC<{
     if (!closed && onClosePivot) {
         return (
             <div
-                className={`w-full flex items-center justify-between gap-1.5 px-1.5 py-0.5 rounded text-xs transition-colors ${palette.rowHover}`}
+                className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-md text-xs transition-colors ${palette.rowHover}`}
             >
                 <button
                     type="button"
@@ -318,22 +316,25 @@ const PivotTreeItemRow: React.FC<{
                 >
                     {content}
                 </button>
-                <button
-                    type="button"
-                    data-testid={`hosts-tree-close-pivot-${pivot.id}`}
-                    aria-label={isPty ? "Close PTY" : `Close pivot ${displayTarget}`}
-                    title={isPty ? "Close PTY" : "Close pivot"}
-                    disabled={isClosing}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onClosePivot();
-                    }}
-                    className={`p-0.5 rounded transition-colors shrink-0 ${palette.closeBtn} ${
-                        isClosing ? "opacity-50 cursor-not-allowed" : ""
-                    }`}
-                >
-                    <X className="w-3.5 h-3.5" />
-                </button>
+                <ShellTooltip label={isPty ? "Close PTY" : "Close pivot"} placement="left">
+                    <span className="inline-flex shrink-0">
+                        <button
+                            type="button"
+                            data-testid={`hosts-tree-close-pivot-${pivot.id}`}
+                            aria-label={isPty ? "Close PTY" : `Close pivot ${displayTarget}`}
+                            disabled={isClosing}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onClosePivot();
+                            }}
+                            className={`p-0.5 rounded transition-colors shrink-0 ${palette.closeBtn} ${
+                                isClosing ? "opacity-50 cursor-not-allowed" : ""
+                            }`}
+                        >
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    </span>
+                </ShellTooltip>
             </div>
         );
     }
@@ -343,7 +344,7 @@ const PivotTreeItemRow: React.FC<{
             type="button"
             data-testid={closed ? `hosts-tree-closed-pivot-${pivot.id}` : `hosts-tree-pivot-${pivot.id}`}
             onClick={onClick}
-            className={`w-full flex items-center justify-between gap-2 px-1.5 py-0.5 rounded text-left text-xs transition-colors ${palette.rowHover}`}
+            className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md text-left text-xs transition-colors ${palette.rowHover}`}
         >
             {content}
             {closed && (
@@ -376,7 +377,7 @@ const ShellTreeItemRow: React.FC<{
             type="button"
             data-testid={closed ? `hosts-tree-closed-shell-${shell.id}` : `hosts-tree-shell-${shell.id}`}
             onClick={() => onSelectShell(shell)}
-            className={`w-full flex items-center justify-between gap-2 px-1.5 py-0.5 rounded text-left text-xs transition-colors ${palette.rowHover}`}
+            className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md text-left text-xs transition-colors ${palette.rowHover}`}
         >
             <span className="flex items-center gap-1.5 min-w-0">
                 <Terminal
@@ -414,45 +415,6 @@ const ShellTreeItemRow: React.FC<{
     );
 };
 
-const AvailableHostRow: React.FC<{
-    availHost: HostTreeNode;
-    palette: ThemePalette;
-    onSelectAvailableHost?: (hostNode: HostTreeNode) => void;
-}> = ({ availHost, palette, onSelectAvailableHost }) => {
-    const ports = availHost.sourceHost?.openPorts || [];
-    const primaryPort = ports.includes(22) ? 22 : ports[0];
-    const showIp = Boolean(availHost.ip && availHost.ip !== availHost.name);
-
-    return (
-        <button
-            type="button"
-            data-testid={`hosts-tree-available-host-${availHost.key}`}
-            onClick={() => onSelectAvailableHost?.(availHost)}
-            className={`w-full flex items-center justify-between gap-2 px-1.5 py-0.5 rounded text-left text-xs transition-colors ${palette.rowHover}`}
-        >
-            <span className="flex items-center gap-1.5 min-w-0">
-                <Monitor className={`w-3.5 h-3.5 shrink-0 ${palette.hostIcon}`} />
-                <span className={`truncate font-medium ${palette.rowTitle}`}>{availHost.name}</span>
-            </span>
-            {(showIp || primaryPort !== undefined) && (
-                <span className="flex items-center shrink-0 font-mono text-[11px]">
-                    {showIp && (
-                        <span
-                            data-testid={`hosts-tree-host-ip-${availHost.key}`}
-                            className={palette.rowSubtitle}
-                        >
-                            {availHost.ip}
-                        </span>
-                    )}
-                    {primaryPort !== undefined && (
-                        <span className={palette.itemMeta}>:{primaryPort}</span>
-                    )}
-                </span>
-            )}
-        </button>
-    );
-};
-
 const ClosedSectionToggle: React.FC<{
     testId: string;
     labelSubject: string;
@@ -466,7 +428,7 @@ const ClosedSectionToggle: React.FC<{
         return null;
     }
     return (
-        <div className="space-y-0.5">
+        <div className="space-y-1">
             <button
                 type="button"
                 data-testid={testId}
@@ -480,7 +442,7 @@ const ClosedSectionToggle: React.FC<{
                     e.stopPropagation();
                     onToggle();
                 }}
-                className={`w-full flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[11px] font-medium transition-colors ${palette.expandButton}`}
+                className={`w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${palette.expandButton}`}
             >
                 {isExpanded ? (
                     <ChevronUp className="w-3.5 h-3.5 shrink-0" />
@@ -490,7 +452,7 @@ const ClosedSectionToggle: React.FC<{
                 <span>{isExpanded ? `Hide closed (${count})` : `${count} closed`}</span>
             </button>
 
-            {isExpanded && <div className="space-y-0.5">{children}</div>}
+            {isExpanded && <div className="space-y-1">{children}</div>}
         </div>
     );
 };
@@ -521,309 +483,36 @@ const useSearchableClosedToggle = (
     return { effectiveExpanded, toggle };
 };
 
-const HostDivider: React.FC<{
-    testId: string;
-    label: string;
-    palette: ThemePalette;
-}> = ({ testId, label, palette }) => (
-    <div data-testid={testId} className="flex items-center gap-2 pt-1 pb-0.5">
-        <div className={`flex-1 border-t ${palette.divider}`} />
-        <span className={`text-[10px] font-semibold uppercase tracking-wider shrink-0 ${palette.itemMeta}`}>
-            {label}
-        </span>
-        <div className={`flex-1 border-t ${palette.divider}`} />
-    </div>
-);
-
-const SpecificHostSection: React.FC<{
+const HostOverviewCard: React.FC<{
     node: HostTreeNode;
-    availableHosts: HostTreeNode[];
-    currentShellId?: string;
-    filters: HostsFilterState;
-    hasActiveFilter: boolean;
-    filterResetKey: string;
-    showOpenPtyButton: boolean;
-    portalOpen: boolean;
-    closingPivotIds?: string[];
-    palette: ThemePalette;
-    onOpenPty?: () => void;
-    onSelectShell: (shell: KnowledgeShellItem) => void;
-    onSelectPivot: (pivot: ShellPivotItem, hostNode: HostTreeNode) => void;
-    onClosePivot?: (pivot: ShellPivotItem) => void;
-    onSelectAvailableHost: (hostNode: HostTreeNode) => void;
-}> = ({
-    node,
-    availableHosts,
-    currentShellId,
-    filters,
-    hasActiveFilter,
-    filterResetKey,
-    showOpenPtyButton,
-    portalOpen,
-    closingPivotIds = [],
-    palette,
-    onOpenPty,
-    onSelectShell,
-    onSelectPivot,
-    onClosePivot,
-    onSelectAvailableHost,
-}) => {
-    const relevantActivePivots = useMemo(
-        () => dedupePivotsById([...node.activePivots, ...node.outgoingActivePivots]),
-        [node.activePivots, node.outgoingActivePivots]
-    );
-    const relevantClosedPivots = useMemo(
-        () => dedupePivotsById([...node.closedPivots, ...node.outgoingClosedPivots]),
-        [node.closedPivots, node.outgoingClosedPivots]
-    );
-
-    const hasIoFilter = Boolean(filters.input.trim() || filters.output.trim());
-    const showMatchedShells =
-        hasActiveFilter &&
-        (hasIoFilter ||
-            (node.activeShells.length > 0 &&
-                relevantActivePivots.length === 0 &&
-                availableHosts.length === 0));
-    const visibleActiveShells = showMatchedShells ? node.activeShells : [];
-    const visibleClosedShells = hasActiveFilter ? node.closedShells : [];
-
-    const closedCount = visibleClosedShells.length + relevantClosedPivots.length;
-    const { effectiveExpanded, toggle } = useSearchableClosedToggle(
-        hasActiveFilter,
-        Boolean(node.hasMatchingClosed),
-        filterResetKey
-    );
-
-    return (
-        <div data-testid="hosts-tree-current-section" className="space-y-1">
-            <div
-                data-testid={`hosts-tree-host-${node.key}`}
-                className="flex items-center justify-between gap-2 px-1 py-0.5"
-            >
-                <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="inline-flex items-center gap-1 shrink-0">
-                        <span
-                            data-testid="hosts-tree-current-indicator"
-                            aria-hidden="true"
-                            className={`w-0.5 h-3.5 rounded-full ${palette.currentSelectorBar}`}
-                        />
-                        <Monitor
-                            data-testid="hosts-tree-current-monitor-icon"
-                            className={`w-4 h-4 ${palette.hostIcon}`}
-                        />
-                    </span>
-                    <span className={`text-xs font-semibold truncate ${palette.rowTitle}`}>
-                        {node.name}
-                    </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                    {node.ip && node.ip !== node.name && (
-                        <span
-                            data-testid={`hosts-tree-host-ip-${node.key}`}
-                            className={`text-[11px] font-mono ${palette.rowSubtitle}`}
-                        >
-                            {node.ip}
-                        </span>
-                    )}
-                    <HostStatusBadge node={node} palette={palette} />
-                    {showOpenPtyButton && (
-                        <HostRowOpenPtyButton
-                            portalOpen={portalOpen}
-                            palette={palette}
-                            onOpenPty={onOpenPty}
-                        />
-                    )}
-                </div>
-            </div>
-
-            <div className="space-y-0.5">
-                {visibleActiveShells.map((shell) => (
-                    <ShellTreeItemRow
-                        key={`shell-${shell.id}`}
-                        shell={shell}
-                        isCurrent={Boolean(currentShellId && String(shell.id) === String(currentShellId))}
-                        palette={palette}
-                        onSelectShell={onSelectShell}
-                    />
-                ))}
-
-                {relevantActivePivots.map((pivot) => (
-                    <PivotTreeItemRow
-                        key={`pivot-${pivot.id}`}
-                        pivot={pivot}
-                        isClosing={closingPivotIds.includes(String(pivot.id))}
-                        palette={palette}
-                        onClick={() => onSelectPivot(pivot, node)}
-                        onClosePivot={onClosePivot ? () => onClosePivot(pivot) : undefined}
-                    />
-                ))}
-
-                {availableHosts.map((availHost) => (
-                    <AvailableHostRow
-                        key={`available-host-${availHost.key}`}
-                        availHost={availHost}
-                        palette={palette}
-                        onSelectAvailableHost={onSelectAvailableHost}
-                    />
-                ))}
-
-                <ClosedSectionToggle
-                    testId={`hosts-tree-toggle-closed-${node.key}`}
-                    labelSubject={node.name}
-                    count={closedCount}
-                    isExpanded={effectiveExpanded}
-                    onToggle={toggle}
-                    palette={palette}
-                >
-                    {visibleClosedShells.map((shell) => (
-                        <ShellTreeItemRow
-                            key={`closed-shell-${shell.id}`}
-                            shell={shell}
-                            closed
-                            palette={palette}
-                            onSelectShell={onSelectShell}
-                        />
-                    ))}
-                    {relevantClosedPivots.map((pivot) => (
-                        <PivotTreeItemRow
-                            key={`closed-pivot-${pivot.id}`}
-                            pivot={pivot}
-                            closed
-                            palette={palette}
-                            onClick={() => onSelectPivot(pivot, node)}
-                        />
-                    ))}
-                </ClosedSectionToggle>
-            </div>
-        </div>
-    );
-};
-
-const OtherShellsHostRow: React.FC<{
-    node: HostTreeNode;
-    filters: HostsFilterState;
-    hasActiveFilter: boolean;
-    filterResetKey: string;
-    palette: ThemePalette;
-    onSelectHost: (node: HostTreeNode, toggleClosed: () => void) => void;
-    onSelectShell: (shell: KnowledgeShellItem) => void;
-    onSelectPivot: (pivot: ShellPivotItem, hostNode: HostTreeNode) => void;
-}> = ({
-    node,
-    filters,
-    hasActiveFilter,
-    filterResetKey,
-    palette,
-    onSelectHost,
-    onSelectShell,
-    onSelectPivot,
-}) => {
-    const { effectiveExpanded, toggle } = useSearchableClosedToggle(
-        hasActiveFilter,
-        Boolean(node.hasMatchingClosed),
-        filterResetKey
-    );
-
-    const hasIoFilter = Boolean(filters.input.trim() || filters.output.trim());
-    const visibleMatchedShells = hasActiveFilter && hasIoFilter ? node.activeShells : [];
-    const showClosedSection =
-        node.closedPivots.length > 0 && hasActiveFilter && Boolean(node.hasMatchingClosed);
-    const hasChildren =
-        visibleMatchedShells.length > 0 || node.activePivots.length > 0 || showClosedSection;
-
-    return (
-        <div data-testid={`hosts-tree-host-${node.key}`}>
-            <button
-                type="button"
-                onClick={() => onSelectHost(node, toggle)}
-                className={`w-full flex items-center justify-between gap-2 px-1.5 py-0.5 rounded text-left transition-colors ${palette.rowHover}`}
-            >
-                <span className="flex items-center gap-1.5 min-w-0">
-                    <Monitor className={`w-4 h-4 shrink-0 ${palette.hostIcon}`} />
-                    <span className={`text-xs font-medium truncate ${palette.rowTitle}`}>
-                        {node.name}
-                    </span>
-                </span>
-                {node.ip && node.ip !== node.name && (
-                    <span
-                        data-testid={`hosts-tree-host-ip-${node.key}`}
-                        className={`text-[11px] font-mono shrink-0 ${palette.rowSubtitle}`}
-                    >
-                        {node.ip}
-                    </span>
-                )}
-            </button>
-
-            {hasChildren && (
-                <div className={`ml-3.5 mt-0.5 pl-2.5 border-l ${palette.branchLine} space-y-0.5`}>
-                    {visibleMatchedShells.map((shell) => (
-                        <ShellTreeItemRow
-                            key={`shell-${shell.id}`}
-                            shell={shell}
-                            palette={palette}
-                            onSelectShell={onSelectShell}
-                        />
-                    ))}
-
-                    {node.activePivots.map((pivot) => (
-                        <PivotTreeItemRow
-                            key={`pivot-${pivot.id}`}
-                            pivot={pivot}
-                            palette={palette}
-                            onClick={() => onSelectPivot(pivot, node)}
-                        />
-                    ))}
-
-                    {showClosedSection && (
-                        <ClosedSectionToggle
-                            testId={`hosts-tree-toggle-closed-${node.key}`}
-                            labelSubject={node.name}
-                            count={node.closedPivots.length}
-                            isExpanded={effectiveExpanded}
-                            onToggle={toggle}
-                            palette={palette}
-                        >
-                            {node.closedPivots.map((pivot) => (
-                                <PivotTreeItemRow
-                                    key={`closed-pivot-${pivot.id}`}
-                                    pivot={pivot}
-                                    closed
-                                    palette={palette}
-                                    onClick={() => onSelectPivot(pivot, node)}
-                                />
-                            ))}
-                        </ClosedSectionToggle>
-                    )}
-                </div>
-            )}
-        </div>
-    );
-};
-
-const HostOverviewBranch: React.FC<{
-    node: HostTreeNode;
+    isNetworkHost?: boolean;
     currentShellId?: string;
     hasActiveFilter: boolean;
     filterResetKey: string;
     showOpenPtyButton?: boolean;
     portalOpen?: boolean;
+    closingPivotIds?: string[];
     palette: ThemePalette;
     onOpenPty?: () => void;
     onSelectHost: (node: HostTreeNode) => void;
     onSelectShell: (shell: KnowledgeShellItem) => void;
     onSelectPivot: (pivot: ShellPivotItem, hostNode: HostTreeNode, fallbackShellId?: string) => void;
+    onClosePivot?: (pivot: ShellPivotItem) => void;
 }> = ({
     node,
+    isNetworkHost = false,
     currentShellId,
     hasActiveFilter,
     filterResetKey,
     showOpenPtyButton = false,
     portalOpen = false,
+    closingPivotIds = [],
     palette,
     onOpenPty,
     onSelectHost,
     onSelectShell,
     onSelectPivot,
+    onClosePivot,
 }) => {
     const { effectiveExpanded, toggle } = useSearchableClosedToggle(
         hasActiveFilter,
@@ -857,7 +546,12 @@ const HostOverviewBranch: React.FC<{
         node.activePivots.length > 0 ||
         showClosedSection;
 
-    const monitorWithBadge = (
+    const hostIcon = isNetworkHost ? (
+        <CornerDownRight
+            data-testid={`hosts-tree-network-host-icon-${node.key}`}
+            className={`w-4 h-4 shrink-0 ${palette.networkHostIcon}`}
+        />
+    ) : (
         <span className="relative inline-flex items-center justify-center shrink-0">
             <Monitor
                 data-testid={node.isCurrentHost ? "hosts-tree-current-monitor-icon" : undefined}
@@ -874,14 +568,16 @@ const HostOverviewBranch: React.FC<{
     );
 
     return (
-        <div data-testid={`hosts-tree-host-${node.key}`}>
-            <div
-                className={`w-full flex items-center justify-between gap-2 px-1.5 py-0.5 rounded transition-colors ${palette.rowHover}`}
-            >
+        <div
+            data-testid={`hosts-tree-host-${node.key}`}
+            data-host-kind={isNetworkHost ? "network-host" : "beacon-host"}
+            className={node.isCurrentHost ? palette.currentCard : palette.card}
+        >
+            <div className="w-full flex items-center justify-between gap-2">
                 <button
                     type="button"
                     onClick={() => onSelectHost(node)}
-                    className="flex items-center gap-1.5 min-w-0 flex-1 text-left"
+                    className={`flex items-center gap-2 min-w-0 flex-1 text-left px-1 py-0.5 rounded-md transition-colors ${palette.rowHover}`}
                 >
                     {node.isCurrentHost ? (
                         <span className="inline-flex items-center gap-1.5 shrink-0">
@@ -890,10 +586,10 @@ const HostOverviewBranch: React.FC<{
                                 aria-hidden="true"
                                 className={`w-0.5 h-3.5 rounded-full ${palette.currentSelectorBar}`}
                             />
-                            {monitorWithBadge}
+                            {hostIcon}
                         </span>
                     ) : (
-                        monitorWithBadge
+                        hostIcon
                     )}
                     <span className={`text-xs font-medium truncate ${palette.rowTitle}`}>
                         {node.name}
@@ -915,12 +611,12 @@ const HostOverviewBranch: React.FC<{
 
             {hasChildren && (
                 <div
-                    className={`${node.isCurrentHost ? "ml-4" : "ml-3.5"} mt-0.5 pl-2.5 border-l ${palette.branchLine} space-y-0.5`}
+                    className={`ml-3 pl-2.5 border-l ${palette.branchLine} space-y-1.5`}
                 >
                     {node.activeShells.map((shell) => {
                         const shellPivots = pivotsByShellId.get(String(shell.id)) || [];
                         return (
-                            <div key={`shell-${shell.id}`} className="space-y-0.5">
+                            <div key={`shell-${shell.id}`} className="space-y-1">
                                 <ShellTreeItemRow
                                     shell={shell}
                                     isCurrent={Boolean(
@@ -933,15 +629,19 @@ const HostOverviewBranch: React.FC<{
                                 {shellPivots.length > 0 && (
                                     <div
                                         data-testid={`hosts-tree-shell-pivots-${shell.id}`}
-                                        className={`ml-3.5 mt-0.5 pl-2.5 border-l ${palette.branchLine} space-y-0.5`}
+                                        className={`ml-3 pl-2.5 border-l ${palette.branchLine} space-y-1`}
                                     >
                                         {shellPivots.map((pivot) => (
                                             <PivotTreeItemRow
                                                 key={`pivot-${pivot.id}`}
                                                 pivot={pivot}
+                                                isClosing={closingPivotIds.includes(String(pivot.id))}
                                                 palette={palette}
                                                 onClick={() =>
                                                     onSelectPivot(pivot, node, String(shell.id))
+                                                }
+                                                onClosePivot={
+                                                    onClosePivot ? () => onClosePivot(pivot) : undefined
                                                 }
                                             />
                                         ))}
@@ -955,8 +655,10 @@ const HostOverviewBranch: React.FC<{
                         <PivotTreeItemRow
                             key={`pivot-${pivot.id}`}
                             pivot={pivot}
+                            isClosing={closingPivotIds.includes(String(pivot.id))}
                             palette={palette}
                             onClick={() => onSelectPivot(pivot, node)}
+                            onClosePivot={onClosePivot ? () => onClosePivot(pivot) : undefined}
                         />
                     ))}
 
@@ -997,252 +699,32 @@ const HostOverviewBranch: React.FC<{
 };
 
 const HostsTreeHeader: React.FC<{
-    viewMode: HostsTreeViewMode;
-    activeHostTitle: string;
     palette: ThemePalette;
-    onSelectOverview: () => void;
-    onAddHost?: () => void;
-    onAddCredential?: () => void;
     onClose?: () => void;
-}> = ({
-    viewMode,
-    activeHostTitle,
-    palette,
-    onSelectOverview,
-    onAddHost,
-    onAddCredential,
-    onClose,
-}) => {
-    const breadcrumbClass =
-        viewMode === "overview" ? palette.breadcrumbActive : palette.breadcrumbLink;
-
-    return (
+}> = ({ palette, onClose }) => (
+    <div
+        className={`px-3 py-2 border-b ${palette.headerBorder} flex items-center justify-between gap-2`}
+    >
         <div
-            className={`px-3 py-2 border-b ${palette.headerBorder} flex items-center justify-between gap-2`}
+            data-testid="hosts-tree-header-title"
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider min-w-0 ${palette.headerTitle}`}
         >
-            <nav aria-label="Access breadcrumb" className="flex items-center gap-1 min-w-0 flex-1">
+            <Network className={`w-4 h-4 shrink-0 ${palette.headerIcon}`} />
+            <span>Access</span>
+        </div>
+        {onClose && (
+            <ShellTooltip label="Close access drawer" placement="bottom">
                 <button
                     type="button"
-                    data-testid="hosts-tree-breadcrumb-hosts"
-                    onClick={onSelectOverview}
-                    className={`inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider shrink-0 transition-colors ${breadcrumbClass}`}
+                    onClick={onClose}
+                    aria-label="Close access drawer"
+                    className={`p-1 rounded-md transition-colors shrink-0 ${palette.closeBtn}`}
                 >
-                    <Network className={`w-4 h-4 ${palette.headerIcon}`} />
-                    <span className={breadcrumbClass}>Access</span>
+                    <X className="w-4 h-4" />
                 </button>
-                {viewMode === "host" && (
-                    <>
-                        <span
-                            aria-hidden="true"
-                            className={`text-xs shrink-0 ${palette.breadcrumbSeparator}`}
-                        >
-                            /
-                        </span>
-                        <span
-                            data-testid="hosts-tree-breadcrumb-active-host"
-                            title={activeHostTitle}
-                            className={`text-xs font-semibold truncate ${palette.breadcrumbActive}`}
-                        >
-                            {activeHostTitle}
-                        </span>
-                    </>
-                )}
-            </nav>
-            <div className="flex items-center gap-1.5 shrink-0">
-                {onAddHost && (
-                    <button
-                        type="button"
-                        onClick={onAddHost}
-                        data-testid="hosts-tree-add-button"
-                        aria-label="Add Host"
-                        title="Add Host"
-                        className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${palette.closeBtn}`}
-                    >
-                        <span className="relative inline-flex items-center justify-center">
-                            <Monitor className="w-4 h-4" />
-                            <Plus
-                                data-testid="hosts-tree-add-plus-icon"
-                                className={`w-2.5 h-2.5 absolute -top-1 -right-1 ${palette.addBadgeBg} rounded-full stroke-[2.5]`}
-                            />
-                        </span>
-                    </button>
-                )}
-                {onAddCredential && (
-                    <button
-                        type="button"
-                        onClick={onAddCredential}
-                        data-testid="hosts-tree-add-credential-button"
-                        aria-label="Add Credential"
-                        title="Add Credential"
-                        className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${palette.closeBtn}`}
-                    >
-                        <span className="relative inline-flex items-center justify-center">
-                            <KeyRound className="w-4 h-4" />
-                            <Plus
-                                data-testid="hosts-tree-add-credential-plus-icon"
-                                className={`w-2.5 h-2.5 absolute -top-1 -right-1 ${palette.addBadgeBg} rounded-full stroke-[2.5]`}
-                            />
-                        </span>
-                    </button>
-                )}
-                {onClose && (
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="Close access drawer"
-                        className={`p-1 rounded-md transition-colors ${palette.closeBtn}`}
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
-                )}
-            </div>
-        </div>
-    );
-};
-
-const SpecificHostViewContent: React.FC<{
-    filteredSections: HostsTreeSections;
-    currentShellId?: string;
-    filters: HostsFilterState;
-    hasActiveFilter: boolean;
-    filterResetKey: string;
-    showOpenPtyButton: boolean;
-    portalOpen: boolean;
-    closingPivotIds: string[];
-    palette: ThemePalette;
-    onOpenPty?: () => void;
-    onSelectShell: (shell: KnowledgeShellItem) => void;
-    onSelectPivot: (pivot: ShellPivotItem, hostNode: HostTreeNode) => void;
-    onClosePivot?: (pivot: ShellPivotItem) => void;
-    onSelectAvailableHost: (hostNode: HostTreeNode) => void;
-    onSelectOtherShellsHost: (node: HostTreeNode, toggleClosed: () => void) => void;
-}> = ({
-    filteredSections,
-    currentShellId,
-    filters,
-    hasActiveFilter,
-    filterResetKey,
-    showOpenPtyButton,
-    portalOpen,
-    closingPivotIds,
-    palette,
-    onOpenPty,
-    onSelectShell,
-    onSelectPivot,
-    onClosePivot,
-    onSelectAvailableHost,
-    onSelectOtherShellsHost,
-}) => (
-    <>
-        {filteredSections.currentHostNode && (
-            <SpecificHostSection
-                node={filteredSections.currentHostNode}
-                availableHosts={filteredSections.availablePivotHosts}
-                currentShellId={currentShellId}
-                filters={filters}
-                hasActiveFilter={hasActiveFilter}
-                filterResetKey={filterResetKey}
-                showOpenPtyButton={showOpenPtyButton}
-                portalOpen={portalOpen}
-                closingPivotIds={closingPivotIds}
-                palette={palette}
-                onOpenPty={onOpenPty}
-                onSelectShell={onSelectShell}
-                onSelectPivot={onSelectPivot}
-                onClosePivot={onClosePivot}
-                onSelectAvailableHost={onSelectAvailableHost}
-            />
+            </ShellTooltip>
         )}
-
-        {hasActiveFilter && filteredSections.activePivotHosts.length > 0 && (
-            <div data-testid="hosts-tree-active-pivots-section" className="space-y-0.5">
-                <HostDivider
-                    testId="hosts-tree-other-shells-divider"
-                    label="Other Shells"
-                    palette={palette}
-                />
-                {filteredSections.activePivotHosts.map((node) => (
-                    <OtherShellsHostRow
-                        key={node.key}
-                        node={node}
-                        filters={filters}
-                        hasActiveFilter={hasActiveFilter}
-                        filterResetKey={filterResetKey}
-                        palette={palette}
-                        onSelectHost={onSelectOtherShellsHost}
-                        onSelectShell={onSelectShell}
-                        onSelectPivot={onSelectPivot}
-                    />
-                ))}
-            </div>
-        )}
-    </>
-);
-
-const OverviewViewContent: React.FC<{
-    currentHostNode: HostTreeNode | null;
-    overviewOtherHosts: HostTreeNode[];
-    currentShellId?: string;
-    hasActiveFilter: boolean;
-    filterResetKey: string;
-    showOpenPtyButton: boolean;
-    portalOpen: boolean;
-    palette: ThemePalette;
-    onOpenPty?: () => void;
-    onSelectHost: (node: HostTreeNode) => void;
-    onSelectShell: (shell: KnowledgeShellItem) => void;
-    onSelectPivot: (pivot: ShellPivotItem, hostNode: HostTreeNode, fallbackShellId?: string) => void;
-}> = ({
-    currentHostNode,
-    overviewOtherHosts,
-    currentShellId,
-    hasActiveFilter,
-    filterResetKey,
-    showOpenPtyButton,
-    portalOpen,
-    palette,
-    onOpenPty,
-    onSelectHost,
-    onSelectShell,
-    onSelectPivot,
-}) => (
-    <>
-        {currentHostNode && (
-            <div data-testid="hosts-tree-current-section">
-                <HostOverviewBranch
-                    node={currentHostNode}
-                    currentShellId={currentShellId}
-                    hasActiveFilter={hasActiveFilter}
-                    filterResetKey={filterResetKey}
-                    showOpenPtyButton={showOpenPtyButton}
-                    portalOpen={portalOpen}
-                    palette={palette}
-                    onOpenPty={onOpenPty}
-                    onSelectHost={onSelectHost}
-                    onSelectShell={onSelectShell}
-                    onSelectPivot={onSelectPivot}
-                />
-            </div>
-        )}
-
-        {overviewOtherHosts.length > 0 && (
-            <div data-testid="hosts-tree-overview-section" className="space-y-0.5">
-                {overviewOtherHosts.map((node) => (
-                    <HostOverviewBranch
-                        key={node.key}
-                        node={node}
-                        currentShellId={currentShellId}
-                        hasActiveFilter={hasActiveFilter}
-                        filterResetKey={filterResetKey}
-                        palette={palette}
-                        onSelectHost={onSelectHost}
-                        onSelectShell={onSelectShell}
-                        onSelectPivot={onSelectPivot}
-                    />
-                ))}
-            </div>
-        )}
-    </>
+    </div>
 );
 
 export interface CreateShellForHostRequest {
@@ -1300,21 +782,14 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
     onClosePivot,
     closingPivotIds = [],
     onOpenSshWithTarget,
-    onAddHost,
-    onAddCredential,
     onClose,
     showHeader = true,
     className = "",
 }) => {
     const palette = THEME_PALETTES[theme];
-    const [viewMode, setViewMode] = useState<HostsTreeViewMode>("host");
     const [filters, setFilters] = useState<HostsFilterState>(EMPTY_HOSTS_FILTERS);
     const hasActiveFilter = hasActiveHostFilters(filters);
-    const filterResetKey = `${filters.name}|${filters.ip}|${filters.input}|${filters.output}`;
-
-    useEffect(() => {
-        setViewMode("host");
-    }, [currentShellId, currentHostId]);
+    const filterResetKey = `${filters.quickSearch || ""}|${filters.name}|${filters.ip}|${filters.input}|${filters.output}`;
 
     const sections = useMemo(
         () =>
@@ -1383,6 +858,29 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
         currentUserName,
     ]);
 
+    const { beaconHostNodes, networkHostNodes } = useMemo(() => {
+        const beaconHosts: HostTreeNode[] = [];
+        const netHosts: HostTreeNode[] = [];
+
+        if (filteredSections.currentHostNode) {
+            if (isBeaconHostNode(filteredSections.currentHostNode)) {
+                beaconHosts.push(filteredSections.currentHostNode);
+            } else {
+                netHosts.push(filteredSections.currentHostNode);
+            }
+        }
+
+        for (const node of overviewOtherHosts) {
+            if (isBeaconHostNode(node)) {
+                beaconHosts.push(node);
+            } else {
+                netHosts.push(node);
+            }
+        }
+
+        return { beaconHostNodes: beaconHosts, networkHostNodes: netHosts };
+    }, [filteredSections.currentHostNode, overviewOtherHosts]);
+
     const unfilteredHostDataByKey = useMemo(() => {
         const map = new Map<
             string,
@@ -1409,9 +907,6 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
 
     const handleSelectShell = (shell: KnowledgeShellItem) => {
         onSelectShell?.(String(shell.id));
-        if (currentShellId && String(shell.id) === String(currentShellId)) {
-            setViewMode("host");
-        }
     };
 
     const handleSelectPivot = (
@@ -1425,9 +920,6 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
             explicitFallbackShellId ||
             (!hostNode.isCurrentHost && hostShellId ? String(hostShellId) : undefined);
         onSelectPivot?.(pivot, targetShellId);
-        if (!targetShellId || (currentShellId && String(targetShellId) === String(currentShellId))) {
-            setViewMode("host");
-        }
     };
 
     const handleSelectAvailableHost = (hostNode: HostTreeNode) => {
@@ -1448,9 +940,6 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
         const targetShell = pickPreferredShell(beaconShells, currentUserId, currentUserName);
         if (targetShell) {
             onSelectShell?.(String(targetShell.id));
-            if (currentShellId && String(targetShell.id) === String(currentShellId)) {
-                setViewMode("host");
-            }
             return true;
         }
         if (onCreateShellForHost) {
@@ -1465,10 +954,6 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
     };
 
     const handleSelectOverviewHost = (node: HostTreeNode) => {
-        if (node.isCurrentHost) {
-            setViewMode("host");
-            return;
-        }
         const unfiltered = unfilteredHostDataByKey.get(node.key);
         const candidateBeacons = unfiltered?.beacons || node.beacons;
         const candidateShells = unfiltered?.activeShells || node.activeShells;
@@ -1496,49 +981,7 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
         handleSelectAvailableHost(node);
     };
 
-    const handleSelectOtherShellsHost = (node: HostTreeNode, toggleClosed: () => void) => {
-        const unfiltered = unfilteredHostDataByKey.get(node.key);
-        const candidateShells = unfiltered?.activeShells || node.activeShells;
-        const preferredShell = pickPreferredShell(candidateShells, currentUserId, currentUserName);
-        if (preferredShell) {
-            onSelectShell?.(String(preferredShell.id));
-            return;
-        }
-
-        const candidateBeacons = unfiltered?.beacons || node.beacons;
-        const bestBeaconId =
-            pickBestBeaconIdForBeacons(candidateBeacons) ||
-            node.sourceHost?.primaryBeaconId ||
-            candidateShells.find((s) => s.beaconId)?.beaconId;
-        if (bestBeaconId && onCreateShellForHost) {
-            onCreateShellForHost({
-                hostId: node.hostId,
-                hostName: node.name,
-                beaconId: bestBeaconId,
-            });
-            return;
-        }
-        if (node.activePivots.length > 0) {
-            handleSelectPivot(node.activePivots[0], node);
-            return;
-        }
-        if (hasActiveFilter && node.hasMatchingClosed && node.closedPivots.length > 0) {
-            toggleClosed();
-            return;
-        }
-        handleSelectAvailableHost(node);
-    };
-
-    const activeHostTitle =
-        sections.currentHostNode?.name || currentHostName || currentHostIp || "Host";
-
-    const hasVisibleSpecificResults =
-        Boolean(filteredSections.currentHostNode) ||
-        (hasActiveFilter && filteredSections.activePivotHosts.length > 0);
-    const hasVisibleOverviewResults =
-        Boolean(filteredSections.currentHostNode) || overviewOtherHosts.length > 0;
-    const hasVisibleResults =
-        viewMode === "overview" ? hasVisibleOverviewResults : hasVisibleSpecificResults;
+    const hasVisibleResults = beaconHostNodes.length > 0 || networkHostNodes.length > 0;
 
     return (
         <div
@@ -1546,17 +989,7 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
             data-theme={theme}
             className={`flex flex-col h-full select-none ${palette.container} ${className}`}
         >
-            {showHeader && (
-                <HostsTreeHeader
-                    viewMode={viewMode}
-                    activeHostTitle={activeHostTitle}
-                    palette={palette}
-                    onSelectOverview={() => setViewMode("overview")}
-                    onAddHost={onAddHost}
-                    onAddCredential={onAddCredential}
-                    onClose={onClose}
-                />
-            )}
+            {showHeader && <HostsTreeHeader palette={palette} onClose={onClose} />}
 
             <HostsFilterPopover
                 theme={theme}
@@ -1565,40 +998,74 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                 onClear={() => setFilters(EMPTY_HOSTS_FILTERS)}
             />
 
-            <div className="flex-1 overflow-y-auto px-2.5 py-1.5 space-y-1 select-text">
-                {viewMode === "host" ? (
-                    <SpecificHostViewContent
-                        filteredSections={filteredSections}
-                        currentShellId={currentShellId}
-                        filters={filters}
-                        hasActiveFilter={hasActiveFilter}
-                        filterResetKey={filterResetKey}
-                        showOpenPtyButton={!currentHostHasActivePty}
-                        portalOpen={portalOpen}
-                        closingPivotIds={closingPivotIds}
-                        palette={palette}
-                        onOpenPty={onOpenPty}
-                        onSelectShell={handleSelectShell}
-                        onSelectPivot={handleSelectPivot}
-                        onClosePivot={onClosePivot}
-                        onSelectAvailableHost={handleSelectAvailableHost}
-                        onSelectOtherShellsHost={handleSelectOtherShellsHost}
-                    />
-                ) : (
-                    <OverviewViewContent
-                        currentHostNode={filteredSections.currentHostNode}
-                        overviewOtherHosts={overviewOtherHosts}
-                        currentShellId={currentShellId}
-                        hasActiveFilter={hasActiveFilter}
-                        filterResetKey={filterResetKey}
-                        showOpenPtyButton={!currentHostHasActivePty}
-                        portalOpen={portalOpen}
-                        palette={palette}
-                        onOpenPty={onOpenPty}
-                        onSelectHost={handleSelectOverviewHost}
-                        onSelectShell={handleSelectShell}
-                        onSelectPivot={handleSelectPivot}
-                    />
+            <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4 select-text shell-scrollbar">
+                {beaconHostNodes.length > 0 && (
+                    <section
+                        data-testid="hosts-tree-beacon-hosts-section"
+                        className="space-y-2.5"
+                    >
+                        <div className="flex items-center gap-1.5 px-1">
+                            <Monitor className={`w-3.5 h-3.5 ${palette.hostIcon}`} />
+                            <span className={palette.sectionHeading}>
+                                Hosts ({beaconHostNodes.length})
+                            </span>
+                        </div>
+                        <div className="space-y-2.5">
+                            {beaconHostNodes.map((node) => (
+                                <HostOverviewCard
+                                    key={node.key}
+                                    node={node}
+                                    isNetworkHost={false}
+                                    currentShellId={currentShellId}
+                                    hasActiveFilter={hasActiveFilter}
+                                    filterResetKey={filterResetKey}
+                                    showOpenPtyButton={
+                                        node.isCurrentHost && !currentHostHasActivePty
+                                    }
+                                    portalOpen={portalOpen}
+                                    closingPivotIds={closingPivotIds}
+                                    palette={palette}
+                                    onOpenPty={onOpenPty}
+                                    onSelectHost={handleSelectOverviewHost}
+                                    onSelectShell={handleSelectShell}
+                                    onSelectPivot={handleSelectPivot}
+                                    onClosePivot={onClosePivot}
+                                />
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                {networkHostNodes.length > 0 && (
+                    <section
+                        data-testid="hosts-tree-network-hosts-section"
+                        className="space-y-2.5"
+                    >
+                        <div className="flex items-center gap-1.5 px-1">
+                            <CornerDownRight className={`w-3.5 h-3.5 ${palette.networkHostIcon}`} />
+                            <span className={palette.sectionHeading}>
+                                NetworkHosts ({networkHostNodes.length})
+                            </span>
+                        </div>
+                        <div className="space-y-2.5">
+                            {networkHostNodes.map((node) => (
+                                <HostOverviewCard
+                                    key={node.key}
+                                    node={node}
+                                    isNetworkHost={true}
+                                    currentShellId={currentShellId}
+                                    hasActiveFilter={hasActiveFilter}
+                                    filterResetKey={filterResetKey}
+                                    closingPivotIds={closingPivotIds}
+                                    palette={palette}
+                                    onSelectHost={handleSelectOverviewHost}
+                                    onSelectShell={handleSelectShell}
+                                    onSelectPivot={handleSelectPivot}
+                                    onClosePivot={onClosePivot}
+                                />
+                            ))}
+                        </div>
+                    </section>
                 )}
 
                 {hasActiveFilter && !hasVisibleResults && (
@@ -1619,16 +1086,14 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
             </div>
 
             <div className={`px-3 py-1.5 border-t text-[11px] ${palette.footer}`}>
-                {viewMode === "overview"
-                    ? "Select a host, shell, pivot, or PTY"
-                    : "Select a pivot, PTY, or target host"}
+                Select a host, shell, pivot, or PTY
             </div>
         </div>
     );
 };
 
 export interface HostsTreeDrawerProps
-    extends Omit<HostsTreeViewProps, "onAddHost" | "onAddCredential" | "showHeader"> {
+    extends Omit<HostsTreeViewProps, "showHeader"> {
     isOpen: boolean;
     onClose: () => void;
     availableCredentials?: KnowledgeCredentialItem[];
@@ -1637,24 +1102,17 @@ export interface HostsTreeDrawerProps
         credential: KnowledgeCredentialItem,
         targetHostId?: string
     ) => void;
-    onAddHost?: () => void;
-    onAddCredential?: () => void;
 }
 
 export const HostsTreeDrawer: React.FC<HostsTreeDrawerProps> = ({
     isOpen,
     onClose,
     theme = "dark",
-    availableCredentials = [],
-    onHostSaved,
-    onCredentialCreated,
-    onAddHost,
-    onAddCredential,
+    availableCredentials: _availableCredentials,
+    onHostSaved: _onHostSaved,
+    onCredentialCreated: _onCredentialCreated,
     ...treeProps
 }) => {
-    const [hostModalOpen, setHostModalOpen] = useState(false);
-    const [credentialModalOpen, setCredentialModalOpen] = useState(false);
-
     if (!isOpen) {
         return null;
     }
@@ -1671,34 +1129,8 @@ export const HostsTreeDrawer: React.FC<HostsTreeDrawerProps> = ({
                 {...treeProps}
                 theme={theme}
                 onClose={onClose}
-                onAddHost={onAddHost || (() => setHostModalOpen(true))}
-                onAddCredential={onAddCredential || (() => setCredentialModalOpen(true))}
                 showHeader={true}
             />
-            {hostModalOpen && (
-                <HostModal
-                    isOpen={hostModalOpen}
-                    onClose={() => setHostModalOpen(false)}
-                    initialHost={null}
-                    availableCredentials={availableCredentials}
-                    onHostSaved={(savedHost, mode) => {
-                        onHostSaved?.(savedHost, mode);
-                    }}
-                />
-            )}
-            {credentialModalOpen && (
-                <CredentialModal
-                    isOpen={credentialModalOpen}
-                    onClose={() => setCredentialModalOpen(false)}
-                    currentHostId={treeProps.currentHostId}
-                    currentHostName={treeProps.currentHostName}
-                    currentHostIp={treeProps.currentHostIp}
-                    hosts={treeProps.hosts}
-                    onCredentialCreated={(createdCred, targetHostId) => {
-                        onCredentialCreated?.(createdCred, targetHostId);
-                    }}
-                />
-            )}
         </aside>
     );
 };

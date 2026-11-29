@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { ShellTaskItem } from "../hooks/useShellData";
 import { formatFileSize } from "../utils/networkGraphUtils";
+import ShellTooltip from "./ShellTooltip";
 
 export type NormalizedTaskStatus = "queued" | "running" | "completed" | "failed";
 
@@ -273,65 +274,73 @@ export const HistoryTaskCard: React.FC<HistoryTaskCardProps> = ({
                             )}
 
                             {group.count > 1 && (
-                                <span
-                                    data-testid="history-aggregated-count"
-                                    title={`Aggregated ${group.count} executions with matching output`}
-                                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-gray-800 text-gray-300 font-mono text-[10px] leading-none shrink-0"
+                                <ShellTooltip
+                                    label={`Aggregated ${group.count} executions with matching output`}
+                                    placement="top"
                                 >
-                                    ×{group.count}
-                                </span>
+                                    <span
+                                        data-testid="history-aggregated-count"
+                                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-gray-800 text-gray-300 font-mono text-[10px] leading-none shrink-0"
+                                    >
+                                        ×{group.count}
+                                    </span>
+                                </ShellTooltip>
                             )}
                         </div>
                     )}
 
                     {isOtherSession && (
-                        <button
-                            type="button"
-                            data-testid="history-card-swap-shell"
-                            onClick={handleSwapShell}
-                            title={`Swap to Shell #${task.shellId}`}
-                            aria-label="Swap to shell"
-                            className="inline-flex items-center justify-center p-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition-colors shrink-0 border border-gray-700/50"
-                        >
-                            <Terminal className="w-3.5 h-3.5" />
-                        </button>
+                        <ShellTooltip label={`Swap to Shell #${task.shellId}`} placement="top">
+                            <button
+                                type="button"
+                                data-testid="history-card-swap-shell"
+                                onClick={handleSwapShell}
+                                aria-label={`Swap to Shell #${task.shellId}`}
+                                className="inline-flex items-center justify-center p-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition-colors shrink-0 border border-gray-700/50"
+                            >
+                                <Terminal className="w-3.5 h-3.5" />
+                            </button>
+                        </ShellTooltip>
                     )}
                 </div>
 
                 {/* Minimalist icon-only actions: Run, Copy, Edit */}
                 <div className="flex items-center gap-1 shrink-0">
-                    <button
-                        type="button"
-                        data-testid="history-card-run"
-                        onClick={() => onRunCode(task.cleanedInput)}
-                        className="inline-flex items-center justify-center p-1 rounded-md text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
-                        title="Re-run command"
-                        aria-label="Re-run"
-                    >
-                        <Play className="w-4 h-4" />
-                    </button>
-                    <button
-                        type="button"
-                        data-testid="history-card-copy"
-                        onClick={() => {
-                            void navigator.clipboard?.writeText(activeTextContent)?.catch?.(() => {});
-                        }}
-                        className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-gray-200 hover:bg-gray-800 transition-colors"
-                        title="Copy"
-                        aria-label="Copy"
-                    >
-                        <Copy className="w-4 h-4" />
-                    </button>
-                    <button
-                        type="button"
-                        data-testid="history-card-edit"
-                        onClick={() => onLoadIntoComposer(task.cleanedInput)}
-                        className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-gray-200 hover:bg-gray-800 transition-colors"
-                        title="Edit in Composer"
-                        aria-label="Edit in Composer"
-                    >
-                        <Pencil className="w-4 h-4" />
-                    </button>
+                    <ShellTooltip label="Re-run command" placement="top">
+                        <button
+                            type="button"
+                            data-testid="history-card-run"
+                            onClick={() => onRunCode(task.cleanedInput)}
+                            className="inline-flex items-center justify-center p-1 rounded-md text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
+                            aria-label="Re-run"
+                        >
+                            <Play className="w-4 h-4" />
+                        </button>
+                    </ShellTooltip>
+                    <ShellTooltip label="Copy" placement="top">
+                        <button
+                            type="button"
+                            data-testid="history-card-copy"
+                            onClick={() => {
+                                void navigator.clipboard?.writeText(activeTextContent)?.catch?.(() => {});
+                            }}
+                            className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-gray-200 hover:bg-gray-800 transition-colors"
+                            aria-label="Copy"
+                        >
+                            <Copy className="w-4 h-4" />
+                        </button>
+                    </ShellTooltip>
+                    <ShellTooltip label="Edit in Composer" placement="top">
+                        <button
+                            type="button"
+                            data-testid="history-card-edit"
+                            onClick={() => onLoadIntoComposer(task.cleanedInput)}
+                            className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-gray-200 hover:bg-gray-800 transition-colors"
+                            aria-label="Edit in Composer"
+                        >
+                            <Pencil className="w-4 h-4" />
+                        </button>
+                    </ShellTooltip>
                 </div>
             </div>
 

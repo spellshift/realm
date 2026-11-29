@@ -8,6 +8,7 @@ import {
     HighlightTokenType,
     tokenizeEldritchLine,
 } from "../utils/eldritchLsp";
+import ShellTooltip from "./ShellTooltip";
 
 export const MIN_EDITOR_HEIGHT = 96;
 export const MAX_EDITOR_HEIGHT = 560;
@@ -193,38 +194,40 @@ export const EldritchLspStatusButton: React.FC<EldritchLspStatusButtonProps> = (
 
     if (errorCount > 0) {
         return (
-            <button
-                type="button"
-                data-testid={testId}
-                onClick={onClick}
-                className="inline-flex items-center gap-1 rounded-md text-xs font-mono transition-colors px-2 py-0.5 bg-red-500/15 text-red-300 hover:bg-red-500/25"
-                title="eldritch-lsp live diagnostics"
-            >
-                <AlertCircle className="w-3.5 h-3.5 text-red-400" />
-                <span>
-                    {errorCount} {errorCount === 1 ? "error" : "errors"}
-                    {includeWarningSubcountOnError && warningCount > 0
-                        ? `, ${warningCount} warn`
-                        : ""}
-                </span>
-            </button>
+            <ShellTooltip label="eldritch-lsp live diagnostics" placement="top">
+                <button
+                    type="button"
+                    data-testid={testId}
+                    onClick={onClick}
+                    className="inline-flex items-center gap-1 rounded-md text-xs font-mono transition-colors px-2 py-0.5 bg-red-500/15 text-red-300 hover:bg-red-500/25"
+                >
+                    <AlertCircle className="w-3.5 h-3.5 text-red-400" />
+                    <span>
+                        {errorCount} {errorCount === 1 ? "error" : "errors"}
+                        {includeWarningSubcountOnError && warningCount > 0
+                            ? `, ${warningCount} warn`
+                            : ""}
+                    </span>
+                </button>
+            </ShellTooltip>
         );
     }
 
     if (warningCount > 0) {
         return (
-            <button
-                type="button"
-                data-testid={testId}
-                onClick={onClick}
-                className="inline-flex items-center gap-1 rounded-md text-xs font-mono transition-colors px-2 py-0.5 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
-                title="eldritch-lsp live diagnostics"
-            >
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                <span>
-                    {warningCount} {warningCount === 1 ? "warning" : "warnings"}
-                </span>
-            </button>
+            <ShellTooltip label="eldritch-lsp live diagnostics" placement="top">
+                <button
+                    type="button"
+                    data-testid={testId}
+                    onClick={onClick}
+                    className="inline-flex items-center gap-1 rounded-md text-xs font-mono transition-colors px-2 py-0.5 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                >
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                    <span>
+                        {warningCount} {warningCount === 1 ? "warning" : "warnings"}
+                    </span>
+                </button>
+            </ShellTooltip>
         );
     }
 
@@ -788,28 +791,34 @@ const EldritchCodeEditor: React.FC<EldritchCodeEditorProps> = ({
                         numberColorClass = "text-amber-300";
                     }
 
+                    const diagTitle = lineDiags?.map((d) => d.message).join("\n");
                     return (
-                        <div
+                        <ShellTooltip
                             key={idx}
-                            onMouseEnter={() => {
-                                if (lineDiags && lineDiags.length > 0) {
-                                    setHoveredDiagLine(idx);
-                                }
-                            }}
-                            className="flex items-center justify-end gap-1 h-5"
-                            style={
-                                fontSize !== undefined ? { height: `${lineHeightPx}px` } : undefined
-                            }
-                            title={lineDiags?.map((d) => d.message).join("\n")}
+                            label={diagTitle}
+                            placement="right"
+                            isDisabled={!diagTitle}
                         >
-                            {hasErr && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-red-400 inline-block" />
-                            )}
-                            {!hasErr && hasWarn && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />
-                            )}
-                            <span className={numberColorClass}>{idx + 1}</span>
-                        </div>
+                            <div
+                                onMouseEnter={() => {
+                                    if (lineDiags && lineDiags.length > 0) {
+                                        setHoveredDiagLine(idx);
+                                    }
+                                }}
+                                className="flex items-center justify-end gap-1 h-5"
+                                style={
+                                    fontSize !== undefined ? { height: `${lineHeightPx}px` } : undefined
+                                }
+                            >
+                                {hasErr && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-red-400 inline-block" />
+                                )}
+                                {!hasErr && hasWarn && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />
+                                )}
+                                <span className={numberColorClass}>{idx + 1}</span>
+                            </div>
+                        </ShellTooltip>
                     );
                 })}
             </div>

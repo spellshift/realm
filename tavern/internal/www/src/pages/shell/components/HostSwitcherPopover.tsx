@@ -8,6 +8,7 @@ import {
   WorkspaceTab,
 } from "../utils/workspaceClusterUtils";
 import SessionTabIcon from "./SessionTabIcon";
+import ShellTooltip from "./ShellTooltip";
 
 export interface HostSwitcherPopoverProps {
   cluster: HostClusterGroup | null;
@@ -45,8 +46,8 @@ const HostSwitcherPopover: React.FC<HostSwitcherPopoverProps> = ({
       onMouseLeave={onMouseLeave}
       className="fixed z-40 pt-2 w-[274px] select-none"
     >
-      <div className="flex flex-col gap-1.5">
-        {cluster.tabs.map((tab) => {
+      <div key={cluster.hostId} className="flex flex-col gap-1.5">
+        {cluster.tabs.map((tab, idx) => {
           const isActive = tab.id === activeTabId;
           const isClosedOrOffline = Boolean(tab.offline || tab.closedAt);
           const isClosing = closingTabIds.includes(tab.id);
@@ -58,7 +59,8 @@ const HostSwitcherPopover: React.FC<HostSwitcherPopoverProps> = ({
             <div
               key={tab.id}
               data-testid={`switcher-card-${tab.id}`}
-              className={`stage-fan-card w-full group flex items-center gap-1.5 pr-1.5 py-1.5 rounded-lg border backdrop-blur-md transition-all shadow-[0_8px_18px_rgba(0,0,0,0.45)] ${
+              style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
+              className={`stage-fan-card stage-card-enter w-full group flex items-center gap-1.5 pr-1.5 py-1.5 rounded-lg border backdrop-blur-md transition-all shadow-[0_8px_18px_rgba(0,0,0,0.45)] ${
                 isActive
                   ? "bg-[#151a27]/95 border-[#2a3245] border-l-2 border-l-purple-400 pl-[9px] text-white"
                   : "bg-[#121622]/92 border-[#2a3245] pl-2.5 text-gray-200 hover:bg-[#192032]/95 hover:border-[#3b4661] hover:translate-x-0.5"
@@ -99,27 +101,30 @@ const HostSwitcherPopover: React.FC<HostSwitcherPopoverProps> = ({
                 </div>
               </button>
 
-              <button
-                type="button"
-                data-stage-close-tab={tab.id}
-                data-testid={`switcher-close-tab-${tab.id}`}
-                title="Close session"
-                aria-label={`Close ${primaryLabel}`}
-                disabled={isClosing}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCloseTab(tab);
-                }}
-                className={`stage-fan-close-btn shrink-0 w-6 h-6 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-red-300 hover:bg-red-950/50 transition-colors ${
-                  isClosing ? "opacity-50 cursor-not-allowed" : ""
-                }`}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <ShellTooltip label="Close session" placement="left">
+                <span className="inline-flex shrink-0">
+                  <button
+                    type="button"
+                    data-stage-close-tab={tab.id}
+                    data-testid={`switcher-close-tab-${tab.id}`}
+                    aria-label={`Close ${primaryLabel}`}
+                    disabled={isClosing}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCloseTab(tab);
+                    }}
+                    className={`stage-fan-close-btn shrink-0 w-6 h-6 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-red-300 hover:bg-red-950/50 transition-colors ${
+                      isClosing ? "opacity-50 cursor-not-allowed" : ""
+                    }`}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              </ShellTooltip>
             </div>
           );
         })}

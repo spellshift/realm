@@ -33,6 +33,7 @@ import { KnowledgeHostItem } from "./hooks/useShellData";
 import { useShellWorkspace } from "./hooks/useShellWorkspace";
 import { useTabHotkeys } from "./hooks/useTabHotkeys";
 import { useWorkspaceData } from "./hooks/useWorkspaceData";
+import CredentialModal from "./components/graph/CredentialModal";
 import HostModal from "./components/graph/HostModal";
 import MultiLineComposer, {
   loadRcEnabled,
@@ -135,6 +136,7 @@ const ShellContent = () => {
   );
   const [hostModalOpen, setHostModalOpen] = useState(false);
   const [hostModalDraft, setHostModalDraft] = useState<NetworkHostDraft | null>(null);
+  const [credentialModalOpen, setCredentialModalOpen] = useState(false);
   const [optimisticNetworkHosts, setOptimisticNetworkHosts] = useState<KnowledgeHostItem[]>([]);
   const [showNuxBanner, setShowNuxBanner] = useState<boolean>(() => {
     try {
@@ -1326,6 +1328,11 @@ const ShellContent = () => {
         onPtyOpen={handlePtyOpen}
         onSendCtrlC={() => activeTelemetry?.handles.sendCtrlC()}
         onSendCtrlR={() => activeTelemetry?.handles.sendCtrlR()}
+        onNewHost={() => {
+          setHostModalDraft(null);
+          setHostModalOpen(true);
+        }}
+        onNewCredential={() => setCredentialModalOpen(true)}
         historyOpen={historyOpen}
         onToggleHistory={() => {
           setHistoryOpen((prev) => !prev);
@@ -1725,6 +1732,16 @@ const ShellContent = () => {
         initialDraft={hostModalDraft}
         availableCredentials={mergedCredentials}
         onHostSaved={handleHostSaved}
+      />
+
+      <CredentialModal
+        isOpen={credentialModalOpen}
+        onClose={() => setCredentialModalOpen(false)}
+        currentHostId={effectiveHostId}
+        currentHostName={effectiveHostName}
+        currentHostIp={effectiveHostIp}
+        hosts={mergedNetworkHosts}
+        onCredentialCreated={() => refetchWorkspace().catch(() => {})}
       />
     </div>
   );

@@ -6,6 +6,7 @@ import EldritchCodeEditor, {
     useResizableEditorHeight,
 } from "./EldritchCodeEditor";
 import SaveTomeModal from "./SaveTomeModal";
+import ShellTooltip from "./ShellTooltip";
 
 export const RC_SCRIPT_STORAGE_KEY = "tavern_shell_rc_script_v1";
 export const RC_ENABLED_STORAGE_KEY = "tavern_shell_rc_enabled_v1";
@@ -330,77 +331,85 @@ const MultiLineComposer: React.FC<MultiLineComposerProps> = ({
             className="flex flex-col border-t border-gray-800 bg-gray-900 overflow-hidden relative"
         >
             {/* Top Vertical Resize Drag Handle (Overlaid on Top Border for Compact Header) */}
-            <div
-                data-testid="composer-resize-handle"
-                role="separator"
-                aria-orientation="horizontal"
-                aria-label="Resize composer"
-                tabIndex={0}
-                onMouseDown={handleResizeMouseDown}
-                onKeyDown={handleResizeKeyDown}
-                title="Drag to resize composer height"
-                className="absolute inset-x-0 top-0 h-1 bg-transparent hover:bg-purple-500/50 cursor-ns-resize z-20 transition-colors"
-            />
+            <ShellTooltip label="Drag to resize composer height" placement="top">
+                <div
+                    data-testid="composer-resize-handle"
+                    role="separator"
+                    aria-orientation="horizontal"
+                    aria-label="Resize composer"
+                    tabIndex={0}
+                    onMouseDown={handleResizeMouseDown}
+                    onKeyDown={handleResizeKeyDown}
+                    className="absolute inset-x-0 top-0 h-1 bg-transparent hover:bg-purple-500/50 cursor-ns-resize z-20 transition-colors"
+                />
+            </ShellTooltip>
 
             {/* Composer Toolbar Header */}
             <div className="flex items-center justify-between gap-2 px-3 py-1 bg-gray-900 border-b border-gray-800 text-xs text-gray-400 select-none">
                 <div className="flex items-center gap-1.5">
-                    <span
-                        className="inline-flex items-center justify-center p-1 text-gray-400"
-                        title="Eldritch Composer"
-                    >
-                        <Code2 className="w-4 h-4" />
-                    </span>
+                    <ShellTooltip label="Eldritch Composer" placement="top">
+                        <span className="inline-flex items-center justify-center p-1 text-gray-400">
+                            <Code2 className="w-4 h-4" />
+                        </span>
+                    </ShellTooltip>
                     <span className="font-medium text-gray-300">Eldritch</span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                    <button
-                        type="button"
-                        disabled={!code.trim() || disabled}
-                        onClick={() => onRunCode(code)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white transition-colors shadow-sm"
-                        title="Execute script in shell (Ctrl+Enter / Cmd+Enter)"
+                    <ShellTooltip
+                        label="Execute script in shell (Ctrl+Enter / Cmd+Enter)"
+                        placement="top"
                     >
-                        <Play className="w-3 h-3 fill-current" />
-                        Run
-                    </button>
+                        <span className="inline-flex">
+                            <button
+                                type="button"
+                                disabled={!code.trim() || disabled}
+                                onClick={() => onRunCode(code)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white transition-colors shadow-sm"
+                            >
+                                <Play className="w-3 h-3 fill-current" />
+                                Run
+                            </button>
+                        </span>
+                    </ShellTooltip>
 
                     {/* Save Tome Button (Tome icon with Plus overlayed) */}
-                    <button
-                        type="button"
-                        data-testid="composer-save-tome-button"
-                        aria-label="Save Tome"
-                        title="Save Tome"
-                        onClick={() => {
-                            setTomePickerOpen(false);
-                            setSaveTomeModalOpen(true);
-                        }}
-                        className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                    >
-                        <span className="relative inline-flex items-center justify-center">
-                            <BookOpenIcon className="w-4 h-4" />
-                            <Plus
-                                data-testid="composer-save-tome-plus-icon"
-                                className="w-2.5 h-2.5 absolute -top-1 -right-1 bg-gray-900 rounded-full stroke-[2.5]"
-                            />
-                        </span>
-                    </button>
+                    <ShellTooltip label="Save Tome" placement="top">
+                        <button
+                            type="button"
+                            data-testid="composer-save-tome-button"
+                            aria-label="Save Tome"
+                            onClick={() => {
+                                setTomePickerOpen(false);
+                                setSaveTomeModalOpen(true);
+                            }}
+                            className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        >
+                            <span className="relative inline-flex items-center justify-center">
+                                <BookOpenIcon className="w-4 h-4" />
+                                <Plus
+                                    data-testid="composer-save-tome-plus-icon"
+                                    className="w-2.5 h-2.5 absolute -top-1 -right-1 bg-gray-900 rounded-full stroke-[2.5]"
+                                />
+                            </span>
+                        </button>
+                    </ShellTooltip>
 
                     {/* Searchable Eldritch Tome Picker */}
                     <div ref={tomePickerRef} className="relative flex items-center">
-                        <button
-                            type="button"
-                            data-tour="shell-composer-tomes"
-                            data-testid="composer-tome-picker-button"
-                            aria-label="Load Eldritch tome"
-                            aria-expanded={tomePickerOpen}
-                            title="Load Tome"
-                            onClick={() => setTomePickerOpen((prev) => !prev)}
-                            className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                        >
-                            <BookOpenIcon className="w-4 h-4" />
-                        </button>
+                        <ShellTooltip label="Load Tome" placement="top">
+                            <button
+                                type="button"
+                                data-tour="shell-composer-tomes"
+                                data-testid="composer-tome-picker-button"
+                                aria-label="Load Eldritch tome"
+                                aria-expanded={tomePickerOpen}
+                                onClick={() => setTomePickerOpen((prev) => !prev)}
+                                className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                            >
+                                <BookOpenIcon className="w-4 h-4" />
+                            </button>
+                        </ShellTooltip>
 
                         {tomePickerOpen && (
                             <div
@@ -461,15 +470,16 @@ const MultiLineComposer: React.FC<MultiLineComposerProps> = ({
                         )}
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={onToggle}
-                        aria-label="Close composer"
-                        title="Hide composer (Alt+M)"
-                        className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
+                    <ShellTooltip label="Hide composer (Alt+M)" placement="top">
+                        <button
+                            type="button"
+                            onClick={onToggle}
+                            aria-label="Close composer"
+                            className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        >
+                            <X className="w-4 h-4" />
+                        </button>
+                    </ShellTooltip>
                 </div>
             </div>
 

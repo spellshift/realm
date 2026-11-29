@@ -7,6 +7,7 @@ import {
 } from "../utils/workspaceClusterUtils";
 import HostPlatformIcon from "./HostPlatformIcon";
 import SessionTabIcon from "./SessionTabIcon";
+import ShellTooltip from "./ShellTooltip";
 
 export interface HostClusterChipProps {
   cluster: HostClusterGroup;
@@ -59,7 +60,7 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
   const chipBorderClass = isDragging
     ? "border-[#a855f7] shadow-[0_12px_28px_rgba(0,0,0,0.6),0_0_0_1px_rgba(168,85,247,0.45)]"
     : isStageOpen
-    ? "border-[#a855f7]/60 bg-[#161924] text-white"
+    ? "border-[#374151] bg-[#161924] text-gray-100"
     : isActiveCluster
     ? "border-[#252d3d] bg-[#0f131c] text-white"
     : "border-[#252d3d] bg-[#0f131c] text-gray-300 hover:border-[#374151]";
@@ -90,7 +91,7 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
             aria-hidden="true"
             data-testid={`cluster-stack-outer-${hostId}`}
             className={`pointer-events-none absolute inset-y-[4px] left-2 -right-1.5 rounded-md border ${
-              isStageOpen ? "border-[#a855f7]/35 bg-[#120f1c]" : "border-[#1f2636] bg-[#0a0d14]"
+              isStageOpen ? "border-[#2a3346] bg-[#0b0e16]" : "border-[#1f2636] bg-[#0a0d14]"
             }`}
           />
         )}
@@ -99,7 +100,7 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
             aria-hidden="true"
             data-testid={`cluster-stack-inner-${hostId}`}
             className={`pointer-events-none absolute inset-y-[2px] left-1 -right-[3px] rounded-md border ${
-              isStageOpen ? "border-[#a855f7]/50 bg-[#171226]" : "border-[#252d3d] bg-[#0d111a]"
+              isStageOpen ? "border-[#323c52] bg-[#111520]" : "border-[#252d3d] bg-[#0d111a]"
             }`}
           />
         )}
@@ -109,35 +110,38 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
             isDragging ? chipBgClass : ""
           }`}
         >
-          <button
-            type="button"
-            data-testid={`host-cluster-toggle-${hostId}`}
-            aria-expanded={isStageOpen}
-            title={`${hostName} — Switch sessions`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onToggleHostMenu(hostId)}
-            className={`host-toggle-btn cursor-grab active:cursor-grabbing shrink-0 inline-flex items-center gap-1.5 py-0.5 rounded text-xs font-semibold transition-colors ${
-              isStageOpen || isActiveCluster
-                ? "text-white hover:text-gray-200"
-                : "text-gray-300 hover:text-white"
-            }`}
-          >
-            <ChevronRight
-              className={`w-3 h-3 shrink-0 transition-transform ${
-                isStageOpen
-                  ? "rotate-90 text-[#c084fc]"
-                  : isActiveCluster
-                  ? "text-gray-300"
-                  : "text-gray-500"
+          <ShellTooltip label={`${hostName} — Switch sessions`} placement="bottom">
+            <button
+              type="button"
+              data-testid={`host-cluster-toggle-${hostId}`}
+              aria-expanded={isStageOpen}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onToggleHostMenu(hostId)}
+              className={`host-toggle-btn cursor-grab active:cursor-grabbing shrink-0 inline-flex items-center gap-1.5 py-0.5 rounded text-xs font-semibold transition-colors ${
+                isActiveCluster
+                  ? "text-white hover:text-gray-200"
+                  : isStageOpen
+                  ? "text-gray-100 hover:text-white"
+                  : "text-gray-300 hover:text-white"
               }`}
-            />
-            <HostPlatformIcon
-              platform={platform}
-              privileged={privileged}
-              badgeBgClass={chipBgClass}
-            />
-            <span className="max-w-[140px] truncate">{hostName}</span>
-          </button>
+            >
+              <ChevronRight
+                className={`w-3 h-3 shrink-0 transition-transform ${
+                  isStageOpen
+                    ? "rotate-90 text-gray-200"
+                    : isActiveCluster
+                    ? "text-gray-300"
+                    : "text-gray-500"
+                }`}
+              />
+              <HostPlatformIcon
+                platform={platform}
+                privileged={privileged}
+                badgeBgClass={chipBgClass}
+              />
+              <span className="max-w-[140px] truncate">{hostName}</span>
+            </button>
+          </ShellTooltip>
 
           <span
             aria-hidden="true"
@@ -174,65 +178,74 @@ const HostClusterChip: React.FC<HostClusterChipProps> = ({
               className="bg-[#12151c] text-white text-xs px-1.5 py-0.5 rounded border border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 min-w-[70px] max-w-[140px]"
             />
           ) : (
-            <button
-              type="button"
-              data-tab-id={displayedTab.id}
-              data-testid={`cluster-tab-${displayedTab.id}`}
-              title={`Quick switch to ${displayedTab.hostName} · ${displayedLabel}${
+            <ShellTooltip
+              label={`Quick switch to ${displayedTab.hostName} · ${displayedLabel}${
                 displayedTab.principal ? ` (${displayedTab.principal})` : ""
               }${displayedTab.offline || displayedTab.closedAt ? " — Offline / closed" : ""}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onFocusTab(displayedTab)}
-              onContextMenu={(e) => {
-                if (onContextMenuTab) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onContextMenuTab(e, displayedTab);
-                }
-              }}
-              onDoubleClick={() => onStartRename?.(displayedTab)}
-              className={`tab-pill shrink-0 inline-flex items-center gap-1.5 py-0.5 text-xs font-medium transition-colors ${
-                isStageOpen || isActiveCluster
-                  ? "text-gray-100 hover:text-white"
-                  : "text-gray-400 hover:text-gray-200"
-              }`}
+              placement="bottom"
             >
-              <SessionTabIcon
-                kind={displayedTab.kind}
-                isActive={isActiveCluster}
-                isOffline={Boolean(displayedTab.offline || displayedTab.closedAt)}
-              />
-              <span
-                className={`max-w-[150px] truncate ${
-                  displayedTab.offline || displayedTab.closedAt ? "line-through text-gray-500" : ""
+              <button
+                type="button"
+                data-tab-id={displayedTab.id}
+                data-testid={`cluster-tab-${displayedTab.id}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onFocusTab(displayedTab)}
+                onContextMenu={(e) => {
+                  if (onContextMenuTab) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onContextMenuTab(e, displayedTab);
+                  }
+                }}
+                onDoubleClick={() => onStartRename?.(displayedTab)}
+                className={`tab-pill shrink-0 inline-flex items-center gap-1.5 py-0.5 text-xs font-medium transition-colors ${
+                  isActiveCluster
+                    ? "text-gray-100 hover:text-white"
+                    : isStageOpen
+                    ? "text-gray-200 hover:text-white"
+                    : "text-gray-400 hover:text-gray-200"
                 }`}
               >
-                {displayedLabel}
-              </span>
-            </button>
+                <SessionTabIcon
+                  kind={displayedTab.kind}
+                  isActive={isActiveCluster}
+                  isOffline={Boolean(displayedTab.offline || displayedTab.closedAt)}
+                />
+                <span
+                  className={`max-w-[150px] truncate ${
+                    displayedTab.offline || displayedTab.closedAt ? "line-through text-gray-500" : ""
+                  }`}
+                >
+                  {displayedLabel}
+                </span>
+              </button>
+            </ShellTooltip>
           )}
 
           {!isEditingDisplayed && (
-            <button
-              type="button"
-              data-testid={`cluster-close-tab-${displayedTab.id}`}
-              aria-label={`Close ${displayedLabel}`}
-              title={`Close ${displayedLabel}`}
-              disabled={isClosingDisplayed}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onCloseTab(displayedTab);
-              }}
-              className={`ml-0.5 shrink-0 w-4 h-4 inline-flex items-center justify-center rounded text-gray-500 hover:text-red-300 hover:bg-red-950/50 transition-colors ${
-                isClosingDisplayed ? "opacity-50 cursor-not-allowed" : ""
-              }`}
-            >
-              <X className="w-3 h-3" />
-            </button>
+            <ShellTooltip label={`Close ${displayedLabel}`} placement="bottom">
+              <span className="ml-0.5 inline-flex shrink-0">
+                <button
+                  type="button"
+                  data-testid={`cluster-close-tab-${displayedTab.id}`}
+                  aria-label={`Close ${displayedLabel}`}
+                  disabled={isClosingDisplayed}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCloseTab(displayedTab);
+                  }}
+                  className={`shrink-0 w-4 h-4 inline-flex items-center justify-center rounded text-gray-500 hover:text-red-300 hover:bg-red-950/50 transition-colors ${
+                    isClosingDisplayed ? "opacity-50 cursor-not-allowed" : ""
+                  }`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            </ShellTooltip>
           )}
         </div>
       </div>

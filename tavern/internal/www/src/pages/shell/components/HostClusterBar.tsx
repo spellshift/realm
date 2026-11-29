@@ -12,6 +12,7 @@ import {
 import HostClusterChip from "./HostClusterChip";
 import HostSwitcherPopover from "./HostSwitcherPopover";
 import NewTabLauncherPopover from "./NewTabLauncherPopover";
+import ShellTooltip from "./ShellTooltip";
 
 export interface HostClusterBarProps {
   clusters: HostClusterGroup[];
@@ -217,32 +218,12 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
   };
 
   return (
-    <div className="flex-1 min-w-0 h-full flex items-stretch gap-1.5">
-      <div className="shrink-0 flex items-center py-1.5">
-        <button
-          ref={plusBtnRef}
-          type="button"
-          data-testid="open-launcher-btn"
-          title="Open host or beacon tab"
-          aria-label="New tab"
-          aria-expanded={launcherOpen}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            clearStageFanTimer();
-            setStageFanHostId(null);
-            setLauncherOpen((prev) => !prev);
-          }}
-          className="shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-        </button>
-      </div>
-
+    <div className="flex-1 min-w-0 h-full flex items-stretch">
       <div
         ref={stripRef}
         id="host-clusters-strip"
         data-testid="host-clusters-strip"
-        className="flex-1 min-w-0 h-full flex items-stretch gap-1.5 overflow-x-auto no-scrollbar"
+        className="min-w-0 max-w-max h-full flex items-stretch gap-1.5 overflow-x-auto no-scrollbar"
       >
         {clusters.map((cluster) => (
           <HostClusterChip
@@ -279,6 +260,31 @@ const HostClusterBar: React.FC<HostClusterBarProps> = ({
             }}
           />
         ))}
+      </div>
+
+      <div
+        className={`shrink-0 flex items-center py-1.5 ${
+          clusters.length > 0 ? "ml-1.5" : ""
+        }`}
+      >
+        <ShellTooltip label="New tab" placement="bottom">
+          <button
+            ref={plusBtnRef}
+            type="button"
+            data-testid="open-launcher-btn"
+            aria-label="New tab"
+            aria-expanded={launcherOpen}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              clearStageFanTimer();
+              setStageFanHostId(null);
+              setLauncherOpen((prev) => !prev);
+            }}
+            className="shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </ShellTooltip>
       </div>
 
       <HostSwitcherPopover

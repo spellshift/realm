@@ -6,6 +6,7 @@ import { Check, Code2, CornerDownRight, KeyRound, Monitor, Plus, X } from "lucid
 import { CREATE_CREDENTIAL_MUTATION } from "../graphql";
 import { KnowledgeCredentialItem, KnowledgeHostItem } from "../hooks/useShellData";
 import { formatSubnetCidr } from "../utils/networkGraphUtils";
+import ShellTooltip from "./ShellTooltip";
 
 export type PivotType = "SSH";
 
@@ -782,19 +783,20 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
                                                     </span>
                                                 )}
                                             </span>
-                                            <button
-                                                type="button"
-                                                data-testid="ssh-add-credential-button"
-                                                aria-label="Add credential"
-                                                title="Add credential"
-                                                onClick={() => {
-                                                    setIsAddingCred((prev) => !prev);
-                                                    setCredSaveError(null);
-                                                }}
-                                                className="p-0.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                                            >
-                                                <Plus size={12} />
-                                            </button>
+                                            <ShellTooltip label="Add credential" placement="top">
+                                                <button
+                                                    type="button"
+                                                    data-testid="ssh-add-credential-button"
+                                                    aria-label="Add credential"
+                                                    onClick={() => {
+                                                        setIsAddingCred((prev) => !prev);
+                                                        setCredSaveError(null);
+                                                    }}
+                                                    className="p-0.5 rounded text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                                                >
+                                                    <Plus size={12} />
+                                                </button>
+                                            </ShellTooltip>
                                         </div>
 
                                         {isAddingCred && (

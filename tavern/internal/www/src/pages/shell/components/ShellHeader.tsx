@@ -1,5 +1,4 @@
 import React from "react";
-import { Tooltip } from "@chakra-ui/react";
 import {
   History,
   LogIn,
@@ -9,6 +8,7 @@ import {
 import PlaceholderUser from "../../../assets/PlaceholderUser.png";
 import HostClusterBar, { HostClusterBarProps } from "./HostClusterBar";
 import ShellActionsMenu from "./ShellActionsMenu";
+import ShellTooltip from "./ShellTooltip";
 import { KnowledgeCredentialItem, KnowledgeHostItem } from "../hooks/useShellData";
 
 export const TOOLBAR_BUTTON_BASE =
@@ -33,6 +33,8 @@ interface ShellHeaderProps {
   onSendCtrlR: () => void;
   onClosePortal: () => void;
   onSpawnFreshShell?: () => void;
+  onNewHost?: () => void;
+  onNewCredential?: () => void;
   onReplayTutorial?: () => void;
   onToggleHistory?: () => void;
   historyOpen?: boolean;
@@ -71,6 +73,8 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
   onSendCtrlR,
   onClosePortal,
   onSpawnFreshShell,
+  onNewHost,
+  onNewCredential,
   onReplayTutorial,
   onToggleHistory,
   historyOpen = false,
@@ -92,29 +96,33 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
     <div className="relative z-30 bg-gray-900 px-3 border-b border-gray-800 flex items-stretch gap-2 text-xs text-gray-200 min-w-0 min-h-[42px]">
       {/* Left: Sidebar Toggle */}
       <div className="flex items-center shrink-0 py-1.5">
-        <button
-          type="button"
-          data-tour="shell-sidebar-toggle"
-          data-testid="status-bar-sidebar-toggle"
-          aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-          aria-expanded={sidebarOpen}
-          title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-          onClick={onToggleSidebar}
-          className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
-            sidebarOpen
-              ? "bg-gray-800 text-white"
-              : "text-gray-400 hover:bg-gray-800 hover:text-white"
-          }`}
+        <ShellTooltip
+          label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+          placement="bottom"
         >
-          {sidebarOpen ? (
-            <LogIn
-              data-testid="sidebar-toggle-login-icon"
-              className="w-4 h-4 -scale-x-100"
-            />
-          ) : (
-            <LogOut data-testid="sidebar-toggle-logout-icon" className="w-4 h-4" />
-          )}
-        </button>
+          <button
+            type="button"
+            data-tour="shell-sidebar-toggle"
+            data-testid="status-bar-sidebar-toggle"
+            aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+            aria-expanded={sidebarOpen}
+            onClick={onToggleSidebar}
+            className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+              sidebarOpen
+                ? "bg-gray-800 text-white"
+                : "text-gray-400 hover:bg-gray-800 hover:text-white"
+            }`}
+          >
+            {sidebarOpen ? (
+              <LogIn
+                data-testid="sidebar-toggle-login-icon"
+                className="w-4 h-4 -scale-x-100"
+              />
+            ) : (
+              <LogOut data-testid="sidebar-toggle-logout-icon" className="w-4 h-4" />
+            )}
+          </button>
+        </ShellTooltip>
       </div>
 
       {/* Center: Host Cluster Strip */}
@@ -128,7 +136,7 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
           <>
             <div className="flex -space-x-1.5 overflow-hidden">
               {activeUsers.map((user: any) => (
-                <Tooltip key={user.id} label={user.name} hasArrow>
+                <ShellTooltip key={user.id} label={user.name} placement="bottom">
                   <img
                     className="inline-block h-6 w-6 rounded-full ring-2 ring-gray-900 bg-gray-200 object-cover"
                     src={user.photoURL || PlaceholderUser}
@@ -137,7 +145,7 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
                       (e.target as HTMLImageElement).src = PlaceholderUser;
                     }}
                   />
-                </Tooltip>
+                </ShellTooltip>
               ))}
             </div>
             <div
@@ -154,14 +162,7 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
         >
           {/* Access Drawer Toggle */}
           {onToggleHosts && (
-            <Tooltip
-              label="Access"
-              bg="#111827"
-              color="white"
-              borderRadius="md"
-              border="1px solid #374151"
-              hasArrow
-            >
+            <ShellTooltip label="Access" placement="bottom">
               <button
                 type="button"
                 data-tour="shell-access"
@@ -174,19 +175,12 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
               >
                 <Network className="w-4 h-4" />
               </button>
-            </Tooltip>
+            </ShellTooltip>
           )}
 
           {/* History Drawer Toggle (badge only for active queued/executing tasks) */}
           {onToggleHistory && (
-            <Tooltip
-              label="History"
-              bg="#111827"
-              color="white"
-              borderRadius="md"
-              border="1px solid #374151"
-              hasArrow
-            >
+            <ShellTooltip label="History" placement="bottom">
               <button
                 type="button"
                 data-tour="shell-history"
@@ -203,7 +197,7 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
                   </span>
                 )}
               </button>
-            </Tooltip>
+            </ShellTooltip>
           )}
 
           {/* Shell Actions Menu */}
@@ -217,6 +211,8 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
             onSendCtrlR={onSendCtrlR}
             onClosePortal={onClosePortal}
             onSpawnFreshShell={onSpawnFreshShell}
+            onNewHost={onNewHost}
+            onNewCredential={onNewCredential}
             onReplayTutorial={onReplayTutorial}
             sshModalOpenExternal={sshModalOpenExternal}
             sshModalInitialTarget={sshModalInitialTarget}
