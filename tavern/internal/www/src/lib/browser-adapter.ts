@@ -434,18 +434,40 @@ export class BrowserWasmAdapter {
                     replResult.suggestions.length > 0
                 ) {
                     if (suggestions.length === 0) {
-                        return replResult;
-                    }
-                    const seen = new Set(suggestions);
-                    for (const s of replResult.suggestions) {
-                        if (!seen.has(s)) {
-                            seen.add(s);
-                            suggestions.push(s);
+                        suggestions = [...replResult.suggestions];
+                        start = typeof replResult.start === "number" ? replResult.start : cursor;
+                    } else {
+                        const seen = new Set(suggestions);
+                        for (const s of replResult.suggestions) {
+                            if (!seen.has(s)) {
+                                seen.add(s);
+                                suggestions.push(s);
+                            }
                         }
                     }
                 }
             } catch (e) {
                 console.error("Failed to parse completion result", e);
+            }
+        }
+
+        const safeCursor = Math.max(0, Math.min(cursor, line.length));
+        const beforeCursor = line.slice(0, safeCursor);
+        const currentLine = beforeCursor.slice(beforeCursor.lastIndexOf("\n") + 1);
+        const metaMatch = currentLine.match(/^\s*([a-zA-Z_][a-zA-Z0-9_]*\(?)$/);
+        if (metaMatch) {
+            const metaPrefix = metaMatch[1];
+            const metaStart = safeCursor - metaPrefix.length;
+            if ("ghost(".startsWith(metaPrefix) && !suggestions.includes("ghost()")) {
+                if (suggestions.length === 0) {
+                    start = metaStart;
+                    suggestions.push("ghost()");
+                } else if (start === metaStart) {
+                    suggestions.push("ghost()");
+                } else if (metaPrefix.length >= 2) {
+                    start = metaStart;
+                    suggestions = ["ghost()"];
+                }
             }
         }
 

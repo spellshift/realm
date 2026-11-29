@@ -93,6 +93,7 @@ const writeHelpMessage = (term: Terminal, version: string) => {
     term.write("  \x1b[1m`help`\x1b[0m                        — Show this message. Use \x1b[1m`help(module)`\x1b[0m for module docs (e.g. \x1b[1m`help(sys)`\x1b[0m).\r\n                                    Hover over any symbol for inline documentation.\r\n");
     term.write("  \x1b[1m`ssh(\"user:pass@host:port\")`\x1b[0m — Open an SSH session through the agent's portal connection.\r\n");
     term.write("  \x1b[1m`pty()`\x1b[0m                       — Open an interactive PTY session through the agent's portal connection.\r\n");
+    term.write("  \x1b[1m`ghost()`\x1b[0m                     — Open a Ghost Shell session through the agent's portal connection.\r\n");
     term.write("\r\n");
     term.write("\x1b[1;33m# Example Usage\x1b[0m\r\n");
     term.write("\r\n");
@@ -133,6 +134,9 @@ interface ShellState {
 
 export const INITIAL_SPINNER_TIMEOUT_MS = 1_500;
 
+const isGhostCommand = (input: string): boolean =>
+    /^ghost\s*\(\s*\)\s*;?\s*(?:#.*)?$/.test(input.trim());
+
 export const useShellTerminal = (
     shellId: string | undefined,
     loading: boolean,
@@ -143,7 +147,8 @@ export const useShellTerminal = (
     onOpenPortalTab?: (type: string, target: string, pivotId?: string) => void,
     onCommandSubmitted?: () => void,
     shellTasks: ShellTaskItem[] = [],
-    fontSize: number = 13
+    fontSize: number = 13,
+    activePortalId?: number | null
 ) => {
     const termNodeRef = useRef<HTMLDivElement | null>(null);
     const [termMounted, setTermMounted] = useState<boolean>(false);
@@ -174,7 +179,15 @@ export const useShellTerminal = (
     const [isInitialConnecting, setIsInitialConnecting] = useState<boolean>(true);
     const [localHistory, setLocalHistory] = useState<string[]>(() => loadHistory());
 
-    const portalIdRef = useRef<number | null>(null);
+    const portalIdRef = useRef<number | null>(activePortalId ?? null);
+    const activePortalIdRef = useRef<number | null | undefined>(activePortalId);
+    activePortalIdRef.current = activePortalId;
+
+    useEffect(() => {
+        if (activePortalId !== undefined) {
+            portalIdRef.current = activePortalId;
+        }
+    }, [activePortalId]);
     const isReplReadyRef = useRef<boolean>(false);
     const sessionInputs = useRef<string[]>([]);
     const shellTasksRef = useRef<ShellTaskItem[]>(shellTasks);
@@ -654,7 +667,7 @@ export const useShellTerminal = (
     useEffect(() => {
         if (!termNodeRef.current || !shellId || !shellNodeId) return;
 
-        portalIdRef.current = null;
+        portalIdRef.current = activePortalIdRef.current ?? null;
         isReplReadyRef.current = false;
         setIsReplReady(false);
         setIsInitialConnecting(true);
@@ -1313,6 +1326,30 @@ export const useShellTerminal = (
                     return;
                 }
 
+                if (isGhostCommand(finalizedCode)) {
+                    const trimmed = finalizedCode.trim();
+                    state.history.push(trimmed);
+                    saveHistory(state.history);
+                    setLocalHistory([...state.history]);
+                    if (!portalIdRef.current) {
+                        term.write(`\r\n\x1b[31mError: An active portal is required to initiate a Ghost Shell session.\x1b[0m\r\n`);
+                    } else {
+                        term.write(`\r\nOpening Ghost Shell session...\r\n`);
+                        onOpenPortalTabRef.current?.("ghost", "Ghost");
+                    }
+                    term.write(">>> ");
+                    state.currentBlock = "";
+                    state.historyIndex = -1;
+                    state.savedDraftBuffer = "";
+                    state.inputBuffer = "";
+                    state.cursorPos = 0;
+                    state.prompt = ">>> ";
+                    lastBufferHeight.current = 0;
+                    lastCursorRow.current = 0;
+                    updatePromptPos();
+                    return;
+                }
+
                 adapter.current?.reset();
                 if (finalizedCode.trim()) {
                     registerUserSymbolsFromCode(finalizedCode.trimEnd());
@@ -1570,6 +1607,31 @@ export const useShellTerminal = (
             const linePrompt = idx === 0 ? ">>> " : "... ";
             term.write(`${linePrompt}${highlightPythonSyntax(line)}\r\n`);
         });
+
+        if (isGhostCommand(trimmedCode)) {
+            const trimmed = trimmedCode.trim();
+            state.history.push(trimmed);
+            saveHistory(state.history);
+            setLocalHistory([...state.history]);
+            if (!portalIdRef.current) {
+                term.write(`\r\n\x1b[31mError: An active portal is required to initiate a Ghost Shell session.\x1b[0m\r\n`);
+            } else {
+                term.write(`\r\nOpening Ghost Shell session...\r\n`);
+                onOpenPortalTabRef.current?.("ghost", "Ghost");
+            }
+            state.currentBlock = "";
+            state.historyIndex = -1;
+            state.savedDraftBuffer = "";
+            state.preferredCol = null;
+            state.inputBuffer = "";
+            state.cursorPos = 0;
+            state.prompt = ">>> ";
+            term.write(state.prompt);
+            lastBufferHeight.current = 0;
+            lastCursorRow.current = 0;
+            updatePromptPos();
+            return true;
+        }
 
         const res = adapter.current.paste_input(trimmedCode);
         if (res?.status === "complete") {

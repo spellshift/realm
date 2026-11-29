@@ -1,10 +1,13 @@
 package www
 
 import (
+	"bytes"
 	"embed"
-	"fmt"
+	"io"
+	"io/fs"
 	"log"
 	"net/http"
+	"path"
 	"strings"
 
 	"realm.pub/tavern/internal/logging"
@@ -12,44 +15,98 @@ import (
 
 var wwwLog = logging.For("http.www")
 
-// Handler is a custom handler for the single page react app - if the path doesn't exist the react app is returned.
-type Handler struct{}
+type Handler struct {
+	fs fs.FS
+}
 
-// Content embedded from the application's build directory, includes the latest build of the UI.
-//
-//go:embed build
+//go:embed build build/wasm/unkernel/_chunks
 var Content embed.FS
 
-// ServeHTTP provides the Tavern UI, if the requested file does not exist it will serve index.html
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Serve the requested file
-	path := fmt.Sprintf("build/%s", strings.TrimPrefix(r.URL.Path, "/"))
-	content, err := Content.ReadFile(path)
-	if err == nil {
-		if strings.HasSuffix(path, ".css") {
-			w.Header().Add("Content-Type", "text/css")
-		} else if strings.HasSuffix(path, ".js") {
-			w.Header().Add("Content-Type", "application/javascript")
-		} else if strings.HasSuffix(path, ".wasm") {
-			w.Header().Add("Content-Type", "application/wasm")
+	fsys := h.fs
+	if fsys == nil {
+		fsys = Content
+	}
+
+	rel := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+	if rel != "" {
+		filePath := "build/" + rel
+		f, err := fsys.Open(filePath)
+		if err == nil {
+			defer f.Close()
+			info, statErr := f.Stat()
+			if statErr != nil {
+				wwwLog.ErrorContext(r.Context(), "failed to stat embedded asset", "path", filePath, "error", statErr)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			if info.IsDir() {
+				http.NotFound(w, r)
+				return
+			}
+			setContentType(w, filePath)
+			if rs, ok := f.(io.ReadSeeker); ok {
+				http.ServeContent(w, r, filePath, info.ModTime(), rs)
+				return
+			}
+			content, readErr := io.ReadAll(f)
+			if readErr != nil {
+				wwwLog.ErrorContext(r.Context(), "failed to read embedded asset", "path", filePath, "error", readErr)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			http.ServeContent(w, r, filePath, info.ModTime(), bytes.NewReader(content))
+			return
 		}
-		_, _ = w.Write(content)
-		return
+		if isStaticAssetPath(rel) {
+			http.NotFound(w, r)
+			return
+		}
 	}
 
 	wwwLog.DebugContext(r.Context(), "serving SPA index.html fallback", "requested_path", r.URL.Path)
 
-	// Otherwise serve index.html
-	index, err := Content.ReadFile("build/index.html")
+	index, err := fs.ReadFile(fsys, "build/index.html")
 	if err != nil {
 		wwwLog.ErrorContext(r.Context(), "failed to read embedded index.html", "error", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(index)
 }
 
-// NewHandler creates and returns a handler for the Tavern UI.
+func isStaticAssetPath(rel string) bool {
+	lower := strings.ToLower(rel)
+	if lower == "wasm" || strings.HasPrefix(lower, "wasm/") {
+		return true
+	}
+	for _, ext := range []string{".wasm", ".wasm.gz", ".mjs", ".erofs", ".js", ".css", ".map"} {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+func setContentType(w http.ResponseWriter, filePath string) {
+	lower := strings.ToLower(filePath)
+	switch {
+	case strings.HasSuffix(lower, ".css"):
+		w.Header().Set("Content-Type", "text/css")
+	case strings.HasSuffix(lower, ".js"), strings.HasSuffix(lower, ".mjs"):
+		w.Header().Set("Content-Type", "application/javascript")
+	case strings.HasSuffix(lower, ".wasm"):
+		w.Header().Set("Content-Type", "application/wasm")
+	case strings.HasSuffix(lower, ".erofs"), strings.HasSuffix(lower, ".wasm.gz"):
+		w.Header().Set("Content-Type", "application/octet-stream")
+	}
+}
+
 func NewHandler(_ ...*log.Logger) *Handler {
-	return &Handler{}
+	return &Handler{fs: Content}
+}
+
+func NewHandlerWithFS(content fs.FS) *Handler {
+	return &Handler{fs: content}
 }

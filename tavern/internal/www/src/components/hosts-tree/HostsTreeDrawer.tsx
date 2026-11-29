@@ -4,6 +4,7 @@ import {
     ChevronDown,
     ChevronUp,
     CornerDownRight,
+    Ghost,
     KeyRound,
     Monitor,
     Network,
@@ -244,6 +245,39 @@ const HostRowOpenPtyButton: React.FC<{
                     className={`p-1 rounded-md transition-colors ${buttonClasses}`}
                 >
                     <Terminal className="w-3.5 h-3.5" />
+                </button>
+            </span>
+        </Tooltip>
+    );
+};
+
+const HostRowOpenGhostButton: React.FC<{
+    portalOpen: boolean;
+    palette: ThemePalette;
+    onOpenGhost?: () => void;
+}> = ({ portalOpen, palette, onOpenGhost }) => {
+    const tooltipLabel = portalOpen
+        ? "Open Ghost Shell"
+        : "Ghost Shell unavailable in async mode, please create a portal first.";
+    const buttonClasses = portalOpen ? palette.ptyButtonEnabled : palette.ptyButtonDisabled;
+
+    return (
+        <Tooltip label={tooltipLabel} hasArrow>
+            <span className="inline-flex shrink-0">
+                <button
+                    type="button"
+                    data-testid="hosts-tree-open-ghost-button"
+                    aria-label="Open Ghost Shell"
+                    disabled={!portalOpen}
+                    onClick={() => {
+                        if (!portalOpen) {
+                            return;
+                        }
+                        onOpenGhost?.();
+                    }}
+                    className={`p-1 rounded-md transition-colors ${buttonClasses}`}
+                >
+                    <Ghost className="w-3.5 h-3.5" />
                 </button>
             </span>
         </Tooltip>
@@ -547,6 +581,7 @@ const SpecificHostSection: React.FC<{
     closingPivotIds?: string[];
     palette: ThemePalette;
     onOpenPty?: () => void;
+    onOpenGhost?: () => void;
     onSelectShell: (shell: KnowledgeShellItem) => void;
     onSelectPivot: (pivot: ShellPivotItem, hostNode: HostTreeNode) => void;
     onClosePivot?: (pivot: ShellPivotItem) => void;
@@ -563,6 +598,7 @@ const SpecificHostSection: React.FC<{
     closingPivotIds = [],
     palette,
     onOpenPty,
+    onOpenGhost,
     onSelectShell,
     onSelectPivot,
     onClosePivot,
@@ -631,6 +667,13 @@ const SpecificHostSection: React.FC<{
                             portalOpen={portalOpen}
                             palette={palette}
                             onOpenPty={onOpenPty}
+                        />
+                    )}
+                    {onOpenGhost && (
+                        <HostRowOpenGhostButton
+                            portalOpen={portalOpen}
+                            palette={palette}
+                            onOpenGhost={onOpenGhost}
                         />
                     )}
                 </div>
@@ -809,6 +852,7 @@ const HostOverviewBranch: React.FC<{
     portalOpen?: boolean;
     palette: ThemePalette;
     onOpenPty?: () => void;
+    onOpenGhost?: () => void;
     onSelectHost: (node: HostTreeNode) => void;
     onSelectShell: (shell: KnowledgeShellItem) => void;
     onSelectPivot: (pivot: ShellPivotItem, hostNode: HostTreeNode, fallbackShellId?: string) => void;
@@ -821,6 +865,7 @@ const HostOverviewBranch: React.FC<{
     portalOpen = false,
     palette,
     onOpenPty,
+    onOpenGhost,
     onSelectHost,
     onSelectShell,
     onSelectPivot,
@@ -899,7 +944,7 @@ const HostOverviewBranch: React.FC<{
                         {node.name}
                     </span>
                 </button>
-                {(showOpenPtyButton || (node.isCurrentHost && !node.isOnline)) && (
+                {(showOpenPtyButton || Boolean(node.isCurrentHost && onOpenGhost) || (node.isCurrentHost && !node.isOnline)) && (
                     <div className="flex items-center gap-1.5 shrink-0">
                         <HostStatusBadge node={node} palette={palette} />
                         {showOpenPtyButton && (
@@ -907,6 +952,13 @@ const HostOverviewBranch: React.FC<{
                                 portalOpen={portalOpen}
                                 palette={palette}
                                 onOpenPty={onOpenPty}
+                            />
+                        )}
+                        {node.isCurrentHost && onOpenGhost && (
+                            <HostRowOpenGhostButton
+                                portalOpen={portalOpen}
+                                palette={palette}
+                                onOpenGhost={onOpenGhost}
                             />
                         )}
                     </div>
@@ -1111,6 +1163,7 @@ const SpecificHostViewContent: React.FC<{
     closingPivotIds: string[];
     palette: ThemePalette;
     onOpenPty?: () => void;
+    onOpenGhost?: () => void;
     onSelectShell: (shell: KnowledgeShellItem) => void;
     onSelectPivot: (pivot: ShellPivotItem, hostNode: HostTreeNode) => void;
     onClosePivot?: (pivot: ShellPivotItem) => void;
@@ -1127,6 +1180,7 @@ const SpecificHostViewContent: React.FC<{
     closingPivotIds,
     palette,
     onOpenPty,
+    onOpenGhost,
     onSelectShell,
     onSelectPivot,
     onClosePivot,
@@ -1147,6 +1201,7 @@ const SpecificHostViewContent: React.FC<{
                 closingPivotIds={closingPivotIds}
                 palette={palette}
                 onOpenPty={onOpenPty}
+                onOpenGhost={onOpenGhost}
                 onSelectShell={onSelectShell}
                 onSelectPivot={onSelectPivot}
                 onClosePivot={onClosePivot}
@@ -1189,6 +1244,7 @@ const OverviewViewContent: React.FC<{
     portalOpen: boolean;
     palette: ThemePalette;
     onOpenPty?: () => void;
+    onOpenGhost?: () => void;
     onSelectHost: (node: HostTreeNode) => void;
     onSelectShell: (shell: KnowledgeShellItem) => void;
     onSelectPivot: (pivot: ShellPivotItem, hostNode: HostTreeNode, fallbackShellId?: string) => void;
@@ -1202,6 +1258,7 @@ const OverviewViewContent: React.FC<{
     portalOpen,
     palette,
     onOpenPty,
+    onOpenGhost,
     onSelectHost,
     onSelectShell,
     onSelectPivot,
@@ -1218,6 +1275,7 @@ const OverviewViewContent: React.FC<{
                     portalOpen={portalOpen}
                     palette={palette}
                     onOpenPty={onOpenPty}
+                    onOpenGhost={onOpenGhost}
                     onSelectHost={onSelectHost}
                     onSelectShell={onSelectShell}
                     onSelectPivot={onSelectPivot}
@@ -1266,6 +1324,7 @@ export interface HostsTreeViewProps {
     currentUserName?: string;
     portalOpen?: boolean;
     onOpenPty?: () => void;
+    onOpenGhost?: () => void;
     onSelectShell?: (shellId: string) => void;
     onCreateShellForHost?: (request: CreateShellForHostRequest) => void;
     onSelectPivot?: (pivot: ShellPivotItem, targetShellId?: string) => void;
@@ -1294,6 +1353,7 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
     currentUserName,
     portalOpen = false,
     onOpenPty,
+    onOpenGhost,
     onSelectShell,
     onCreateShellForHost,
     onSelectPivot,
@@ -1578,6 +1638,7 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                         closingPivotIds={closingPivotIds}
                         palette={palette}
                         onOpenPty={onOpenPty}
+                        onOpenGhost={onOpenGhost}
                         onSelectShell={handleSelectShell}
                         onSelectPivot={handleSelectPivot}
                         onClosePivot={onClosePivot}
@@ -1595,6 +1656,7 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                         portalOpen={portalOpen}
                         palette={palette}
                         onOpenPty={onOpenPty}
+                        onOpenGhost={onOpenGhost}
                         onSelectHost={handleSelectOverviewHost}
                         onSelectShell={handleSelectShell}
                         onSelectPivot={handleSelectPivot}

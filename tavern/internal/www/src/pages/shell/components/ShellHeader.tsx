@@ -3,6 +3,7 @@ import { Tooltip } from "@chakra-ui/react";
 import { BugAntIcon } from "@heroicons/react/24/outline";
 import {
   createLucideIcon,
+  Ghost,
   History,
   Home,
   LogIn,
@@ -49,6 +50,7 @@ interface ShellHeaderProps {
   onNewPortal: () => void;
   onSshConnect: (target: string, credentialId?: string) => void;
   onPtyOpen: () => void;
+  onGhostOpen?: () => void;
   onSendCtrlC: () => void;
   onSendCtrlR: () => void;
   onClosePortal: () => void;
@@ -88,6 +90,7 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
   onNewPortal,
   onSshConnect,
   onPtyOpen,
+  onGhostOpen,
   onSendCtrlC,
   onSendCtrlR,
   onClosePortal,
@@ -251,6 +254,36 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({
           data-testid="shell-header-toolbar"
           className="flex items-center gap-1"
         >
+          <Tooltip
+            label={
+              portalId
+                ? "Ghost Shell"
+                : "Ghost Shell unavailable in async mode, please create a portal first."
+            }
+            bg="#111827"
+            color="white"
+            borderRadius="md"
+            border="1px solid #374151"
+            hasArrow
+          >
+            <span className="inline-flex">
+              <button
+                type="button"
+                data-testid="shell-header-ghost-button"
+                onClick={() => onGhostOpen?.()}
+                disabled={!portalId}
+                aria-label="Ghost Shell"
+                className={`${TOOLBAR_BUTTON_BASE} ${
+                  portalId
+                    ? TOOLBAR_BUTTON_INACTIVE
+                    : "bg-transparent text-gray-600 cursor-not-allowed opacity-60"
+                }`}
+              >
+                <Ghost className="w-4 h-4" />
+              </button>
+            </span>
+          </Tooltip>
+
           {/* Access Drawer Toggle */}
           {onToggleHosts && (
             <Tooltip

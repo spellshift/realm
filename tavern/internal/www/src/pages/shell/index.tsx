@@ -29,6 +29,7 @@ import { useState, useEffect, useCallback, useRef, useContext } from "react";
 import { useMutation } from "@apollo/client";
 import SshTerminal from "./components/SshTerminal";
 import PtyTerminal from "./components/PtyTerminal";
+import GhostTerminal from "./components/GhostTerminal";
 import TabContextMenu from "./components/TabContextMenu";
 import { CLOSE_PIVOT_MUTATION, CLOSE_PORTAL_MUTATION, CREATE_SHELL_MUTATION } from "./graphql";
 import {
@@ -37,7 +38,7 @@ import {
   isMatchingPivotTarget,
 } from "./utils/networkGraphUtils";
 import { DEFAULT_RC_ALIASES_SCRIPT, registerUserSymbolsFromCode } from "./utils/eldritchLsp";
-import { Minus, SquareTerminal, Terminal } from "lucide-react";
+import { Ghost, Minus, SquareTerminal, Terminal } from "lucide-react";
 
 export { formatPivotTabLabel };
 
@@ -82,8 +83,8 @@ const MainTabIcon: React.FC<{
 const PortalTabIcon: React.FC<{
   isDisconnected: boolean;
   isConnecting: boolean;
-  isSsh: boolean;
-}> = ({ isDisconnected, isConnecting, isSsh }) => {
+  tabType: string;
+}> = ({ isDisconnected, isConnecting, tabType }) => {
   if (isDisconnected) {
     return (
       <Tooltip label="Terminal session ended" hasArrow>
@@ -94,10 +95,18 @@ const PortalTabIcon: React.FC<{
       </Tooltip>
     );
   }
-  if (isSsh) {
+  const normalizedType = tabType.toLowerCase();
+  if (normalizedType === "ssh") {
     return (
       <Terminal
         className={`w-3.5 h-3.5 ${isConnecting ? "text-amber-400 animate-pulse" : "text-purple-400"}`}
+      />
+    );
+  }
+  if (normalizedType === "ghost") {
+    return (
+      <Ghost
+        className={`w-3.5 h-3.5 ${isConnecting ? "text-amber-400 animate-pulse" : "text-cyan-400"}`}
       />
     );
   }
@@ -106,6 +115,79 @@ const PortalTabIcon: React.FC<{
       className={`w-3.5 h-3.5 ${isConnecting ? "text-amber-400 animate-pulse" : "text-emerald-400"}`}
     />
   );
+};
+
+interface PortalTabPanelContentProps {
+  tab: PortalTab;
+  portalId: number | null;
+  shellId: string;
+  isActive: boolean;
+  layoutKey: string;
+  fontSize: number;
+  onConnectionStatusChange: (status: "connecting" | "connected" | "disconnected") => void;
+  onPivotCreated: (createdPivotId: string) => void;
+  onCloseTab: () => void;
+}
+
+const PortalTabPanelContent: React.FC<PortalTabPanelContentProps> = ({
+  tab,
+  portalId,
+  shellId,
+  isActive,
+  layoutKey,
+  fontSize,
+  onConnectionStatusChange,
+  onPivotCreated,
+  onCloseTab,
+}) => {
+  if (tab.type === "ghost") {
+    return (
+      <GhostTerminal
+        portalId={portalId || 0}
+        isActive={isActive}
+        layoutKey={layoutKey}
+        fontSize={fontSize}
+        onStatusChange={onConnectionStatusChange}
+        onCloseTab={onCloseTab}
+      />
+    );
+  }
+  if (!portalId && !tab.pivotId) {
+    return null;
+  }
+  if (tab.type === "ssh") {
+    return (
+      <SshTerminal
+        portalId={portalId || 0}
+        target={tab.target}
+        credentialId={tab.credentialId}
+        pivotId={tab.pivotId ? parseInt(tab.pivotId, 10) : undefined}
+        shellId={shellId}
+        isActive={isActive}
+        layoutKey={layoutKey}
+        fontSize={fontSize}
+        onConnectionStatusChange={onConnectionStatusChange}
+        onPivotCreated={onPivotCreated}
+        onCloseTab={onCloseTab}
+      />
+    );
+  }
+  if (tab.type === "pty") {
+    return (
+      <PtyTerminal
+        portalId={portalId || 0}
+        pivotId={tab.pivotId ? parseInt(tab.pivotId, 10) : undefined}
+        shellId={shellId}
+        isActive={isActive}
+        layoutKey={layoutKey}
+        fontSize={fontSize}
+        onConnectionStatusChange={onConnectionStatusChange}
+        onPivotCreated={onPivotCreated}
+        onCloseTab={onCloseTab}
+      />
+    );
+  }
+  return null;
 };
 
 const InlineTabRenameInput: React.FC<{
@@ -220,6 +302,7 @@ const ShellContent = () => {
 
   const initializedPivotsShellRef = useRef<string | undefined>(undefined);
   const knownPivotIdsRef = useRef<Set<string>>(new Set());
+  const tabSequenceRef = useRef<number>(0);
   const [pivotTargets, setPivotTargets] = useState<Record<string, string>>(() => {
     try {
       const raw = sessionStorage.getItem(PIVOT_TARGETS_STORAGE_KEY);
@@ -443,7 +526,7 @@ const ShellContent = () => {
       }
       setPortalTabs((prev) => {
         // 0. If opening without pivotId (e.g. user clicked Connect), check if an unbound tab for this target is already open
-        if (!pivotId) {
+        if (!pivotId && normalizedType !== "ghost") {
           const existingUnboundIdx = prev.findIndex(
             (t) =>
               !t.pivotId &&
@@ -515,7 +598,8 @@ const ShellContent = () => {
           }
         }
 
-        const id = deterministicId || `${normalizedType}-${cleanedTarget}-${Date.now()}`;
+        tabSequenceRef.current += 1;
+        const id = deterministicId || `${normalizedType}-${cleanedTarget}-${Date.now()}-${tabSequenceRef.current}`;
         const newTabs = [
           ...prev,
           {
@@ -548,6 +632,9 @@ const ShellContent = () => {
         if (closingTab?.pivotId && closingTab.target && closingTab.target !== "PTY") {
           recordPivotTarget(String(closingTab.pivotId), closingTab.target);
         }
+        if (!closingTab?.pivotId) {
+          recordCustomTitle(tabId, undefined);
+        }
         const next = prev.filter((t) => t.id !== tabId);
         setTabIndex((currentTabIdx) => {
           if (currentTabIdx === idx + 1) {
@@ -560,8 +647,14 @@ const ShellContent = () => {
         });
         return next;
       });
+      setTabStatuses((prev) => {
+        if (!(tabId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tabId];
+        return next;
+      });
     },
-    [recordPivotTarget]
+    [recordPivotTarget, recordCustomTitle]
   );
 
   // Populate active pivots on initial load without hijacking focus from the main REPL tab
@@ -637,7 +730,8 @@ const ShellContent = () => {
       refetchKnowledgeGraph();
     },
     allShellTasks.length > 0 ? allShellTasks : shellTasks,
-    shellFontSize
+    shellFontSize,
+    portalId
   );
 
   const completedTaskIdSet = new Set(completedTaskIds);
@@ -837,6 +931,10 @@ const ShellContent = () => {
     handleOpenPortalTab("pty", "PTY", undefined, true);
   };
 
+  const handleGhostOpen = () => {
+    handleOpenPortalTab("ghost", "Ghost", undefined, true);
+  };
+
   const handleClosePivot = useCallback(
     async (pivot: { id: string; kind?: string; destination?: string }) => {
       const pivotIdStr = String(pivot.id);
@@ -968,6 +1066,7 @@ const ShellContent = () => {
           onClosePortal={handleClosePortal}
           onSshConnect={handleSshConnect}
           onPtyOpen={handlePtyOpen}
+          onGhostOpen={handleGhostOpen}
           onSendCtrlC={sendCtrlC}
           onSendCtrlR={sendCtrlR}
           historyOpen={historyOpen}
@@ -1072,7 +1171,6 @@ const ShellContent = () => {
                   const status = tabStatuses[tab.id];
                   const isDisconnected = status === "disconnected";
                   const isTabConnecting = status === "connecting";
-                  const isSsh = tab.type.toLowerCase() === "ssh";
                   const tabLabel = formatPivotTabLabel(tab);
                   const isEditing = editingTabId === tab.id;
 
@@ -1112,7 +1210,7 @@ const ShellContent = () => {
                         <PortalTabIcon
                           isDisconnected={isDisconnected}
                           isConnecting={isTabConnecting}
-                          isSsh={isSsh}
+                          tabType={tab.type}
                         />
 
                         {isEditing ? (
@@ -1200,42 +1298,21 @@ const ShellContent = () => {
                     overflow="hidden"
                     _hidden={{ display: "none" }}
                   >
-                    {tab.type === "ssh" && (portalId || tab.pivotId) && (
-                      <SshTerminal
-                        portalId={portalId || 0}
-                        target={tab.target}
-                        credentialId={tab.credentialId}
-                        pivotId={tab.pivotId ? parseInt(tab.pivotId, 10) : undefined}
-                        shellId={shellId || ""}
-                        isActive={tabIndex === idx + 1}
-                        layoutKey={`${historyOpen}:${hostsOpen}:${composerOpen}:${sessionSettingsOpen}:${scratchpadOpen}:${shellFontSize}`}
-                        fontSize={shellFontSize}
-                        onConnectionStatusChange={(status) =>
-                          handleTabConnectionStatusChange(tab.id, status)
-                        }
-                        onPivotCreated={(createdPivotId) =>
-                          handleBindTabPivotId(tab.id, String(createdPivotId))
-                        }
-                        onCloseTab={() => handleClosePortalTab(tab.id)}
-                      />
-                    )}
-                    {tab.type === "pty" && (portalId || tab.pivotId) && (
-                      <PtyTerminal
-                        portalId={portalId || 0}
-                        pivotId={tab.pivotId ? parseInt(tab.pivotId, 10) : undefined}
-                        shellId={shellId || ""}
-                        isActive={tabIndex === idx + 1}
-                        layoutKey={`${historyOpen}:${hostsOpen}:${composerOpen}:${sessionSettingsOpen}:${scratchpadOpen}:${shellFontSize}`}
-                        fontSize={shellFontSize}
-                        onConnectionStatusChange={(status) =>
-                          handleTabConnectionStatusChange(tab.id, status)
-                        }
-                        onPivotCreated={(createdPivotId) =>
-                          handleBindTabPivotId(tab.id, String(createdPivotId))
-                        }
-                        onCloseTab={() => handleClosePortalTab(tab.id)}
-                      />
-                    )}
+                    <PortalTabPanelContent
+                      tab={tab}
+                      portalId={portalId}
+                      shellId={shellId || ""}
+                      isActive={tabIndex === idx + 1}
+                      layoutKey={`${historyOpen}:${hostsOpen}:${composerOpen}:${sessionSettingsOpen}:${scratchpadOpen}:${shellFontSize}`}
+                      fontSize={shellFontSize}
+                      onConnectionStatusChange={(status) =>
+                        handleTabConnectionStatusChange(tab.id, status)
+                      }
+                      onPivotCreated={(createdPivotId) =>
+                        handleBindTabPivotId(tab.id, String(createdPivotId))
+                      }
+                      onCloseTab={() => handleClosePortalTab(tab.id)}
+                    />
                   </TabPanel>
                 ))}
               </TabPanels>
@@ -1313,6 +1390,7 @@ const ShellContent = () => {
             availableCredentials={allCredentials}
             portalOpen={Boolean(portalId)}
             onOpenPty={handlePtyOpen}
+            onOpenGhost={handleGhostOpen}
             onSelectShell={(targetShellId) => {
               if (String(targetShellId) !== String(shellId)) {
                 navigate(`/shells/${targetShellId}`);
