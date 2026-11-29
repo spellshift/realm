@@ -62,14 +62,11 @@ export const RedirectorsTab = () => {
                 {redirectors.map((redirector) => (
                     <div key={redirector.id} className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm flex flex-col gap-3">
                         <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2 text-sm text-gray-700">
-                                <span>Connection:</span>
-                                <span
-                                    role="img"
-                                    aria-label={redirector.online ? "Online" : "Offline"}
-                                    title={redirector.online ? "Online" : "Offline"}
-                                    className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${redirector.online ? "bg-green-500" : "bg-red-500"}`}
-                                />
+                            <div className="text-sm text-gray-700">
+                                <span>Connection: </span>
+                                <span className={`font-medium ${redirector.online ? "text-purple-700" : "text-gray-500"}`}>
+                                    {redirector.online ? "Online" : "Offline"}
+                                </span>
                             </div>
                             <Button
                                 aria-label={`${redirector.enabled ? "Disable" : "Enable"} redirector for ${redirector.domains.join(", ")}`}
