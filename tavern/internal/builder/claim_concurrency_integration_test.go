@@ -18,7 +18,7 @@ import (
 // Tavern's default DSN uses SQLite shared-cache memory mode. Its one-connection
 // pool is required because SQLITE_LOCKED does not honor SQLite's busy timeout.
 func TestConcurrentPollsDefaultSQLiteDSN(t *testing.T) {
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "0")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "1")
 	db, err := sql.Open("sqlite3", "file:ent?mode=memory&cache=shared&_fk=1&_loc=UTC")
 	require.NoError(t, err)
 	db.SetMaxOpenConns(1)
@@ -62,7 +62,7 @@ func TestConcurrentPollsDefaultSQLiteDSN(t *testing.T) {
 // Both polls must finish reading the same pending task before either can
 // update it. This reproduces a real overlap without relying on scheduler luck.
 func TestConcurrentPollsSameBuilderClaimOnce(t *testing.T) {
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "1")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "0")
 	graph, worker, server := autoQueueFixture(t, c2pb.Host_PLATFORM_LINUX)
 	ctx := context.Background()
 	task, err := CreateDefaultBuildTask(ctx, graph, worker.ID, c2pb.Host_PLATFORM_LINUX, builderpb.TargetFormat_TARGET_FORMAT_BIN)

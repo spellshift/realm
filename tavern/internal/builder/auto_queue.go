@@ -19,8 +19,8 @@ import (
 	"realm.pub/tavern/internal/logging"
 )
 
-func autoAgentBuildsDisabled() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("DISABLE_AUTO_AGENT_BUILDS"))) {
+func autoAgentBuildsEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ENABLE_AUTO_AGENT_BUILDS"))) {
 	case "1", "true", "yes", "on":
 		return true
 	default:

@@ -47,7 +47,7 @@ func pollAs(t *testing.T, server *Server, worker *ent.Builder) []*builderpb.Buil
 }
 
 func TestAutomaticDefaultBuildsFirstRepeatAndFormats(t *testing.T) {
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "0")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "1")
 	graph, worker, server := autoQueueFixture(t, c2pb.Host_PLATFORM_LINUX, c2pb.Host_PLATFORM_WINDOWS, c2pb.Host_PLATFORM_MACOS)
 	ctx := context.Background()
 	first := pollAs(t, server, worker)
@@ -86,7 +86,7 @@ func TestAutomaticDefaultBuildsFirstRepeatAndFormats(t *testing.T) {
 }
 
 func TestAutomaticDefaultBuildsPriorTasksAndOtherBuilder(t *testing.T) {
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "0")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "1")
 	graph, first, server := autoQueueFixture(t, c2pb.Host_PLATFORM_WINDOWS)
 	ctx := context.Background()
 	second := graph.Builder.Create().SetSupportedTargets([]c2pb.Host_Platform{c2pb.Host_PLATFORM_WINDOWS}).SaveX(ctx)
@@ -104,7 +104,7 @@ func TestAutomaticDefaultBuildsPriorTasksAndOtherBuilder(t *testing.T) {
 }
 
 func TestAutomaticDefaultBuildsKeepsOfflineAssignment(t *testing.T) {
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "0")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "1")
 	graph, first, server := autoQueueFixture(t, c2pb.Host_PLATFORM_LINUX)
 	ctx := context.Background()
 	second := graph.Builder.Create().SetSupportedTargets([]c2pb.Host_Platform{c2pb.Host_PLATFORM_LINUX}).SaveX(ctx)
@@ -120,7 +120,7 @@ func TestAutomaticDefaultBuildsKeepsOfflineAssignment(t *testing.T) {
 }
 
 func TestAutomaticDefaultBuildsLegacyDuplicateProfiles(t *testing.T) {
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "0")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "1")
 	graph, worker, server := autoQueueFixture(t, c2pb.Host_PLATFORM_LINUX)
 	ctx := context.Background()
 	first := graph.BuildProfile.Query().Order(ent.Asc(buildprofile.FieldID)).FirstX(ctx)
@@ -139,7 +139,7 @@ func TestAutomaticDefaultBuildsLegacyDuplicateProfiles(t *testing.T) {
 }
 
 func TestAutomaticDefaultBuildAuditActor(t *testing.T) {
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "0")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "1")
 	_, worker, server := autoQueueFixture(t, c2pb.Host_PLATFORM_LINUX)
 	recorder := &autoBuildAuditRecorder{}
 	logging.SetAuditPersister(recorder)
@@ -169,22 +169,22 @@ func TestRetryAutoBuildOnSQLiteLock(t *testing.T) {
 	require.Equal(t, 3, attempts)
 }
 
-func TestAutoAgentBuildsDisableSwitch(t *testing.T) {
+func TestAutoAgentBuildsEnableSwitch(t *testing.T) {
 	for _, tc := range []struct {
-		value    string
-		disabled bool
+		value   string
+		enabled bool
 	}{
 		{"", false}, {"0", false}, {"false", false}, {"FALSE", false},
 		{"1", true}, {" 1 ", true}, {"true", true}, {"TRUE", true},
 		{"yes", true}, {" on ", true},
 	} {
-		t.Setenv("DISABLE_AUTO_AGENT_BUILDS", tc.value)
-		require.Equal(t, tc.disabled, autoAgentBuildsDisabled(), tc.value)
+		t.Setenv("ENABLE_AUTO_AGENT_BUILDS", tc.value)
+		require.Equal(t, tc.enabled, autoAgentBuildsEnabled(), tc.value)
 	}
 }
 
 func TestAutomaticDefaultBuildsDisabledAndFailure(t *testing.T) {
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "1")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "0")
 	graph, worker, server := autoQueueFixture(t, c2pb.Host_PLATFORM_LINUX)
 	ctx := context.Background()
 	require.Empty(t, pollAs(t, server, worker))
@@ -192,7 +192,7 @@ func TestAutomaticDefaultBuildsDisabledAndFailure(t *testing.T) {
 	// Queue failure must not prevent claiming a task already assigned to the builder.
 	prior, err := CreateDefaultBuildTask(ctx, graph, worker.ID, c2pb.Host_PLATFORM_LINUX, builderpb.TargetFormat_TARGET_FORMAT_BIN)
 	require.NoError(t, err)
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "0")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "1")
 	// Another supported format is missing; force its creation to fail.
 	worker = graph.Builder.UpdateOne(worker).SetSupportedTargets([]c2pb.Host_Platform{c2pb.Host_PLATFORM_LINUX, c2pb.Host_PLATFORM_WINDOWS}).SaveX(ctx)
 	profile := graph.BuildProfile.Query().OnlyX(ctx)
@@ -205,7 +205,7 @@ func TestAutomaticDefaultBuildsDisabledAndFailure(t *testing.T) {
 }
 
 func TestAutomaticDefaultBuildsConcurrentBuilders(t *testing.T) {
-	t.Setenv("DISABLE_AUTO_AGENT_BUILDS", "0")
+	t.Setenv("ENABLE_AUTO_AGENT_BUILDS", "1")
 	graph, first, server := autoQueueFixture(t, c2pb.Host_PLATFORM_LINUX)
 	ctx := context.Background()
 	second := graph.Builder.Create().SetSupportedTargets([]c2pb.Host_Platform{c2pb.Host_PLATFORM_LINUX}).SaveX(ctx)

@@ -78,7 +78,7 @@ func (s *Server) ClaimBuildTasks(ctx context.Context, req *builderpb.ClaimBuildT
 		serverLog.ErrorContext(ctx, "failed to update builder heartbeat",
 			"builder_id", b.ID, "error", err)
 	}
-	if !autoAgentBuildsDisabled() {
+	if autoAgentBuildsEnabled() {
 		s.queueMissingDefaultBuilds(ctx, b)
 	}
 

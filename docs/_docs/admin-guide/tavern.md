@@ -547,7 +547,7 @@ Running Tavern with the `DISABLE_DEFAULT_TOMES` environment variable set will di
 DISABLE_DEFAULT_TOMES=1 go run ./tavern
 ```
 
-Tavern automatically queues one build for each OS and format supported by a builder when it polls, using the Default build profile. Existing Default-profile build tasks count even if they failed. Set `DISABLE_AUTO_AGENT_BUILDS=1` (or `true`, `yes`, or `on`, ignoring case and surrounding spaces) to disable this automatic queueing. A manual Default build created at the same instant as the first automatic poll can produce an additional task for that OS and format; manual rebuilds remain available intentionally.
+Set `ENABLE_AUTO_AGENT_BUILDS=1` (or `true`, `yes`, or `on`, ignoring case and surrounding spaces) to automatically queue one build for each OS and format supported by a builder when it polls, using the Default build profile. Automatic queueing is off by default. Existing Default-profile build tasks count even if they failed. A manual Default build created at the same instant as the first automatic poll can produce an additional task for that OS and format; manual rebuilds remain available intentionally.
 
 ### PPROF
 
