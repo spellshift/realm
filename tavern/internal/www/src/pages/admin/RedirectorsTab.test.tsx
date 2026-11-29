@@ -47,8 +47,9 @@ describe("RedirectorsTab", () => {
         expect(screen.getByText("one.example")).toBeInTheDocument();
         expect(screen.getByText("two.example")).toBeInTheDocument();
         expect(screen.getAllByRole("checkbox")).toHaveLength(2);
-        expect(screen.getByText("Online")).toBeInTheDocument();
-        expect(screen.getByText("Offline")).toBeInTheDocument();
+        expect(screen.getAllByText("Connection:")).toHaveLength(2);
+        expect(screen.getByText("Online")).toHaveClass("bg-green-600");
+        expect(screen.getByText("Offline")).toHaveClass("bg-red-600");
         expect(screen.getByRole("checkbox", { name: /Enable redirector for one.example, two.example/ })).toBeChecked();
         expect(query.mock.calls[0][1]).toMatchObject({ pollInterval: 30000 });
     });
