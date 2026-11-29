@@ -9,9 +9,9 @@ import {
     Terminal,
     User,
     X,
-    Zap,
 } from "lucide-react";
 import PlaceholderUser from "../../assets/PlaceholderUser.png";
+import HostPlatformIcon from "../../pages/shell/components/HostPlatformIcon";
 import ShellTooltip from "../../pages/shell/components/ShellTooltip";
 import {
     KnowledgeBeaconItem,
@@ -61,8 +61,8 @@ interface ThemePalette {
     headerTitle: string;
     headerIcon: string;
     closeBtn: string;
-    addBadgeBg: string;
-    privilegedIcon: string;
+    cardBadgeBg: string;
+    currentCardBadgeBg: string;
     emptyText: string;
     clearFilterBtn: string;
     card: string;
@@ -99,18 +99,18 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
         headerTitle: "text-gray-100",
         headerIcon: "text-gray-400",
         closeBtn: "text-gray-400 hover:text-white hover:bg-gray-800",
-        addBadgeBg: "bg-[#151924]",
-        privilegedIcon: "text-amber-400 fill-amber-400",
+        cardBadgeBg: "bg-[#151924]",
+        currentCardBadgeBg: "bg-[#151924]",
         emptyText: "text-gray-400",
         clearFilterBtn: "text-purple-400 hover:text-purple-300",
-        card: "rounded-lg border border-gray-800/90 bg-gray-800/35 px-3 py-2.5 space-y-2 transition-colors hover:border-gray-700 hover:bg-gray-800/50",
+        card: "rounded-lg border border-[#252d3d] bg-[#151924] px-3 py-2.5 space-y-2 transition-colors hover:border-[#374151] hover:bg-[#191f2d]",
         currentCard:
             "rounded-lg border border-purple-500/35 bg-[#151924] px-3 py-2.5 space-y-2 transition-colors hover:border-purple-400/50",
         sectionHeading: "text-[11px] font-semibold uppercase tracking-wider text-gray-400",
         rowHover: "hover:bg-gray-800/70",
         rowTitle: "text-gray-100",
         rowSubtitle: "text-gray-400",
-        hostIcon: "text-gray-300",
+        hostIcon: "text-gray-400",
         networkHostIcon: "text-purple-400",
         currentSelectorBar: "bg-purple-400",
         branchLine: "border-gray-700/80",
@@ -136,8 +136,8 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
         headerTitle: "text-gray-900",
         headerIcon: "text-gray-600",
         closeBtn: "text-gray-500 hover:text-gray-900 hover:bg-gray-100",
-        addBadgeBg: "bg-gray-50",
-        privilegedIcon: "text-amber-500 fill-amber-500",
+        cardBadgeBg: "bg-gray-50",
+        currentCardBadgeBg: "bg-purple-50",
         emptyText: "text-gray-500",
         clearFilterBtn: "text-purple-700 hover:text-purple-800",
         card: "rounded-lg border border-gray-200 bg-gray-50/75 px-3 py-2.5 space-y-2 transition-colors hover:border-gray-300 hover:bg-gray-100/80",
@@ -546,25 +546,14 @@ const HostOverviewCard: React.FC<{
         node.activePivots.length > 0 ||
         showClosedSection;
 
-    const hostIcon = isNetworkHost ? (
-        <CornerDownRight
-            data-testid={`hosts-tree-network-host-icon-${node.key}`}
-            className={`w-4 h-4 shrink-0 ${palette.networkHostIcon}`}
+    const badgeBgClass = node.isCurrentHost ? palette.currentCardBadgeBg : palette.cardBadgeBg;
+
+    const hostIcon = (
+        <HostPlatformIcon
+            platform={node.sourceHost?.platform}
+            privileged={hasPrivilegedAccess}
+            badgeBgClass={badgeBgClass}
         />
-    ) : (
-        <span className="relative inline-flex items-center justify-center shrink-0">
-            <Monitor
-                data-testid={node.isCurrentHost ? "hosts-tree-current-monitor-icon" : undefined}
-                className={`w-4 h-4 ${palette.hostIcon}`}
-            />
-            {hasPrivilegedAccess && (
-                <Zap
-                    data-testid={`hosts-tree-privileged-icon-${node.key}`}
-                    aria-label="Privileged access"
-                    className={`w-2.5 h-2.5 absolute -top-1 -left-1 ${palette.addBadgeBg} ${palette.privilegedIcon} rounded-full stroke-[2.25]`}
-                />
-            )}
-        </span>
     );
 
     return (
@@ -591,7 +580,7 @@ const HostOverviewCard: React.FC<{
                     ) : (
                         hostIcon
                     )}
-                    <span className={`text-xs font-medium truncate ${palette.rowTitle}`}>
+                    <span className={`text-xs font-semibold truncate ${palette.rowTitle}`}>
                         {node.name}
                     </span>
                 </button>
@@ -703,7 +692,7 @@ const HostsTreeHeader: React.FC<{
     onClose?: () => void;
 }> = ({ palette, onClose }) => (
     <div
-        className={`px-3 py-2 border-b ${palette.headerBorder} flex items-center justify-between gap-2`}
+        className={`px-3 py-2 border-b ${palette.headerBorder} flex items-center justify-between gap-2 shrink-0`}
     >
         <div
             data-testid="hosts-tree-header-title"
@@ -981,13 +970,11 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
         handleSelectAvailableHost(node);
     };
 
-    const hasVisibleResults = beaconHostNodes.length > 0 || networkHostNodes.length > 0;
-
     return (
         <div
             data-testid="hosts-tree-view"
             data-theme={theme}
-            className={`flex flex-col h-full select-none ${palette.container} ${className}`}
+            className={`flex flex-col h-full min-h-0 select-none ${palette.container} ${className}`}
         >
             {showHeader && <HostsTreeHeader palette={palette} onClose={onClose} />}
 
@@ -998,20 +985,18 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                 onClear={() => setFilters(EMPTY_HOSTS_FILTERS)}
             />
 
-            <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4 select-text shell-scrollbar">
-                {beaconHostNodes.length > 0 && (
-                    <section
-                        data-testid="hosts-tree-beacon-hosts-section"
-                        className="space-y-2.5"
-                    >
-                        <div className="flex items-center gap-1.5 px-1">
-                            <Monitor className={`w-3.5 h-3.5 ${palette.hostIcon}`} />
-                            <span className={palette.sectionHeading}>
-                                Hosts ({beaconHostNodes.length})
-                            </span>
-                        </div>
-                        <div className="space-y-2.5">
-                            {beaconHostNodes.map((node) => (
+            <div className="flex-1 min-h-0 flex flex-col">
+                <section
+                    data-testid="hosts-tree-beacon-hosts-section"
+                    className="flex-1 basis-0 min-h-0 flex flex-col"
+                >
+                    <div className="px-3 pt-2.5 pb-1.5 shrink-0 flex items-center gap-1.5">
+                        <Monitor className={`w-3.5 h-3.5 ${palette.hostIcon}`} />
+                        <span className={palette.sectionHeading}>Hosts</span>
+                    </div>
+                    <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-2.5 space-y-2.5 select-text shell-scrollbar">
+                        {beaconHostNodes.length > 0 ? (
+                            beaconHostNodes.map((node) => (
                                 <HostOverviewCard
                                     key={node.key}
                                     node={node}
@@ -1031,24 +1016,46 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                                     onSelectPivot={handleSelectPivot}
                                     onClosePivot={onClosePivot}
                                 />
-                            ))}
-                        </div>
-                    </section>
-                )}
+                            ))
+                        ) : (
+                            <div
+                                data-testid={
+                                    hasActiveFilter && networkHostNodes.length === 0
+                                        ? "hosts-tree-empty-search"
+                                        : undefined
+                                }
+                                className={`py-6 px-2 text-center text-xs space-y-2 ${palette.emptyText}`}
+                            >
+                                <p>
+                                    {hasActiveFilter
+                                        ? "No matching hosts."
+                                        : "No hosts with beacons."}
+                                </p>
+                                {hasActiveFilter && networkHostNodes.length === 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setFilters(EMPTY_HOSTS_FILTERS)}
+                                        className={`text-xs font-medium underline ${palette.clearFilterBtn}`}
+                                    >
+                                        Clear filter
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </section>
 
-                {networkHostNodes.length > 0 && (
-                    <section
-                        data-testid="hosts-tree-network-hosts-section"
-                        className="space-y-2.5"
-                    >
-                        <div className="flex items-center gap-1.5 px-1">
-                            <CornerDownRight className={`w-3.5 h-3.5 ${palette.networkHostIcon}`} />
-                            <span className={palette.sectionHeading}>
-                                NetworkHosts ({networkHostNodes.length})
-                            </span>
-                        </div>
-                        <div className="space-y-2.5">
-                            {networkHostNodes.map((node) => (
+                <section
+                    data-testid="hosts-tree-network-hosts-section"
+                    className={`flex-1 basis-0 min-h-0 flex flex-col border-t ${palette.headerBorder}`}
+                >
+                    <div className="px-3 pt-2.5 pb-1.5 shrink-0 flex items-center gap-1.5">
+                        <CornerDownRight className={`w-3.5 h-3.5 ${palette.networkHostIcon}`} />
+                        <span className={palette.sectionHeading}>Discovered Hosts</span>
+                    </div>
+                    <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-2.5 space-y-2.5 select-text shell-scrollbar">
+                        {networkHostNodes.length > 0 ? (
+                            networkHostNodes.map((node) => (
                                 <HostOverviewCard
                                     key={node.key}
                                     node={node}
@@ -1063,29 +1070,23 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                                     onSelectPivot={handleSelectPivot}
                                     onClosePivot={onClosePivot}
                                 />
-                            ))}
-                        </div>
-                    </section>
-                )}
-
-                {hasActiveFilter && !hasVisibleResults && (
-                    <div
-                        data-testid="hosts-tree-empty-search"
-                        className={`py-8 px-3 text-center text-xs space-y-2 ${palette.emptyText}`}
-                    >
-                        <p>No matching hosts, shells, pivots, or PTYs.</p>
-                        <button
-                            type="button"
-                            onClick={() => setFilters(EMPTY_HOSTS_FILTERS)}
-                            className={`text-xs font-medium underline ${palette.clearFilterBtn}`}
-                        >
-                            Clear filter
-                        </button>
+                            ))
+                        ) : (
+                            <div
+                                className={`py-6 px-2 text-center text-xs ${palette.emptyText}`}
+                            >
+                                <p>
+                                    {hasActiveFilter
+                                        ? "No matching discovered hosts."
+                                        : "No discovered hosts yet."}
+                                </p>
+                            </div>
+                        )}
                     </div>
-                )}
+                </section>
             </div>
 
-            <div className={`px-3 py-1.5 border-t text-[11px] ${palette.footer}`}>
+            <div className={`px-3 py-1.5 border-t text-[11px] shrink-0 ${palette.footer}`}>
                 Select a host, shell, pivot, or PTY
             </div>
         </div>
