@@ -18,30 +18,32 @@ const FullSidebarNav = ({ currNavItem, handleSidebarMinimized }: FullSidebarNavP
     const user = data?.me;
 
     return (
-        <div className="hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:w-72 lg:flex-col">
+        <div className="hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:w-64 lg:flex-col">
             {/* Sidebar component */}
-            <div className="flex grow flex-col gap-y-5 overflow-y-auto bg-gray-900 px-6">
-                <div className=' flex flex-row justify-between'>
-                    <a href='/'>
-                        <div className="flex h-28 shrink-0 items-center gap-2">
-                            <img
-                                className="h-10 w-auto"
-                                src={logo}
-                                alt="Realm"
-                                width="40"
-                                height="40"
-                            />
-                            <div className="text-white text-3xl leading-6 font-semibold tracking-wide">Realm</div>
-                        </div>
+            <div className="flex grow flex-col gap-y-3 overflow-y-auto bg-gray-900 border-r border-gray-800 px-3 py-3 select-none">
+                <div className="flex flex-row items-center justify-between">
+                    <a href='/' aria-label="Realm" className="flex items-center gap-2 p-1 rounded-md hover:bg-gray-800 transition-colors">
+                        <img
+                            className="h-6 w-auto"
+                            src={logo}
+                            alt="Realm"
+                            width="24"
+                            height="24"
+                        />
+                        <div className="text-white text-sm leading-6 font-semibold tracking-wide">Realm</div>
                     </a>
-                    <button className='p-2 text-gray-500 -mr-4 hover:text-gray-300' onClick={() => handleSidebarMinimized(true)}>
-                        <ArrowLeftOnRectangleIcon className="h-6 w-6" />
+                    <button
+                        aria-label="Minimize"
+                        className="flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        onClick={() => handleSidebarMinimized(true)}
+                    >
+                        <ArrowLeftOnRectangleIcon className="h-5 w-5" />
                     </button>
                 </div>
                 <nav className="flex flex-1 flex-col">
-                    <ul className="flex flex-1 flex-col gap-y-7">
+                    <ul className="flex flex-1 flex-col gap-y-3">
                         <li>
-                            <ul className="-mx-4 space-y-1">
+                            <ul className="space-y-1.5">
                                 {navigation.map((item) => (
                                     <li key={item.name}>
                                         {item.internal ? (
@@ -51,10 +53,10 @@ const FullSidebarNav = ({ currNavItem, handleSidebarMinimized }: FullSidebarNavP
                                                     item.name === currNavItem
                                                         ? 'bg-gray-800 text-white'
                                                         : 'text-gray-400 hover:text-white hover:bg-gray-800',
-                                                    'group flex gap-x-3 rounded-md py-2 px-6 text-sm leading-6 font-semibold'
+                                                    'group flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors'
                                                 )}
                                             >
-                                                <item.icon className="h-6 w-6 shrink-0" aria-hidden="true" />
+                                                <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                                                 {item.name}
                                             </Link>
                                         ) : (
@@ -65,10 +67,10 @@ const FullSidebarNav = ({ currNavItem, handleSidebarMinimized }: FullSidebarNavP
                                                     item.name === currNavItem
                                                         ? 'bg-gray-800 text-white'
                                                         : 'text-gray-400 hover:text-white hover:bg-gray-800',
-                                                    'group flex gap-x-3 rounded-md py-2 px-6 text-sm leading-6 font-semibold'
+                                                    'group flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors'
                                                 )}
                                             >
-                                                <item.icon className="h-6 w-6 shrink-0" aria-hidden="true" />
+                                                <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                                                 {item.name}
                                             </a>
                                         )}
@@ -78,13 +80,13 @@ const FullSidebarNav = ({ currNavItem, handleSidebarMinimized }: FullSidebarNavP
                         </li>
                     </ul>
                 </nav>
-                <div className="mt-auto pb-4">
+                <div className="mt-auto">
                     <HStack justify="space-between">
                         <Link to="/profile" className={classNames(
                             currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
-                            'group flex items-center gap-x-4 rounded-md p-2 text-sm leading-6 font-semibold flex-1'
+                            'group flex items-center gap-x-3 rounded-md p-1.5 text-sm font-semibold transition-colors flex-1'
                         )}>
-                            <Avatar size="sm" name={user?.name || ''} src={user?.photoURL || undefined} />
+                            <Avatar size="xs" name={user?.name || ''} src={user?.photoURL || undefined} />
                             <span aria-hidden="true">{user?.name}</span>
                         </Link>
                         <NotificationBell />
