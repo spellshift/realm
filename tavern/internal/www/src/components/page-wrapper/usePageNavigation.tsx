@@ -9,7 +9,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { useAuthorization } from '../../context/AuthorizationContext';
 import { PageNavItem } from '../../utils/enums';
-import { FileTerminal, LibraryBigIcon } from 'lucide-react';
+import { FileTerminal, LibraryBigIcon, Terminal } from 'lucide-react';
 
 interface NavigationItemType {
     name: string;
@@ -26,6 +26,7 @@ export const usePageNavigation = () => {
     const navigation = useMemo(() => [
         { name: PageNavItem.dashboard, href: '/dashboard', icon: PresentationChartBarIcon, internal: true },
         { name: PageNavItem.hosts, href: '/hosts', icon: BugAntIcon, internal: true },
+        { name: PageNavItem.shells, href: '/shells', icon: Terminal, internal: true },
         { name: PageNavItem.quests, href: '/quests', icon: FileTerminal, internal: true },
         { name: PageNavItem.tomes, href: '/tomes', icon: BookOpenIcon, internal: true },
         { name: PageNavItem.assets, href: '/assets', icon: LibraryBigIcon, internal: true },

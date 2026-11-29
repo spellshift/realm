@@ -936,3 +936,49 @@ func TestRetryOnLock(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, 1, nonLockAttempts)
 }
+
+func TestClosedShellRejectsWebsocketInput(t *testing.T) {
+	env := SetupTestEnv(t)
+	defer env.Close()
+	ctx := context.Background()
+
+	url := fmt.Sprintf("%s?shell_id=%d", env.WSURL, env.Shell.ID)
+	ws, _, err := websocket.DefaultDialer.Dial(url, nil)
+	require.NoError(t, err)
+	defer ws.Close()
+
+	// Close the shell in DB
+	_, err = env.EntClient.Shell.UpdateOneID(env.Shell.ID).
+		SetClosedAt(time.Now()).
+		Save(ctx)
+	require.NoError(t, err)
+
+	// Send input on the websocket after shell closure
+	err = ws.WriteJSON(shell.WebsocketTaskInputMessage{
+		Kind:  shell.WebsocketMessageKindInput,
+		Input: "print('should fail')",
+	})
+	require.NoError(t, err)
+
+	var errMsg shell.WebsocketErrorMessage
+	ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		_, data, err := ws.ReadMessage()
+		require.NoError(t, err)
+		var generic struct {
+			Kind string `json:"kind"`
+		}
+		if err := json.Unmarshal(data, &generic); err != nil {
+			continue
+		}
+		if generic.Kind == shell.WebsocketMessageKindError {
+			require.NoError(t, json.Unmarshal(data, &errMsg))
+			break
+		}
+	}
+	require.Contains(t, errMsg.Error, "is closed")
+
+	count, err := env.EntClient.ShellTask.Query().Count(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 0, count)
+}

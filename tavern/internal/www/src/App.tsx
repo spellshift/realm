@@ -85,6 +85,10 @@ const router = createBrowserRouter([
     ]
   },
   {
+    path: "shells",
+    element: <Shell />,
+  },
+  {
     path: "shells/:shellId",
     element: <Shell />,
   },

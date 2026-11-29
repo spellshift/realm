@@ -504,6 +504,23 @@ func (h *Handler) writeMessagesFromWebsocket(ctx context.Context, session *Shell
 			}
 			sequenceID++
 
+			// Reject new input if the shell has been closed
+			latestShell, shellErr := RetryOnLock(ctx, func() (*ent.Shell, error) {
+				return h.graph.Shell.Query().
+					Where(shell.ID(sh.ID)).
+					Select(shell.FieldClosedAt).
+					Only(ctx)
+			})
+			if shellErr != nil {
+				log.ErrorContext(ctx, "failed to verify shell status", "error", shellErr)
+				errCh <- NewWebsocketErrorMessage(fmt.Errorf("failed to verify shell status: %w", shellErr))
+				continue
+			}
+			if !latestShell.ClosedAt.IsZero() {
+				errCh <- NewWebsocketErrorMessage(fmt.Errorf("shell %d is closed", sh.ID))
+				continue
+			}
+
 			// Get Creator
 			creator := auth.UserFromContext(ctx)
 			if creator == nil {

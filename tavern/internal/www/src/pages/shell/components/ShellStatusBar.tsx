@@ -14,6 +14,52 @@ import NotificationBell from "../../../components/notifications/NotificationBell
 import { ShellTaskItem } from "../hooks/useShellData";
 import { CallbackStats, computeCallbackStats } from "../hooks/useCallbackTimer";
 
+export interface StatusBarTabContext {
+  kind: "shell" | "pty" | "pivot";
+  hostName: string;
+  beaconName: string;
+  principal?: string;
+  target?: string;
+  transport?: string;
+}
+
+const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null }> = ({
+  context,
+}) => {
+  if (!context) return null;
+
+  let protocolLabel = context.transport || "Eldritch";
+  let badgeClass = "bg-purple-500/15 text-purple-300 border-purple-500/30";
+
+  if (context.kind === "pty") {
+    protocolLabel = "PTY";
+    badgeClass = "bg-cyan-500/15 text-cyan-300 border-cyan-500/30";
+  } else if (context.kind === "pivot") {
+    protocolLabel = "SSH";
+    badgeClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+  }
+
+  return (
+    <div
+      data-testid="status-bar-tab-context"
+      className="hidden md:inline-flex items-center gap-1.5 ml-1.5 pl-2 border-l border-gray-800 text-[11px] text-gray-300 truncate max-w-[420px]"
+    >
+      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none ${badgeClass}`}>
+        {protocolLabel}
+      </span>
+      <span className="text-gray-200 font-medium truncate">{context.hostName}</span>
+      <span className="text-gray-600">/</span>
+      <span className="text-gray-400 truncate">{context.beaconName}</span>
+      {context.principal && (
+        <span className="text-gray-400 truncate">({context.principal})</span>
+      )}
+      {context.kind === "pivot" && context.target && (
+        <span className="text-emerald-300 font-mono truncate">-&gt; {context.target}</span>
+      )}
+    </div>
+  );
+};
+
 interface ShellStatusBarProps {
   portalId: number | null;
   timeUntilCallback: string;
@@ -24,6 +70,7 @@ interface ShellStatusBarProps {
   connectionMessage?: string;
   isConnecting?: boolean;
   closedAt?: string | null;
+  activeTabContext?: StatusBarTabContext | null;
   queuedCount?: number;
   runningCount?: number;
   queuedTasks?: ShellTaskItem[];
@@ -289,6 +336,7 @@ const ShellStatusBar: React.FC<ShellStatusBarProps> = ({
   connectionMessage,
   isConnecting = false,
   closedAt,
+  activeTabContext,
   sessionSettingsOpen = false,
   onToggleSessionSettings,
   composerOpen = false,
@@ -398,6 +446,8 @@ const ShellStatusBar: React.FC<ShellStatusBarProps> = ({
           >
             <NotebookPen className="w-4 h-4" />
           </button>
+
+          <StatusBarTabContextBadge context={activeTabContext} />
 
           {closedAt && (
             <span className="flex items-center gap-2 text-red-400 font-semibold ml-1">

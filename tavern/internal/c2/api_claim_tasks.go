@@ -499,7 +499,10 @@ func (srv *Server) ClaimTasks(ctx context.Context, req *c2pb.ClaimTasksRequest) 
 	// Load Shell Tasks
 	shellTasks, err := srv.graph.ShellTask.Query().
 		Where(shelltask.And(
-			shelltask.HasShellWith(shell.HasBeaconWith(beacon.ID(beaconID))),
+			shelltask.HasShellWith(
+				shell.HasBeaconWith(beacon.ID(beaconID)),
+				shell.ClosedAtIsNil(),
+			),
 			shelltask.ClaimedAtIsNil(),
 		)).
 		All(ctx)

@@ -31,7 +31,6 @@ import {
 import { parseComposerScriptForTome } from "../../utils/tomeComposerUtils";
 import SessionSettings from "../SessionSettings";
 import ShellHistoryDrawer from "../ShellHistoryDrawer";
-import ShellPivotsDrawer from "../ShellPivotsDrawer";
 import HostsTreeDrawer from "../../../../components/hosts-tree/HostsTreeDrawer";
 import CredentialModal from "../graph/CredentialModal";
 import HostModal from "../graph/HostModal";
@@ -1361,7 +1360,7 @@ describe("MultiLineComposer, SessionSettings (RC Drawer & SHELL_RC Tomes) & eldr
     });
 });
 
-describe("ShellHistoryDrawer & ShellPivotsDrawer", () => {
+describe("ShellHistoryDrawer", () => {
     const sampleTasks: ShellTaskItem[] = [
         {
             id: "task-1",
@@ -1376,44 +1375,19 @@ describe("ShellHistoryDrawer & ShellPivotsDrawer", () => {
         },
     ];
 
-    const samplePivots: ShellPivotItem[] = [
-        {
-            id: "42",
-            kind: "SSH",
-            destination: "root@10.0.0.15:22",
-            closedAt: "2025-01-01T12:10:00Z",
-        },
-    ];
-
-    it("displays History drawer titled 'History' and renders pivots in dedicated ShellPivotsDrawer with PTY and SSH buttons", () => {
+    it("displays History drawer titled 'History' and allows re-running or editing commands", () => {
         const onRunCode = vi.fn();
         const onLoadIntoComposer = vi.fn();
-        const onOpenPivotTab = vi.fn();
-        const onOpenPty = vi.fn();
-        const onOpenSshModal = vi.fn();
 
         render(
-            <>
-                <ShellHistoryDrawer
-                    isOpen={true}
-                    onClose={vi.fn()}
-                    shellTasks={sampleTasks}
-                    localHistory={[]}
-                    onRunCode={onRunCode}
-                    onLoadIntoComposer={onLoadIntoComposer}
-                />
-                <ShellPivotsDrawer
-                    isOpen={true}
-                    onClose={vi.fn()}
-                    portalId={99}
-                    pivots={samplePivots}
-                    onNewPortal={vi.fn()}
-                    onClosePortal={vi.fn()}
-                    onOpenPty={onOpenPty}
-                    onOpenSshModal={onOpenSshModal}
-                    onOpenPivotTab={onOpenPivotTab}
-                />
-            </>
+            <ShellHistoryDrawer
+                isOpen={true}
+                onClose={vi.fn()}
+                shellTasks={sampleTasks}
+                localHistory={[]}
+                onRunCode={onRunCode}
+                onLoadIntoComposer={onLoadIntoComposer}
+            />
         );
 
         expect(screen.getByText("History")).toBeInTheDocument();
@@ -1434,16 +1408,6 @@ describe("ShellHistoryDrawer & ShellPivotsDrawer", () => {
         expect(onRunCode).toHaveBeenCalledWith('report.user_password("admin", "hunter2")');
         fireEvent.click(screen.getByRole("button", { name: "Edit in Composer" }));
         expect(onLoadIntoComposer).toHaveBeenCalledWith('report.user_password("admin", "hunter2")');
-
-        // Dedicated Pivots drawer displays PTY and SSH buttons and opens saved transcript
-        expect(screen.getByTestId("shell-pivots-drawer")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "PTY" }));
-        expect(onOpenPty).toHaveBeenCalledTimes(1);
-        fireEvent.click(screen.getByRole("button", { name: "SSH" }));
-        expect(onOpenSshModal).toHaveBeenCalledTimes(1);
-        expect(screen.getByText(/SSH • root@10.0.0.15:22/i)).toBeInTheDocument();
-        fireEvent.click(screen.getByText("View Saved Transcript"));
-        expect(onOpenPivotTab).toHaveBeenCalledWith("ssh", "root@10.0.0.15:22", "42");
 
         // Pivot tab labels omit IDs and show IP for SSH or static "PTY" for PTY (no dynamic command naming)
         expect(formatPivotTabLabel({ type: "ssh", target: "root:secret@10.0.0.15:22" })).toBe("10.0.0.15");

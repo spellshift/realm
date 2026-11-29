@@ -583,6 +583,208 @@ export const CREATE_SHELL_MUTATION = gql`
   }
 `;
 
+export const CLOSE_SHELL_MUTATION = gql`
+  mutation CloseShell($shellID: ID!) {
+    closeShell(shellID: $shellID) {
+      id
+      closedAt
+    }
+  }
+`;
+
+export const GET_WORKSPACE_HOSTS = gql`
+  query GetWorkspaceHosts {
+    hosts(first: 50) {
+      totalCount
+      edges {
+        node {
+          id
+          name
+          primaryIP
+          externalIP
+          platform
+          lastSeenAt
+          tags {
+            edges {
+              node {
+                id
+                name
+                kind
+              }
+            }
+          }
+          beacons {
+            totalCount
+            edges {
+              node {
+                id
+                name
+                principal
+                transport
+                lastSeenAt
+                nextSeenAt
+                interval
+                shells {
+                  edges {
+                    node {
+                      id
+                      createdAt
+                      closedAt
+                      portals {
+                        id
+                        closedAt
+                      }
+                      owner {
+                        id
+                        name
+                      }
+                      activeUsers {
+                        edges {
+                          node {
+                            id
+                            name
+                            photoURL
+                          }
+                        }
+                      }
+                      pivots {
+                        edges {
+                          node {
+                            id
+                            createdAt
+                            kind
+                            destination
+                            port
+                            closedAt
+                            data
+                          }
+                        }
+                      }
+                      shellTasks(last: 25) {
+                        edges {
+                          node {
+                            id
+                            input
+                            output
+                            error
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          credentials {
+            totalCount
+            edges {
+              node {
+                id
+                principal
+                kind
+                secret
+                createdAt
+              }
+            }
+          }
+          files(last: 15) {
+            totalCount
+            edges {
+              node {
+                id
+                path
+                size
+                owner
+                permissions
+                createdAt
+              }
+            }
+          }
+        }
+      }
+    }
+    networkHosts(first: 100) {
+      totalCount
+      edges {
+        node {
+          id
+          name
+          hostname
+          ipAddress
+          subnet
+          openPorts
+          host {
+            id
+            name
+            primaryIP
+            externalIP
+            platform
+            lastSeenAt
+            credentials {
+              totalCount
+              edges {
+                node {
+                  id
+                  principal
+                  kind
+                  secret
+                  createdAt
+                }
+              }
+            }
+          }
+          credentials {
+            totalCount
+            edges {
+              node {
+                id
+                principal
+                kind
+                secret
+                createdAt
+              }
+            }
+          }
+          networks {
+            edges {
+              node {
+                id
+                name
+                subnet
+                description
+              }
+            }
+          }
+        }
+      }
+    }
+    networks(first: 50) {
+      totalCount
+      edges {
+        node {
+          id
+          name
+          subnet
+          description
+          networkHosts {
+            edges {
+              node {
+                id
+                name
+                hostname
+                ipAddress
+                subnet
+                openPorts
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
 export const GET_SHELL_ACTIVE_USERS = gql`
   query GetShellActiveUsers($id: ID!) {
     node(id: $id) {

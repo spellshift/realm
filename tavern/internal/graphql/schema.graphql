@@ -9218,6 +9218,7 @@ type Mutation {
     # Shell
     ###
     createShell(input: CreateShellInput!): Shell! @requireRole(role: USER)
+    closeShell(shellID: ID!): Shell! @requireRole(role: USER)
 
     ###
     # Host

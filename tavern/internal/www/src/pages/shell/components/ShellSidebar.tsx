@@ -9,7 +9,7 @@ import {
   UserGroupIcon,
   WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
-import { FileTerminal, LibraryBigIcon } from "lucide-react";
+import { FileTerminal, LibraryBigIcon, Terminal } from "lucide-react";
 import logo from "../../../assets/eldrich.png";
 import { AuthorizationContext } from "../../../context/AuthorizationContext";
 import { PageNavItem } from "../../../utils/enums";
@@ -29,7 +29,7 @@ interface ShellNavigationItem {
   adminOnly?: boolean;
 }
 
-const ShellSidebar: React.FC<ShellSidebarProps> = ({ isOpen, currNavItem }) => {
+const ShellSidebar: React.FC<ShellSidebarProps> = ({ isOpen, currNavItem = PageNavItem.shells }) => {
   const authContext = useContext(AuthorizationContext);
   const user = authContext?.data?.me;
 
@@ -45,6 +45,12 @@ const ShellSidebar: React.FC<ShellSidebarProps> = ({ isOpen, currNavItem }) => {
         name: PageNavItem.hosts,
         href: "/hosts",
         icon: BugAntIcon,
+        internal: true,
+      },
+      {
+        name: PageNavItem.shells,
+        href: "/shells",
+        icon: Terminal,
         internal: true,
       },
       {
