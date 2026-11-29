@@ -121,3 +121,10 @@ type Executor interface {
 	// any execution error. Build must close both channels before returning.
 	Build(ctx context.Context, spec BuildSpec, outputCh chan<- string, errorCh chan<- string) (*BuildResult, error)
 }
+
+// MemoryAwareExecutor is optionally implemented by executors that can inspect
+// host memory to derive safe build concurrency and enforce per-build memory
+// limits.
+type MemoryAwareExecutor interface {
+	ConfigureMemoryBudget(ctx context.Context, minBuildMemBytes int64, maxConcurrency int) BuildMemoryBudget
+}

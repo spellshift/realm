@@ -137,6 +137,8 @@ poll_interval: 5
 
 Run it with `go run ./tavern builder --config /path/to/builder.yaml`. A relative `identity_file` in YAML resolves relative to the YAML file; without YAML it resolves from the working directory. `--executor docker` or `--executor local` overrides the YAML executor. Keep the saved identity file on the builder host for future starts, which do not need the enrollment token.
 
+With the Docker executor, the builder inspects the Docker host's RAM at startup, reserves `max(1 GiB, 15%)` for the host OS and daemons, derives safe build concurrency from `min_build_memory_mb` (default `4096`, capped by `max_concurrent_builds`, default `4`), and applies the resulting per-container memory limit so concurrent builds cannot exhaust host RAM. Both `max_concurrent_builds` and `min_build_memory_mb` can be overridden in `builder.yaml`.
+
 Terraform creates one stable, one-time builder enrollment token and passes it to Tavern as `REALM_BUILDER_ENROLLMENT_TOKENS`. Retrieve the raw token from the Terraform directory when you are ready to enroll a builder:
 
 ```sh
@@ -147,7 +149,7 @@ Hand one token to the builder operator through a secure channel. Set it on the b
 
 The Terraform token stays the same across applies. With a persistent database, reapplying or restarting Tavern does not make a consumed token usable again; the Terraform deployment uses MySQL for this. To enroll another builder, explicitly rotate the token with `terraform apply -var-file=deployment.tfvars -replace=random_password.builder_enrollment`, using the same variable file as the original deployment. If you supplied values through `-var` or `TF_VAR_*` instead, supply those same values during rotation. Then retrieve the new output and hand it to that builder. Rotation adds the new token to Tavern; it does not revoke an unused old token already stored in Tavern. Revoke an unused old token from Tavern's database if needed.
 
-For a manual deployment, set `REALM_BUILDER_ENROLLMENT_TOKENS` on Tavern to a comma-separated list of raw tokens. Tavern trims whitespace around each item and rejects blank items. It stores only token hashes in its database and seeds missing hashes at startup. Use a persistent database to preserve consumed-token state across restarts. Tavern's default in-memory SQLite database loses that state on restart, allowing configured tokens to be seeded again. Keep raw tokens out of logs and share each token only with its intended builder.
+For a manual deployment, set `REALM_BUILDER_ENROLLMENT_TOKENS` on Tavern to a comma-separated list of raw tokens. Tavern trims whitespace around each item and rejects blank items. It stores only token hashes in its database and seeds missing hashes at startup. Use a persistent database to preserve consumed-token state across restarts. Tavern's default temporary SQLite database loses that state on restart, allowing configured tokens to be seeded again. Keep raw tokens out of logs and share each token only with its intended builder.
 
 ### Builder VM
 
@@ -193,9 +195,10 @@ To disable the builder VM (for example when running builders elsewhere), set `bu
 |max_scale|No|The maximum number of containers to run.|
 |tavern_container_image|No|Override the default tavern image with a custom one. You can use spellshift/tavern:edge to use the latest image.|
 |builder_enabled|No|Deploy the Tavern builder VM. Set to `false` to skip builder deployment. Defaults to `true`.|
-|builder_machine_type|No|Machine type for the builder VM. Defaults to `f1-micro`.|
+|builder_machine_type|No|Machine type for the builder VM. Defaults to `e2-standard-4` (4 vCPUs, 16 GiB RAM).|
 |builder_boot_disk_image|No|Boot disk image for the builder VM (COS). Defaults to `cos-stable-121-18867-294-134`.|
-|builder_boot_disk_size|No|Boot disk size in GB for the builder VM. Defaults to `10`.|
+|builder_boot_disk_size|No|Boot disk size in GB for the builder VM. Defaults to `16`.|
+|builder_cache_disk_size|No|Size in GB of the builder's separate `pd-balanced` build-cache disk. Defaults to `50`.|
 |builder_upstream|No|Upstream Tavern URL the builder enrolls against. Defaults to the Tavern Cloud Run URL (or the OAuth domain when configured).|
 |builder_supported_targets|No|Platforms the builder compiles for. Defaults to `[linux, windows]`.|
 |builder_enrollment_token|No|Sensitive. Preset the builder enrollment token. If empty, the generated token (output `builder_enrollment_token`) is used for both Tavern and the builder VM.|
@@ -403,7 +406,7 @@ SECRETS_FILE_PATH="/tmp/secrets" go run ./tavern/
 
 ### MySQL
 
-By default, Tavern operates an in-memory SQLite database. To persist data, a MySQL backend is supported. In order to configure Tavern to use MySQL, the `MYSQL_ADDR` environment variable must be set to the `host[:port]` of the database (e.g. `127.0.0.1`, `mydb.com`, or `mydb.com:3306`). You can reference the [mysql.Config](https://pkg.go.dev/github.com/go-sql-driver/mysql#Config) for additional information about Tavern's MySQL configuration.
+By default, Tavern operates a temporary SQLite database. To persist data, a MySQL backend is supported. In order to configure Tavern to use MySQL, the `MYSQL_ADDR` environment variable must be set to the `host[:port]` of the database (e.g. `127.0.0.1`, `mydb.com`, or `mydb.com:3306`). You can reference the [mysql.Config](https://pkg.go.dev/github.com/go-sql-driver/mysql#Config) for additional information about Tavern's MySQL configuration.
 
 The following environment variables are currently supported for additional MySQL Configuration:
 
@@ -425,6 +428,8 @@ MYSQL_USER="admin" MYSQL_ADDR="127.0.0.1:3306" go run ./tavern
 ```
 
 When no value is set for `MYSQL_ADDR`, the default SQLite backend is used:
+
+Tavern creates a private SQLite file in the system temporary directory, enables WAL mode, and removes the file on graceful shutdown. The file is not reused on restart. Database pool size and connection lifetime settings apply to both SQLite and MySQL.
 
 ```sh
 MYSQL_USER="admin" go run ./tavern/
@@ -542,6 +547,8 @@ Running Tavern with the `DISABLE_DEFAULT_TOMES` environment variable set will di
 ```sh
 DISABLE_DEFAULT_TOMES=1 go run ./tavern
 ```
+
+Set `ENABLE_AUTO_AGENT_BUILDS=1` (or `true`, `yes`, or `on`, ignoring case and surrounding spaces) to automatically queue one build for each OS and format supported by a builder when it polls, using the Default build profile. Automatic queueing is off by default. Existing Default-profile build tasks count even if they failed. A manual Default build created at the same instant as the first automatic poll can produce an additional task for that OS and format; manual rebuilds remain available intentionally.
 
 ### PPROF
 

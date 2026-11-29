@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -186,16 +187,31 @@ func (cfg *Config) Connect(options ...ent.Option) (*ent.Client, error) {
 	}
 
 	var (
-		mysqlDSN = "file:ent?mode=memory&cache=shared&_fk=1&_loc=UTC"
-		driver   = "sqlite3"
+		mysqlDSN   string
+		driver     = "sqlite3"
+		sqlitePath string
 	)
 	if cfg != nil && cfg.mysqlDSN != "" {
 		mysqlDSN = cfg.mysqlDSN
 		driver = "mysql"
+	} else {
+		file, err := os.CreateTemp("", "tavern-*.sqlite")
+		if err != nil {
+			return nil, fmt.Errorf("create temporary sqlite database: %w", err)
+		}
+		sqlitePath = file.Name()
+		if err := file.Close(); err != nil {
+			os.Remove(sqlitePath)
+			return nil, fmt.Errorf("close temporary sqlite database: %w", err)
+		}
+		mysqlDSN = "file:" + sqlitePath + "?_fk=1&_loc=UTC&_journal_mode=WAL&_busy_timeout=5000"
 	}
 
 	drv, err := sql.Open(driver, mysqlDSN)
 	if err != nil {
+		if sqlitePath != "" {
+			os.Remove(sqlitePath)
+		}
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
 
@@ -214,16 +230,14 @@ func (cfg *Config) Connect(options ...ent.Option) (*ent.Client, error) {
 	if maxConnLifetime <= 10*time.Second {
 		log.Fatalf("[FATAL] %q must be greater than 10 seconds if set, got: %d", EnvDBMaxConnLifetime.Key, maxConnLifetime)
 	}
-
 	// Get the underlying sql.DB object of the driver.
 	db := drv.DB()
 	db.SetMaxIdleConns(maxIdleConns)
 	db.SetMaxOpenConns(maxOpenConns)
 	db.SetConnMaxLifetime(maxConnLifetime)
-
 	var entDriver dialect.Driver = drv
 	if driver == "sqlite3" {
-		entDriver = &utcDriver{Driver: drv}
+		entDriver = &temporarySQLiteDriver{utcDriver: &utcDriver{Driver: drv}, path: sqlitePath}
 	}
 
 	client := ent.NewClient(append(options, ent.Driver(entDriver))...)

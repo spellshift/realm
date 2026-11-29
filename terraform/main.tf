@@ -130,8 +130,8 @@ variable "builder_enabled" {
 
 variable "builder_machine_type" {
   type        = string
-  description = "Machine type for the builder compute instance (defaults to f1-micro per deployment guidance)."
-  default     = "e2-medium"
+  description = "Machine type for the builder compute instance."
+  default     = "e2-standard-4"
 }
 
 variable "builder_boot_disk_image" {

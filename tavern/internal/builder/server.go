@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	yaml "gopkg.in/yaml.v3"
@@ -20,7 +21,6 @@ import (
 	entbuilder "realm.pub/tavern/internal/ent/builder"
 	"realm.pub/tavern/internal/ent/buildtask"
 	"realm.pub/tavern/internal/logging"
-	"realm.pub/tavern/internal/namegen"
 )
 
 var serverLog = logging.For("builder.server")
@@ -78,6 +78,9 @@ func (s *Server) ClaimBuildTasks(ctx context.Context, req *builderpb.ClaimBuildT
 		serverLog.ErrorContext(ctx, "failed to update builder heartbeat",
 			"builder_id", b.ID, "error", err)
 	}
+	if autoAgentBuildsEnabled() {
+		s.queueMissingDefaultBuilds(ctx, b)
+	}
 
 	// Load unclaimed build tasks assigned to this builder
 	tasks, err := s.graph.BuildTask.Query().
@@ -116,16 +119,20 @@ func (s *Server) ClaimBuildTasks(ctx context.Context, req *builderpb.ClaimBuildT
 		}
 	}()
 
-	// Update all ClaimedAt timestamps to claim tasks
+	// Claim only tasks that are still unclaimed. Concurrent polls can both
+	// read the same task above, but only one conditional update may win.
 	taskIDs := make([]int, 0, len(tasks))
 	for _, t := range tasks {
-		_, err := client.BuildTask.UpdateOne(t).
+		affected, err := client.BuildTask.Update().
+			Where(buildtask.IDEQ(t.ID), buildtask.ClaimedAtIsNil(), buildtask.HasBuilderWith(entbuilder.ID(b.ID))).
 			SetClaimedAt(now).
 			Save(ctx)
 		if err != nil {
 			return nil, rollback(tx, fmt.Errorf("failed to update build task %d: %w", t.ID, err))
 		}
-		taskIDs = append(taskIDs, t.ID)
+		if affected == 1 {
+			taskIDs = append(taskIDs, t.ID)
+		}
 	}
 
 	// Commit the transaction
@@ -507,7 +514,7 @@ func ArtifactAssetName(targetOS c2pb.Host_Platform, targetFormat builderpb.Targe
 	profileName = strings.ReplaceAll(strings.ToLower(profileName), " ", "-")
 	osName := strings.ToLower(strings.TrimPrefix(targetOS.String(), "PLATFORM_"))
 	formatName := strings.ToLower(strings.TrimPrefix(targetFormat.String(), "TARGET_FORMAT_"))
-	return fmt.Sprintf("build/%s/%s/imix-%s-%s", osName, formatName, profileName, namegen.NewSimple())
+	return fmt.Sprintf("build/%s/%s/imix-%s-%s", osName, formatName, profileName, uuid.NewString())
 }
 
 // DownloadTome streams a tome's packaged content (tar.gz) to the builder client in chunks.
