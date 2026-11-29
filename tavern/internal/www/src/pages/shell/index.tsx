@@ -7,7 +7,7 @@ import HostsTreeDrawer from "../../components/hosts-tree/HostsTreeDrawer";
 import { isPrivilegedPrincipal } from "../../components/hosts-tree/hostsTreeUtils";
 import { AuthorizationContext } from "../../context/AuthorizationContext";
 import { FilterProvider } from "../../context/FilterContext";
-import { formatPivotTabLabel } from "./utils/networkGraphUtils";
+import { formatPivotTabLabel, isMatchingPivotTarget } from "./utils/networkGraphUtils";
 import {
   CLOSE_PIVOT_MUTATION,
   CLOSE_PORTAL_MUTATION,
@@ -29,7 +29,12 @@ import {
   NetworkHostDraft,
   WorkspaceTab,
 } from "./utils/workspaceClusterUtils";
-import { KnowledgeHostItem } from "./hooks/useShellData";
+import {
+  KnowledgeBeaconItem,
+  KnowledgeHostItem,
+  KnowledgeShellItem,
+  ShellPivotItem,
+} from "./hooks/useShellData";
 import { useShellWorkspace } from "./hooks/useShellWorkspace";
 import { useTabHotkeys } from "./hooks/useTabHotkeys";
 import { useWorkspaceData } from "./hooks/useWorkspaceData";
@@ -1189,25 +1194,6 @@ const ShellContent = () => {
     });
     return [...base, ...extras];
   }, [activeTelemetry?.networkHosts, optimisticNetworkHosts, workspaceNetworkHosts]);
-  const mergedHostShells =
-    workspaceHostShells.length > 0
-      ? workspaceHostShells
-      : activeTelemetry?.hostShells || [];
-  const mergedAllShellTasks =
-    workspaceAllShellTasks.length > 0
-      ? workspaceAllShellTasks
-      : activeTelemetry?.allShellTasks || [];
-  const mergedPivots =
-    workspacePivots.length > 0
-      ? workspacePivots
-      : activeTelemetry?.pivots || [];
-  const mergedTomes =
-    workspaceTomes.length > 0 ? workspaceTomes : activeTelemetry?.tomes || [];
-  const mergedHostBeacons =
-    workspaceCurrentHostBeacons.length > 0
-      ? workspaceCurrentHostBeacons
-      : activeTelemetry?.currentHostBeacons || [];
-
   const activePortalId = activeTelemetry?.portalId ?? activeTab?.portalId ?? null;
   const activeShellData = activeTelemetry?.shellData;
   const activeShellClosedAt = activeShellData?.node?.closedAt || activeTab?.closedAt || null;
@@ -1224,6 +1210,182 @@ const ShellContent = () => {
       ? rawTabStatus === "connecting" && !activeTab.closedAt
       : Boolean(activeTelemetry?.isConnecting);
 
+  const effectiveHostId =
+    activeShellData?.node?.beacon?.host?.id || activeTab?.hostId;
+  const effectiveHostName =
+    activeShellData?.node?.beacon?.host?.name || activeTab?.hostName;
+  const effectiveHostIp =
+    activeShellData?.node?.beacon?.host?.primaryIP || activeTab?.hostIp;
+
+  const mergedHostShells: KnowledgeShellItem[] = useMemo(() => {
+    const byId = new Map<string, KnowledgeShellItem>();
+    const addShell = (s: KnowledgeShellItem) => {
+      const id = String(s.id);
+      if (!byId.has(id)) {
+        byId.set(id, s);
+      }
+    };
+
+    for (const s of workspaceHostShells) {
+      addShell(s);
+    }
+    for (const snapshot of Object.values(telemetryByShellId)) {
+      for (const s of snapshot.hostShells || []) {
+        addShell(s);
+      }
+      const node = snapshot.shellData?.node;
+      if (node?.id && !byId.has(String(node.id))) {
+        const sId = String(node.id);
+        const hId = node.beacon?.host?.id ? String(node.beacon.host.id) : undefined;
+        addShell({
+          id: sId,
+          createdAt: node.createdAt || "",
+          closedAt: node.closedAt,
+          beaconId: node.beacon?.id ? String(node.beacon.id) : "",
+          beaconName: node.beacon?.name || `Shell #${sId}`,
+          beaconPrincipal: node.beacon?.principal,
+          beaconInterval: node.beacon?.interval,
+          beaconOnline: true,
+          isLive: !node.closedAt,
+          portalId: snapshot.portalId,
+          ownerId: node.owner?.id ? String(node.owner.id) : undefined,
+          ownerName: node.owner?.name,
+          hostId: hId,
+          hostName: node.beacon?.host?.name || node.beacon?.host?.primaryIP,
+          isCurrentHost: Boolean(effectiveHostId && hId && String(effectiveHostId) === hId),
+        });
+      }
+    }
+    for (const tab of openShellTabs) {
+      if (tab.closedAt) continue;
+      const sId = String(tab.shellId);
+      if (byId.has(sId)) continue;
+      const resolvedHostId =
+        tab.hostId && !tab.hostId.startsWith("shell-host-") ? String(tab.hostId) : effectiveHostId;
+      addShell({
+        id: sId,
+        createdAt: tab.createdAt || "",
+        closedAt: tab.closedAt,
+        beaconId: tab.beaconId || "",
+        beaconName: tab.beaconName || `Shell #${sId}`,
+        beaconPrincipal: tab.principal,
+        beaconOnline: !tab.offline,
+        isLive: true,
+        portalId: telemetryByShellId[sId]?.portalId ?? tab.portalId,
+        hostId: resolvedHostId,
+        hostName: tab.hostName,
+        isCurrentHost: Boolean(
+          effectiveHostId && resolvedHostId && String(resolvedHostId) === String(effectiveHostId)
+        ),
+      });
+    }
+
+    return Array.from(byId.values());
+  }, [effectiveHostId, openShellTabs, telemetryByShellId, workspaceHostShells]);
+
+  const mergedAllShellTasks =
+    workspaceAllShellTasks.length > 0
+      ? workspaceAllShellTasks
+      : activeTelemetry?.allShellTasks || [];
+
+  const mergedPivots: ShellPivotItem[] = useMemo(() => {
+    const byId = new Map<string, ShellPivotItem>();
+    const addPivot = (p: ShellPivotItem, fallbackShellId?: string) => {
+      if (!p?.id) return;
+      const pId = String(p.id);
+      const nextShellId = p.shellId ? String(p.shellId) : fallbackShellId;
+      const existing = byId.get(pId);
+      if (!existing) {
+        byId.set(pId, nextShellId ? { ...p, id: pId, shellId: nextShellId } : { ...p, id: pId });
+      } else if (!existing.shellId && nextShellId) {
+        byId.set(pId, { ...existing, shellId: nextShellId });
+      }
+    };
+
+    for (const p of workspacePivots) {
+      addPivot(p);
+    }
+    for (const [sId, snapshot] of Object.entries(telemetryByShellId)) {
+      for (const p of snapshot.pivots || []) {
+        addPivot(p, sId);
+      }
+    }
+
+    const currentItems = Array.from(byId.values());
+    for (const tab of openPivotTabs) {
+      if (tab.closedAt) continue;
+      const pId = tab.pivotId ? String(tab.pivotId) : "";
+      if (pId) {
+        if (!byId.has(pId)) {
+          const isPty = tab.kind === "pty";
+          const resolvedHostId =
+            tab.hostId && !tab.hostId.startsWith("shell-host-") ? String(tab.hostId) : effectiveHostId;
+          addPivot({
+            id: pId,
+            createdAt: tab.createdAt,
+            kind: isPty ? "PTY" : "SSH",
+            destination: isPty ? "pty" : tab.target || "SSH",
+            customTitle: tab.customTitle,
+            closedAt: null,
+            shellId: tab.shellId,
+            hostId: resolvedHostId,
+            hostName: tab.hostName,
+            isCurrentHost: Boolean(
+              effectiveHostId && resolvedHostId && String(resolvedHostId) === String(effectiveHostId)
+            ),
+          });
+        }
+        continue;
+      }
+
+      const isPty = tab.kind === "pty";
+      const alreadyTracked = currentItems.some((p) => {
+        if (p.closedAt) return false;
+        if (String(p.shellId || "") !== String(tab.shellId)) return false;
+        const pIsPty = String(p.kind || "").toLowerCase() === "pty";
+        if (isPty) return pIsPty;
+        return !pIsPty && isMatchingPivotTarget("ssh", tab.target, p.destination);
+      });
+      if (alreadyTracked) continue;
+
+      const resolvedHostId =
+        tab.hostId && !tab.hostId.startsWith("shell-host-") ? String(tab.hostId) : effectiveHostId;
+      addPivot({
+        id: tab.id,
+        createdAt: tab.createdAt,
+        kind: isPty ? "PTY" : "SSH",
+        destination: isPty ? "pty" : tab.target || "SSH",
+        customTitle: tab.customTitle,
+        closedAt: null,
+        shellId: tab.shellId,
+        hostId: resolvedHostId,
+        hostName: tab.hostName,
+        isCurrentHost: Boolean(
+          effectiveHostId && resolvedHostId && String(resolvedHostId) === String(effectiveHostId)
+        ),
+      });
+    }
+
+    return Array.from(byId.values());
+  }, [effectiveHostId, openPivotTabs, telemetryByShellId, workspacePivots]);
+
+  const mergedTomes =
+    workspaceTomes.length > 0 ? workspaceTomes : activeTelemetry?.tomes || [];
+
+  const mergedHostBeacons: KnowledgeBeaconItem[] = useMemo(() => {
+    const byId = new Map<string, KnowledgeBeaconItem>();
+    for (const b of workspaceCurrentHostBeacons) {
+      byId.set(String(b.id), b);
+    }
+    for (const b of activeTelemetry?.currentHostBeacons || []) {
+      const id = String(b.id);
+      if (!byId.has(id)) {
+        byId.set(id, b);
+      }
+    }
+    return Array.from(byId.values());
+  }, [activeTelemetry?.currentHostBeacons, workspaceCurrentHostBeacons]);
+
   const statusBarTabContext: StatusBarTabContext | null = useMemo(() => {
     if (!activeTab) return null;
     return {
@@ -1235,13 +1397,6 @@ const ShellContent = () => {
       transport: activeTab.transport,
     };
   }, [activeTab]);
-
-  const effectiveHostId =
-    activeShellData?.node?.beacon?.host?.id || activeTab?.hostId;
-  const effectiveHostName =
-    activeShellData?.node?.beacon?.host?.name || activeTab?.hostName;
-  const effectiveHostIp =
-    activeShellData?.node?.beacon?.host?.primaryIP || activeTab?.hostIp;
 
   return (
     <div className="shell-font-onest flex flex-col h-screen w-full overflow-hidden bg-[#11131a] text-[#d4d4d4]">
@@ -1582,7 +1737,9 @@ const ShellContent = () => {
           shellTasks={mergedAllShellTasks}
           pivots={mergedPivots.map((p) => ({
             ...p,
-            customTitle: tabs.find((t) => String(t.pivotId) === String(p.id))?.customTitle,
+            customTitle: tabs.find(
+              (t) => String(t.pivotId) === String(p.id) || t.id === String(p.id)
+            )?.customTitle,
           }))}
           currentHostId={effectiveHostId}
           currentHostName={effectiveHostName}
@@ -1594,7 +1751,15 @@ const ShellContent = () => {
           portalOpen={Boolean(activePortalId)}
           onOpenPty={handlePtyOpen}
           onSelectShell={(targetShellId) => {
-            const resolved = shellTabById.get(String(targetShellId));
+            const sId = String(targetShellId);
+            const openExisting = tabs.find(
+              (t) => t.kind === "shell" && String(t.shellId) === sId
+            );
+            if (openExisting) {
+              focusTab(openExisting.id, { revealInBar: true });
+              return;
+            }
+            const resolved = shellTabById.get(sId);
             if (resolved) {
               upsertTab(resolved, { focus: true, revealInBar: true });
             } else {
@@ -1603,6 +1768,13 @@ const ShellContent = () => {
           }}
           onCreateShellForHost={(target) => handleCreateShellOnHost(target)}
           onSelectPivot={(pivot, targetShellId) => {
+            const openExisting = tabs.find(
+              (t) => t.id === String(pivot.id) || String(t.pivotId) === String(pivot.id)
+            );
+            if (openExisting) {
+              focusTab(openExisting.id, { revealInBar: true });
+              return;
+            }
             const resolved = pivotTabById.get(String(pivot.id));
             if (resolved) {
               upsertTab(resolved, { focus: true, revealInBar: true });

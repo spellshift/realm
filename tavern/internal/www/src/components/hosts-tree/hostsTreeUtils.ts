@@ -436,9 +436,10 @@ export const buildHostsTreeSections = ({
 
     for (const h of hosts) {
         const ip = h.ipAddress || h.primaryIP || "";
+        const resolvedHostId = h.hostId || (!h.networkHostId ? h.id : undefined);
         const isCurr =
             h.isCurrentHost ||
-            Boolean(currentHostId && h.hostId && String(h.hostId) === String(currentHostId));
+            Boolean(currentHostId && resolvedHostId && String(resolvedHostId) === String(currentHostId));
         const subnet = h.subnet || formatSubnetCidr(ip);
         const subtitle = isCurr
             ? ip
@@ -448,7 +449,7 @@ export const buildHostsTreeSections = ({
 
         const hostNode = registerNode(
             {
-                hostId: h.hostId || (!h.networkHostId ? h.id : undefined),
+                hostId: resolvedHostId,
                 name: h.name || ip || h.id,
                 ip,
                 subtitle,
@@ -468,8 +469,16 @@ export const buildHostsTreeSections = ({
         if (s.hostId && keyByHostId.has(String(s.hostId))) {
             return nodeByKey.get(keyByHostId.get(String(s.hostId))!) || null;
         }
-        if (s.hostName && keyByName.has(s.hostName.trim().toLowerCase())) {
-            return nodeByKey.get(keyByName.get(s.hostName.trim().toLowerCase())!) || null;
+        if (s.hostName) {
+            const lowerName = s.hostName.trim().toLowerCase();
+            if (keyByName.has(lowerName)) {
+                return nodeByKey.get(keyByName.get(lowerName)!) || null;
+            }
+            const shortName = extractShortHostname(lowerName);
+            if (shortName && (keyByName.has(shortName) || keyByShortName.has(shortName))) {
+                const key = keyByName.get(shortName) || keyByShortName.get(shortName)!;
+                return nodeByKey.get(key) || null;
+            }
         }
         if (s.isCurrentHost) {
             return Array.from(nodeByKey.values()).find((n) => n.isCurrentHost) || null;
@@ -574,9 +583,21 @@ export const buildHostsTreeSections = ({
             let hostNode: HostTreeNode | null = null;
             if (pivot.hostId && keyByHostId.has(String(pivot.hostId))) {
                 hostNode = nodeByKey.get(keyByHostId.get(String(pivot.hostId))!) || null;
-            } else if (ownerShell) {
+            }
+            if (!hostNode && ownerShell) {
                 hostNode = resolveNodeForShell(ownerShell);
-            } else {
+            }
+            if (!hostNode && pivot.hostName) {
+                const lowerName = pivot.hostName.trim().toLowerCase();
+                const shortName = extractShortHostname(lowerName);
+                const resolvedKey =
+                    keyByName.get(lowerName) ||
+                    (shortName ? keyByName.get(shortName) || keyByShortName.get(shortName) : undefined);
+                if (resolvedKey) {
+                    hostNode = nodeByKey.get(resolvedKey) || null;
+                }
+            }
+            if (!hostNode) {
                 hostNode = currentHostNodeRef;
             }
             if (hostNode) {
@@ -654,12 +675,15 @@ export const buildHostsTreeSections = ({
             attachPivotToBeaconIfOwnedByHost(targetNode, enrichedPivot, ownerShell, isClosed);
         }
 
-        // Track outgoing pivots created from the current host's shells for Specific Host View
+        // Track outgoing pivots created from the current host's shells so the active host card displays all of its sessions
+        const ownerNode = ownerShell ? resolveNodeForShell(ownerShell) : null;
         const originatesOnCurrentHost =
             currentHostNodeRef &&
             targetNode &&
             !targetNode.isCurrentHost &&
-            ((enrichedPivot.shellId && currentHostShellIds.has(String(enrichedPivot.shellId))) ||
+            (Boolean(pivot.isCurrentHost) ||
+                ownerNode === currentHostNodeRef ||
+                (enrichedPivot.shellId && currentHostShellIds.has(String(enrichedPivot.shellId))) ||
                 (pivot.hostId &&
                     currentHostNodeRef.hostId &&
                     String(pivot.hostId) === String(currentHostNodeRef.hostId)));

@@ -956,7 +956,7 @@ export const buildUnifiedGraphData = ({
                         beaconNextSeenAt: b.nextSeenAt,
                         beaconInterval: b.interval,
                         beaconOnline,
-                        isLive: !s.closedAt && beaconOnline,
+                        isLive: !s.closedAt,
                         portalId: activePortalId,
                         activeUsers: shellActiveUsers,
                         ownerId: s.owner?.id ? String(s.owner.id) : undefined,
@@ -1003,8 +1003,8 @@ export const buildUnifiedGraphData = ({
     }
 
     hostShells.sort((a, b) => {
-        const aLive = a.isLive ?? (!a.closedAt && (a.beaconOnline ?? true));
-        const bLive = b.isLive ?? (!b.closedAt && (b.beaconOnline ?? true));
+        const aLive = !a.closedAt && (a.beaconOnline ?? true) && a.isLive !== false;
+        const bLive = !b.closedAt && (b.beaconOnline ?? true) && b.isLive !== false;
         if (aLive !== bLive) {
             return aLive ? -1 : 1;
         }

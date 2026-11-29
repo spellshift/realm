@@ -521,9 +521,14 @@ const HostOverviewCard: React.FC<{
         filterResetKey
     );
 
+    const combinedActivePivots = useMemo(
+        () => dedupePivotsById([...node.activePivots, ...node.outgoingActivePivots]),
+        [node.activePivots, node.outgoingActivePivots]
+    );
+
     const { pivotsByShellId, unmatchedActivePivots } = useMemo(
-        () => groupPivotsByShellId(node.activeShells, node.activePivots),
-        [node.activeShells, node.activePivots]
+        () => groupPivotsByShellId(node.activeShells, combinedActivePivots),
+        [node.activeShells, combinedActivePivots]
     );
 
     const visibleClosedShells = hasActiveFilter ? node.closedShells : [];
@@ -531,9 +536,10 @@ const HostOverviewCard: React.FC<{
         () =>
             dedupePivotsById([
                 ...node.closedPivots,
+                ...node.outgoingClosedPivots,
                 ...node.beacons.flatMap((beacon) => beacon.closedPivots),
             ]),
-        [node.closedPivots, node.beacons]
+        [node.closedPivots, node.outgoingClosedPivots, node.beacons]
     );
     const closedCount = visibleClosedShells.length + hostClosedPivots.length;
     const showClosedSection =
@@ -544,7 +550,7 @@ const HostOverviewCard: React.FC<{
 
     const hasChildren =
         node.activeShells.length > 0 ||
-        node.activePivots.length > 0 ||
+        combinedActivePivots.length > 0 ||
         showClosedSection;
 
     const badgeBgClass = node.isCurrentHost ? palette.currentCardBadgeBg : palette.cardBadgeBg;
@@ -956,8 +962,9 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
             onSelectShell?.(String(fallbackShell.id));
             return;
         }
-        if (node.activePivots.length > 0) {
-            handleSelectPivot(node.activePivots[0], node);
+        const fallbackPivot = node.activePivots[0] || node.outgoingActivePivots[0];
+        if (fallbackPivot) {
+            handleSelectPivot(fallbackPivot, node);
             return;
         }
         handleSelectAvailableHost(node);

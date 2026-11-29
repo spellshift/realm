@@ -202,13 +202,22 @@ export function useWorkspaceData({
   }, [rawHosts]);
 
   const currentHostNode = useMemo(() => {
-    if (activeShellData?.node?.beacon?.host) {
-      return activeShellData.node.beacon.host;
+    const shellHost = activeShellData?.node?.beacon?.host;
+    const resolvedId = shellHost?.id || activeHostId;
+    const rawMatch = resolvedId
+      ? rawHosts.find((h) => String(h.id) === String(resolvedId)) || null
+      : null;
+    if (rawMatch && shellHost) {
+      return {
+        ...shellHost,
+        ...rawMatch,
+        beacons: rawMatch.beacons || shellHost.beacons,
+        credentials: rawMatch.credentials || shellHost.credentials,
+        files: rawMatch.files || shellHost.files,
+        tags: rawMatch.tags || shellHost.tags,
+      };
     }
-    if (activeHostId) {
-      return rawHosts.find((h) => String(h.id) === String(activeHostId)) || null;
-    }
-    return null;
+    return rawMatch || shellHost || null;
   }, [activeHostId, activeShellData, rawHosts]);
 
   const currentHostTags: string[] = useMemo(() => {
