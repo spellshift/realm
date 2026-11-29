@@ -46,17 +46,17 @@ describe("RedirectorsTab", () => {
         renderTab();
         expect(screen.getByText("one.example")).toBeInTheDocument();
         expect(screen.getByText("two.example")).toBeInTheDocument();
-        expect(screen.getAllByRole("button")).toHaveLength(2);
+        expect(screen.getAllByRole("checkbox")).toHaveLength(2);
         expect(screen.getAllByText("Connection:")).toHaveLength(2);
         expect(screen.getByText("Online")).toHaveClass("text-purple-700");
         expect(screen.getByText("Offline")).toHaveClass("text-gray-500");
-        expect(screen.getByRole("button", { name: /Disable redirector for one.example, two.example/ })).toHaveClass("text-red-700");
+        expect(screen.getByRole("checkbox", { name: /Redirector for one.example, two.example/ })).toBeChecked();
         expect(query.mock.calls[0][1]).toMatchObject({ pollInterval: 30000 });
     });
 
     it("sends one deployment-level disable and refetches server state", async () => {
         renderTab();
-        fireEvent.click(screen.getByRole("button", { name: /Disable redirector/ }));
+        fireEvent.click(screen.getByRole("checkbox", { name: /Redirector for one.example/ }));
         await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ variables: { redirectorID: "9", enabled: false } })));
         await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
         const options = save.mock.calls[0][0];
@@ -68,16 +68,16 @@ describe("RedirectorsTab", () => {
         expect(updated.redirectors).toMatchObject([{ id: "9", enabled: false }, { id: "10", enabled: true }]);
     });
 
-    it("enables a disabled deployment with the normal action button", async () => {
+    it("enables a disabled deployment with the toggle", async () => {
         query.mockReturnValue({
             data: { redirectors: [{ id: "10", domains: ["offline.example"], online: false, enabled: false }] },
             loading: false,
             refetch,
         });
         renderTab();
-        const button = screen.getByRole("button", { name: /Enable redirector for offline.example/ });
-        expect(button).toHaveClass("text-gray-900");
-        fireEvent.click(button);
+        const toggle = screen.getByRole("checkbox", { name: /Redirector for offline.example/ });
+        expect(toggle).not.toBeChecked();
+        fireEvent.click(toggle);
         await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ variables: { redirectorID: "10", enabled: true } })));
     });
 
@@ -95,9 +95,9 @@ describe("RedirectorsTab", () => {
             }, { loading: false, error }];
         });
         renderTab();
-        fireEvent.click(screen.getByRole("button", { name: /Disable redirector/ }));
+        fireEvent.click(screen.getByRole("checkbox", { name: /Redirector for one.example/ }));
         await waitFor(() => expect(screen.getByText("update failed")).toBeInTheDocument());
-        expect(screen.getByRole("button", { name: /Disable redirector/ })).toBeInTheDocument();
+        expect(screen.getByRole("checkbox", { name: /Redirector for one.example/ })).toBeChecked();
         expect(refetch).not.toHaveBeenCalled();
     });
 

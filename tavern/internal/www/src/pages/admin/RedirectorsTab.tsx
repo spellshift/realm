@@ -1,6 +1,6 @@
 import { gql, useMutation, useQuery } from "@apollo/client";
+import { Switch } from "@chakra-ui/react";
 import AlertError from "../../components/tavern-base-ui/AlertError";
-import Button from "../../components/tavern-base-ui/button/Button";
 
 export const GET_REDIRECTORS = gql`
     query AdminRedirectors {
@@ -68,15 +68,13 @@ export const RedirectorsTab = () => {
                                     {redirector.online ? "Online" : "Offline"}
                                 </span>
                             </div>
-                            <Button
-                                aria-label={`${redirector.enabled ? "Disable" : "Enable"} redirector for ${redirector.domains.join(", ")}`}
-                                buttonVariant="outline"
-                                buttonStyle={{ color: redirector.enabled ? "red" : "gray", size: "sm" }}
-                                disabled={saving}
-                                onClick={() => void toggle(redirector)}
-                            >
-                                {redirector.enabled ? "Disable" : "Enable"}
-                            </Button>
+                            <Switch
+                                aria-label={`Redirector for ${redirector.domains.join(", ")}`}
+                                colorScheme="purple"
+                                isChecked={redirector.enabled}
+                                isDisabled={saving}
+                                onChange={() => void toggle(redirector)}
+                            />
                         </div>
                         <ul className="flex flex-col gap-1 break-all">
                             {redirector.domains.map((domain) => <li key={domain} className="text-gray-900">{domain}</li>)}
