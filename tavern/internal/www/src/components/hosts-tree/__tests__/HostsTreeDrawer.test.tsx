@@ -741,7 +741,9 @@ describe("HostsTreeDrawer & HostsTreeView", () => {
         expect(currentCard).toContainElement(currentShellRow);
         expect(currentShellRow).not.toHaveTextContent(/\bShell\b/);
         expect(currentShellRow).toHaveTextContent("beacon-web");
-        expect(currentShellRow).toHaveTextContent("active");
+        expect(currentShellRow).not.toHaveTextContent(/\bactive\b/i);
+        expect(currentShellRow).toHaveAttribute("data-active", "true");
+        expect(currentShellRow).toHaveClass("border-l-2", "border-l-purple-400");
         expect(screen.getByTestId("hosts-tree-shell-principal-10")).toHaveTextContent("root");
         expect(within(currentShellRow).getByAltText("alice")).toBeInTheDocument();
         expect(
@@ -1701,5 +1703,111 @@ describe("HostsTreeDrawer & HostsTreeView", () => {
         expect(screen.getByTestId("hosts-tree-host-host-h-nat-1")).toBeInTheDocument();
         expect(screen.getByTestId("hosts-tree-host-host-h-nat-2")).toBeInTheDocument();
         expect(screen.getByTestId("hosts-tree-host-host-nh-99")).toBeInTheDocument();
+    });
+
+    it("moves the currently focused session to the top of its host list and marks it with a purple left border instead of 'active' text", () => {
+        const shells = [
+            {
+                id: "s-1",
+                createdAt: "2026-01-01T10:00:00Z",
+                beaconId: "b-1",
+                beaconName: "beacon-alpha",
+                beaconPrincipal: "alice",
+                beaconOnline: true,
+                isLive: true,
+                hostId: "h-1",
+                hostName: "bastion-01",
+            },
+            {
+                id: "s-2",
+                createdAt: "2026-01-01T11:00:00Z",
+                beaconId: "b-2",
+                beaconName: "beacon-beta",
+                beaconPrincipal: "root",
+                beaconOnline: true,
+                isLive: true,
+                hostId: "h-1",
+                hostName: "bastion-01",
+            },
+        ];
+
+        const pivots = [
+            {
+                id: "piv-1",
+                kind: "SSH",
+                destination: "ops@10.0.0.5:22",
+                closedAt: null,
+                shellId: "s-1",
+                hostId: "h-1",
+            },
+            {
+                id: "piv-2",
+                kind: "PTY",
+                destination: "pty",
+                closedAt: null,
+                shellId: "s-1",
+                hostId: "h-1",
+            },
+        ];
+
+        const { rerender } = render(
+            <HostsTreeDrawer
+                isOpen={true}
+                onClose={vi.fn()}
+                hosts={sampleHosts}
+                shells={shells}
+                pivots={pivots}
+                currentHostId="h-1"
+                currentHostName="bastion-01"
+                currentHostIp="10.0.0.10"
+                currentShellId="s-2"
+            />
+        );
+
+        const currentCard = screen.getByTestId("hosts-tree-host-curr-h-1");
+        const renderedShells = Array.from(
+            currentCard.querySelectorAll('[data-testid^="hosts-tree-shell-"]:not([data-testid^="hosts-tree-shell-principal-"]):not([data-testid^="hosts-tree-shell-avatars"]):not([data-testid^="hosts-tree-shell-pivots-"])')
+        ).map((el) => el.getAttribute("data-testid"));
+
+        // s-2 was second in shells array, now moved to the top!
+        expect(renderedShells).toEqual(["hosts-tree-shell-s-2", "hosts-tree-shell-s-1"]);
+        const focusedShellRow = screen.getByTestId("hosts-tree-shell-s-2");
+        expect(focusedShellRow).not.toHaveTextContent(/\bactive\b/i);
+        expect(focusedShellRow).toHaveAttribute("data-active", "true");
+        expect(focusedShellRow).toHaveClass("border-l-2", "border-l-purple-400");
+        expect(screen.getByTestId("hosts-tree-shell-s-1")).not.toHaveClass("border-l-purple-400");
+
+        // When focus switches to piv-2 under s-1, s-1 + piv-2 move to the top and piv-2 gets the purple left border
+        rerender(
+            <HostsTreeDrawer
+                isOpen={true}
+                onClose={vi.fn()}
+                hosts={sampleHosts}
+                shells={shells}
+                pivots={pivots}
+                currentHostId="h-1"
+                currentHostName="bastion-01"
+                currentHostIp="10.0.0.10"
+                currentShellId="s-1"
+                currentPivotId="piv-2"
+            />
+        );
+
+        const reorderedShells = Array.from(
+            currentCard.querySelectorAll('[data-testid^="hosts-tree-shell-"]:not([data-testid^="hosts-tree-shell-principal-"]):not([data-testid^="hosts-tree-shell-avatars"]):not([data-testid^="hosts-tree-shell-pivots-"])')
+        ).map((el) => el.getAttribute("data-testid"));
+        expect(reorderedShells).toEqual(["hosts-tree-shell-s-1", "hosts-tree-shell-s-2"]);
+
+        const reorderedPivots = Array.from(
+            screen
+                .getByTestId("hosts-tree-shell-pivots-s-1")
+                .querySelectorAll('[data-testid^="hosts-tree-pivot-"]:not([data-testid^="hosts-tree-pivot-protocol-"])')
+        ).map((el) => el.getAttribute("data-testid"));
+        expect(reorderedPivots).toEqual(["hosts-tree-pivot-piv-2", "hosts-tree-pivot-piv-1"]);
+        expect(screen.getByTestId("hosts-tree-pivot-piv-2")).toHaveAttribute("data-active", "true");
+        expect(screen.getByTestId("hosts-tree-pivot-piv-2")).toHaveClass(
+            "border-l-2",
+            "border-l-purple-400"
+        );
     });
 });

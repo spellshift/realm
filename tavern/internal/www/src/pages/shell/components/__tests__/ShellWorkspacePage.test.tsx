@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MockedProvider } from "@apollo/client/testing";
 import { ChakraProvider } from "@chakra-ui/react";
 import { GraphQLError } from "graphql";
@@ -21,12 +21,6 @@ import {
   GET_SHELL_TOMES,
   GET_WORKSPACE_HOSTS,
 } from "../../graphql";
-import {
-  GET_BEACON_DETAIL_QUERY,
-  GET_BEACON_IDS_QUERY,
-} from "../../../host-details/beacon-tab/queries";
-import { GET_BEACON_FILTER_OPTIONS } from "../../../../components/beacon-filter-bar/constants";
-import { BeaconOrderField, OrderDirection, TableRowLimit } from "../../../../utils/enums";
 import { WORKSPACE_STORAGE_KEY } from "../../hooks/useShellWorkspace";
 import { AuthorizationContext } from "../../../../context/AuthorizationContext";
 import { PageWrapper } from "../../../../components/page-wrapper";
@@ -357,48 +351,6 @@ function renderWorkspace(
         makeWorkspaceHostsMock(),
         makeWorkspaceHostsMock(),
         makeWorkspaceHostsMock(),
-        {
-          request: {
-            query: GET_BEACON_IDS_QUERY,
-            variables: {
-              where: {},
-              first: TableRowLimit.HostRowLimit,
-              after: undefined,
-              orderBy: [{ field: BeaconOrderField.LastSeenAt, direction: OrderDirection.Desc }],
-            },
-          },
-          result: {
-            data: {
-              beacons: {
-                totalCount: 0,
-                pageInfo: {
-                  hasNextPage: false,
-                  hasPreviousPage: false,
-                  startCursor: null,
-                  endCursor: null,
-                },
-                edges: [],
-              },
-            },
-          },
-        },
-        {
-          request: {
-            query: GET_BEACON_FILTER_OPTIONS,
-            variables: {
-              groupTag: { kind: "group" },
-              serviceTag: { kind: "service" },
-            },
-          },
-          result: {
-            data: {
-              groupTags: { edges: [] },
-              serviceTags: { edges: [] },
-              beacons: { edges: [] },
-              hosts: { edges: [] },
-            },
-          },
-        },
       ];
   const mocks = [
     ...defaultWorkspaceMocks,
@@ -447,48 +399,6 @@ describe("ShellWorkspacePage integration", () => {
       makeWorkspaceHostsMock(),
       makeWorkspaceHostsMock(),
       makeWorkspaceHostsMock(),
-      {
-        request: {
-          query: GET_BEACON_IDS_QUERY,
-          variables: {
-            where: {},
-            first: TableRowLimit.HostRowLimit,
-            after: undefined,
-            orderBy: [{ field: BeaconOrderField.LastSeenAt, direction: OrderDirection.Desc }],
-          },
-        },
-        result: {
-          data: {
-            beacons: {
-              totalCount: 0,
-              pageInfo: {
-                hasNextPage: false,
-                hasPreviousPage: false,
-                startCursor: null,
-                endCursor: null,
-              },
-              edges: [],
-            },
-          },
-        },
-      },
-      {
-        request: {
-          query: GET_BEACON_FILTER_OPTIONS,
-          variables: {
-            groupTag: { kind: "group" },
-            serviceTag: { kind: "service" },
-          },
-        },
-        result: {
-          data: {
-            groupTags: { edges: [] },
-            serviceTags: { edges: [] },
-            beacons: { edges: [] },
-            hosts: { edges: [] },
-          },
-        },
-      },
       { request: { query: GET_SHELL_TOMES }, result: { data: { tomes: { edges: [] } } } },
     ];
 
@@ -622,6 +532,11 @@ describe("ShellWorkspacePage integration", () => {
 
     expect(screen.getByTestId("shell-instance-shell-42")).toBeInTheDocument();
     expect(screen.getByTestId("pivot-instance-pivot-99")).toHaveClass("hidden");
+    expect(
+      within(screen.getByTestId("status-bar-tab-context")).getByRole("link", {
+        name: "web-01",
+      })
+    ).toHaveAttribute("href", "/hosts/10");
 
     // Navigate via external link to /shells/77 -> adds db-02 without clearing web-01 or pivot-99!
     fireEvent.click(screen.getByText("Open Link Shell 77"));
@@ -632,6 +547,11 @@ describe("ShellWorkspacePage integration", () => {
     await waitFor(() => {
       expect(screen.getByTestId("host-cluster-toggle-10")).toBeInTheDocument();
       expect(screen.getByTestId("host-cluster-toggle-20")).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId("status-bar-tab-context")).getByRole("link", {
+          name: "db-02",
+        })
+      ).toHaveAttribute("href", "/hosts/20");
     });
     // Background shell-42 stays mounted cleanly via CSS hidden
     expect(screen.getByTestId("shell-instance-shell-42")).toHaveClass("hidden");
@@ -654,7 +574,7 @@ describe("ShellWorkspacePage integration", () => {
     expect(screen.getByTestId("pivot-instance-pivot-99")).toBeInTheDocument();
   });
 
-  it("launches a new shell from /shells empty landing page by clicking anywhere on a BeaconsTable row", async () => {
+  it("launches a new shell from /shells empty landing page via + launcher", async () => {
     let createShellCalled = false;
     const createShellMock = {
       request: { query: CREATE_SHELL_MUTATION, variables: { beaconId: "301" } },
@@ -708,94 +628,12 @@ describe("ShellWorkspacePage integration", () => {
       },
     };
 
-    const beaconIdsMock = {
-      request: {
-        query: GET_BEACON_IDS_QUERY,
-        variables: {
-          where: {},
-          first: TableRowLimit.HostRowLimit,
-          after: undefined,
-          orderBy: [{ field: BeaconOrderField.LastSeenAt, direction: OrderDirection.Desc }],
-        },
-      },
-      result: {
-        data: {
-          beacons: {
-            totalCount: 1,
-            pageInfo: {
-              hasNextPage: false,
-              hasPreviousPage: false,
-              startCursor: null,
-              endCursor: null,
-            },
-            edges: [{ node: { id: "301" } }],
-          },
-        },
-      },
-    };
-
-    const beaconDetailMock = {
-      request: { query: GET_BEACON_DETAIL_QUERY, variables: { id: "301" } },
-      result: {
-        data: {
-          beacons: {
-            totalCount: 1,
-            pageInfo: {
-              hasNextPage: false,
-              hasPreviousPage: false,
-              startCursor: null,
-              endCursor: null,
-            },
-            edges: [
-              {
-                node: {
-                  id: "301",
-                  name: "beacon-edge",
-                  principal: "www-data",
-                  interval: 60,
-                  lastSeenAt: "2099-01-01T00:00:00Z",
-                  transport: "TRANSPORT_HTTP1",
-                  host: {
-                    id: "30",
-                    name: "edge-03",
-                    primaryIP: "10.1.0.30",
-                    platform: "PLATFORM_LINUX",
-                  },
-                },
-              },
-            ],
-          },
-        },
-      },
-    };
-
-    const filterOptionsMock = {
-      request: {
-        query: GET_BEACON_FILTER_OPTIONS,
-        variables: {
-          groupTag: { kind: "group" },
-          serviceTag: { kind: "service" },
-        },
-      },
-      result: {
-        data: {
-          groupTags: { edges: [] },
-          serviceTags: { edges: [] },
-          beacons: { edges: [] },
-          hosts: { edges: [] },
-        },
-      },
-    };
-
     renderWorkspace(
       "/shells",
       [
         hostsWithoutExistingShellMock,
         hostsWithoutExistingShellMock,
         hostsWithoutExistingShellMock,
-        beaconIdsMock,
-        beaconDetailMock,
-        filterOptionsMock,
         createShellMock,
         ...makeShellQueryMocks("88", "30", "edge-03", "301", "beacon-edge"),
       ],
@@ -803,9 +641,15 @@ describe("ShellWorkspacePage integration", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("beacon-edge")).toBeInTheDocument();
+      expect(screen.getByText("Open a new shell")).toBeInTheDocument();
+      expect(screen.getByTestId("landing-open-launcher-btn")).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByText("beacon-edge"));
+    fireEvent.click(screen.getByTestId("landing-open-launcher-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("launcher-item-301")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("launcher-item-301"));
 
     await waitFor(() => {
       expect(createShellCalled).toBe(true);

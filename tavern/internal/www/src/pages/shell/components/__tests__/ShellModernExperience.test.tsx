@@ -1903,6 +1903,95 @@ describe("Access Drawer (HostsTreeDrawer) & SshConnectionModal", () => {
         expect(onConnect).toHaveBeenCalledWith("deploy@10.0.0.20:22", "cred-ssh-key-2", "SSH");
     });
 
+    it("keeps Pivot modal inline credential editor open across background hosts poll updates and saves on Enter", async () => {
+        const onClose = vi.fn();
+        const onConnect = vi.fn();
+        const onCredentialCreated = vi.fn();
+
+        const createInlineCredMock = {
+            request: {
+                query: CREATE_CREDENTIAL_MUTATION,
+                variables: {
+                    input: {
+                        principal: "polluser",
+                        secret: "PollPass123!",
+                        kind: "KIND_PASSWORD",
+                        hostID: "h-2",
+                        networkHostIDs: ["nh-2"],
+                    },
+                },
+            },
+            result: {
+                data: {
+                    createCredential: {
+                        id: "cred-poll-survive",
+                        principal: "polluser",
+                        kind: "KIND_PASSWORD",
+                        secret: "PollPass123!",
+                        createdAt: "2026-01-01T00:00:00Z",
+                    },
+                },
+            },
+        };
+
+        const { rerender } = render(
+            <MockedProvider mocks={[createInlineCredMock]} addTypename={false}>
+                <SshConnectionModal
+                    isOpen={true}
+                    onClose={onClose}
+                    onConnect={onConnect}
+                    initialTarget="10.0.0.20:22"
+                    initialHostId="h-2"
+                    credentials={[]}
+                    hosts={[...sampleHosts]}
+                    onCredentialCreated={onCredentialCreated}
+                />
+            </MockedProvider>
+        );
+
+        fireEvent.click(screen.getByTestId("ssh-add-credential-button"));
+        expect(screen.getByTestId("ssh-inline-credential-editor")).toBeInTheDocument();
+
+        const principalInput = screen.getByLabelText("New credential principal") as HTMLInputElement;
+        const secretInput = screen.getByLabelText("New credential secret") as HTMLInputElement;
+        fireEvent.change(principalInput, { target: { value: "polluser" } });
+
+        // Simulate background workspace poll returning new hosts array reference
+        rerender(
+            <MockedProvider mocks={[createInlineCredMock]} addTypename={false}>
+                <SshConnectionModal
+                    isOpen={true}
+                    onClose={onClose}
+                    onConnect={onConnect}
+                    initialTarget="10.0.0.20:22"
+                    initialHostId="h-2"
+                    credentials={[]}
+                    hosts={sampleHosts.map((h) => ({ ...h }))}
+                    onCredentialCreated={onCredentialCreated}
+                />
+            </MockedProvider>
+        );
+
+        // Inline credential editor remains open and preserves typed value
+        expect(screen.getByTestId("ssh-inline-credential-editor")).toBeInTheDocument();
+        expect(principalInput.value).toBe("polluser");
+
+        fireEvent.change(secretInput, { target: { value: "PollPass123!" } });
+        fireEvent.keyDown(secretInput, { key: "Enter" });
+
+        await waitFor(() => {
+            expect(onCredentialCreated).toHaveBeenCalledWith(
+                expect.objectContaining({ id: "cred-poll-survive", principal: "polluser" }),
+                "h-2"
+            );
+        });
+        expect(onConnect).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        expect((screen.getByLabelText("Target") as HTMLInputElement).value).toBe(
+            "polluser@10.0.0.20:22"
+        );
+    });
+
     it("does not close the Access drawer when ShellWalkthrough is closed or re-rendered", () => {
         const onCloseAccessDrawer = vi.fn();
         const { rerender } = render(

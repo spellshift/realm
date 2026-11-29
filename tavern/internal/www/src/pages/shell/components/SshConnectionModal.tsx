@@ -1,4 +1,4 @@
-import React, { Fragment, useContext, useEffect, useMemo, useState } from "react";
+import React, { Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getApolloContext } from "@apollo/client";
 import { Dialog, Transition } from "@headlessui/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
@@ -295,14 +295,43 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
     const [isSavingCred, setIsSavingCred] = useState(false);
     const [credSaveError, setCredSaveError] = useState<string | null>(null);
 
+    const prevInitRef = useRef<{
+        isOpen: boolean;
+        initialTarget: string;
+        initialCredentialId: string;
+        initialHostId: string;
+    }>({
+        isOpen: false,
+        initialTarget: "",
+        initialCredentialId: "",
+        initialHostId: "",
+    });
+    const latestHostsRef = useRef(hosts);
+    latestHostsRef.current = hosts;
+
     useEffect(() => {
-        if (!isOpen) {
+        const prev = prevInitRef.current;
+        const openedNow = isOpen && !prev.isOpen;
+        const initialInputsChanged =
+            isOpen &&
+            (prev.initialTarget !== initialTarget ||
+                prev.initialCredentialId !== initialCredentialId ||
+                prev.initialHostId !== initialHostId);
+
+        prevInitRef.current = {
+            isOpen,
+            initialTarget,
+            initialCredentialId,
+            initialHostId,
+        };
+
+        if (!openedNow && !initialInputsChanged) {
             return;
         }
         const parsed = parseSshTarget(initialTarget);
         const { host } = splitHostAndPort(parsed.hostPort);
         const matchedInitialHost = initialHostId
-            ? hosts.find((h) => String(h.id) === String(initialHostId)) || null
+            ? latestHostsRef.current.find((h) => String(h.id) === String(initialHostId)) || null
             : null;
         const resolvedIp =
             host ||
@@ -323,7 +352,7 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
         setNewCredKind("KIND_PASSWORD");
         setNewCredSecret("");
         setCredSaveError(null);
-    }, [isOpen, initialTarget, initialCredentialId, initialHostId, hosts]);
+    }, [isOpen, initialTarget, initialCredentialId, initialHostId]);
 
     const selectedHost = useMemo(
         () => hosts.find((h) => h.id === selectedHostId) || null,
@@ -618,6 +647,7 @@ const SshConnectionModal: React.FC<SshConnectionModalProps> = ({
                                     Pivot
                                 </Dialog.Title>
                                 <button
+                                    type="button"
                                     onClick={handleClose}
                                     className="text-gray-400 hover:text-white transition-colors"
                                 >

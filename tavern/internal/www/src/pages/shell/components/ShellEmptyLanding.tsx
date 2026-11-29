@@ -1,87 +1,115 @@
-import React, { useEffect, useState } from "react";
-import { Search } from "lucide-react";
-import { VirtualizedTableWrapper } from "../../../components/tavern-base-ui/virtualized-table";
-import { BeaconNode } from "../../../utils/interfacesQuery";
-import { BeaconsTable } from "../../host-details/beacon-tab/BeaconsTable";
-import { useBeaconIds } from "../../host-details/beacon-tab/useBeaconIds";
+import React, { useEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
+import { KnowledgeHostItem, KnowledgeShellItem, ShellPivotItem } from "../hooks/useShellData";
+import { LauncherBeaconOption, NetworkHostDraft } from "../utils/workspaceClusterUtils";
+import NewTabLauncherPopover from "./NewTabLauncherPopover";
+import ShellTooltip from "./ShellTooltip";
 
 export interface ShellEmptyLandingProps {
-  onSelectBeacon: (beacon: BeaconNode) => void;
+  options?: LauncherBeaconOption[];
+  pivotHosts?: KnowledgeHostItem[];
+  hostShells?: KnowledgeShellItem[];
+  pivots?: ShellPivotItem[];
+  openShellIds?: Set<string>;
+  onSelectBeacon: (option: LauncherBeaconOption) => void;
+  onSelectPty?: (option: LauncherBeaconOption) => void;
+  onSelectPivotHost?: (host: KnowledgeHostItem) => void;
+  onCreateNetworkHost?: (draft: NetworkHostDraft) => void;
 }
 
+const EMPTY_OPEN_SHELL_IDS = new Set<string>();
+
 const ShellEmptyLanding: React.FC<ShellEmptyLandingProps> = ({
+  options = [],
+  pivotHosts = [],
+  hostShells = [],
+  pivots = [],
+  openShellIds = EMPTY_OPEN_SHELL_IDS,
   onSelectBeacon,
+  onSelectPty,
+  onSelectPivotHost,
+  onCreateNetworkHost,
 }) => {
-  const [searchInput, setSearchInput] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [launcherOpen, setLauncherOpen] = useState(false);
+  const [launcherPos, setLauncherPos] = useState({ left: 8, top: 36 });
+  const plusBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (!trimmed) {
-      setSearchQuery("");
-      return;
-    }
-    const timer = setTimeout(() => {
-      setSearchQuery(trimmed);
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
+    if (!launcherOpen || !plusBtnRef.current) return;
+    const rect = plusBtnRef.current.getBoundingClientRect();
+    const maxW = typeof window !== "undefined" ? window.innerWidth : 1200;
+    const centeredLeft = rect.left > 0 ? rect.left + rect.width / 2 - 176 : 8;
+    setLauncherPos({
+      left: Math.max(8, Math.min(centeredLeft, Math.max(8, maxW - 360))),
+      top: Math.max(36, rect.bottom + 8),
+    });
+  }, [launcherOpen]);
 
-  const {
-    data,
-    beaconIds,
-    initialLoading,
-    error,
-    hasMore,
-    loadMore,
-  } = useBeaconIds(undefined, {
-    applyFilters: true,
-    searchQuery,
-    pollInterval: 5000,
-  });
+  useEffect(() => {
+    if (!launcherOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLauncherOpen(false);
+      }
+    };
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest("[data-testid='new-tab-launcher-popover']") ||
+        target.closest("[data-testid='landing-open-launcher-btn']")
+      ) {
+        return;
+      }
+      setLauncherOpen(false);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handlePointerDown);
+    };
+  }, [launcherOpen]);
 
   return (
     <div
       data-testid="shell-empty-landing"
-      className="flex-1 overflow-y-auto bg-[#11131a] text-gray-200 px-6 py-8 md:px-10 md:py-10"
+      className="flex-1 flex items-center justify-center bg-[#11131a] text-gray-200 px-6"
     >
-      <div className="max-w-5xl mx-auto space-y-6">
-        <div className="max-w-2xl mx-auto">
-          <div className="relative">
-            <Search className="w-5 h-5 text-gray-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              data-testid="landing-beacon-search"
-              aria-label="Search hosts or beacons"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search hosts, IPs, beacons, or principals..."
-              className="w-full pl-12 pr-4 py-3.5 rounded-xl bg-[#171b24] border border-gray-800 text-sm text-gray-100 placeholder-gray-500 focus:outline-none focus:border-purple-500/70 transition-colors"
-            />
-          </div>
-        </div>
-
-        <VirtualizedTableWrapper
-          theme="dark"
-          title="Beacons"
-          totalItems={data?.beacons?.totalCount}
-          loading={initialLoading}
-          error={error}
-          showFiltering={true}
-          table={
-            <BeaconsTable
-              beaconIds={beaconIds}
-              hasMore={hasMore}
-              onLoadMore={loadMore}
-              theme="dark"
-              showHost={true}
-              showActions={false}
-              height="calc(100vh - 250px)"
-              onBeaconClick={onSelectBeacon}
-            />
-          }
-        />
+      <div className="inline-flex items-center gap-2.5 text-sm text-gray-400">
+        <span>Open a new shell</span>
+        <ShellTooltip label="New tab" placement="bottom">
+          <button
+            ref={plusBtnRef}
+            type="button"
+            data-testid="landing-open-launcher-btn"
+            aria-label="Open a new shell"
+            aria-expanded={launcherOpen}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setLauncherOpen((prev) => !prev)}
+            className="shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-md border border-gray-700/80 bg-[#171b24] text-gray-300 hover:text-white hover:bg-gray-800 hover:border-gray-600 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </ShellTooltip>
       </div>
+
+      <NewTabLauncherPopover
+        isOpen={launcherOpen}
+        options={options}
+        pivotHosts={pivotHosts}
+        hostShells={hostShells}
+        pivots={pivots}
+        openShellIds={openShellIds}
+        position={launcherPos}
+        onClose={() => setLauncherOpen(false)}
+        onSelectBeacon={onSelectBeacon}
+        onSelectPty={onSelectPty}
+        onSelectPivotHost={onSelectPivotHost}
+        onCreateNetworkHost={onCreateNetworkHost}
+      />
     </div>
   );
 };

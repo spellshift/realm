@@ -74,6 +74,7 @@ interface ThemePalette {
     currentCard: string;
     sectionHeading: string;
     rowHover: string;
+    activeRow: string;
     rowTitle: string;
     rowSubtitle: string;
     hostIcon: string;
@@ -112,6 +113,7 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
             "rounded-lg border border-[#252d3d] border-l-2 border-l-purple-400 bg-[#151a27] pl-[11px] pr-3 py-2.5 space-y-2 transition-colors hover:border-[#374151] hover:border-l-purple-400 hover:bg-[#191f2d]",
         sectionHeading: "text-[11px] font-semibold uppercase tracking-wider text-gray-400",
         rowHover: "hover:bg-gray-800/70",
+        activeRow: "border border-[#2a3245] border-l-2 border-l-purple-400 bg-[#181e2c] pl-[6px] pr-2",
         rowTitle: "text-gray-100",
         rowSubtitle: "text-gray-400",
         hostIcon: "text-gray-400",
@@ -148,6 +150,7 @@ const THEME_PALETTES: Record<HostsTreeTheme, ThemePalette> = {
             "rounded-lg border border-gray-200 border-l-2 border-l-purple-600 bg-purple-50/40 pl-[11px] pr-3 py-2.5 space-y-2 transition-colors hover:border-gray-300 hover:border-l-purple-600",
         sectionHeading: "text-[11px] font-semibold uppercase tracking-wider text-gray-500",
         rowHover: "hover:bg-gray-200/60",
+        activeRow: "border border-purple-200 border-l-2 border-l-purple-600 bg-purple-50/70 pl-[6px] pr-2",
         rowTitle: "text-gray-900",
         rowSubtitle: "text-gray-500",
         hostIcon: "text-gray-600",
@@ -252,11 +255,12 @@ const HostRowOpenPtyButton: React.FC<{
 const PivotTreeItemRow: React.FC<{
     pivot: ShellPivotItem;
     closed?: boolean;
+    isCurrent?: boolean;
     isClosing?: boolean;
     palette: ThemePalette;
     onClick: () => void;
     onClosePivot?: () => void;
-}> = ({ pivot, closed = false, isClosing = false, palette, onClick, onClosePivot }) => {
+}> = ({ pivot, closed = false, isCurrent = false, isClosing = false, palette, onClick, onClosePivot }) => {
     const isPty = String(pivot.kind || "").toLowerCase() === "pty";
     const protocolLabel = String(pivot.kind || "SSH").trim().toUpperCase() || "SSH";
     const label = formatPivotTabLabel({
@@ -304,10 +308,15 @@ const PivotTreeItemRow: React.FC<{
         </span>
     );
 
+    const isActiveRow = !closed && isCurrent;
+
     if (!closed && onClosePivot) {
         return (
             <div
-                className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-md text-xs transition-colors ${palette.rowHover}`}
+                data-active={isActiveRow ? "true" : undefined}
+                className={`w-full flex items-center justify-between gap-1.5 py-1 rounded-md text-xs transition-colors ${palette.rowHover} ${
+                    isActiveRow ? palette.activeRow : "px-2"
+                }`}
             >
                 <button
                     type="button"
@@ -344,8 +353,11 @@ const PivotTreeItemRow: React.FC<{
         <button
             type="button"
             data-testid={closed ? `hosts-tree-closed-pivot-${pivot.id}` : `hosts-tree-pivot-${pivot.id}`}
+            data-active={isActiveRow ? "true" : undefined}
             onClick={onClick}
-            className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md text-left text-xs transition-colors ${palette.rowHover}`}
+            className={`w-full flex items-center justify-between gap-2 py-1 rounded-md text-left text-xs transition-colors ${palette.rowHover} ${
+                isActiveRow ? palette.activeRow : "px-2"
+            }`}
         >
             {content}
             {closed && (
@@ -372,13 +384,17 @@ const ShellTreeItemRow: React.FC<{
         : showPrincipal && hasPrincipal
           ? null
           : shell.beaconPrincipal || (closed ? "Closed" : "Active");
+    const isActiveRow = !closed && isCurrent;
 
     return (
         <button
             type="button"
             data-testid={closed ? `hosts-tree-closed-shell-${shell.id}` : `hosts-tree-shell-${shell.id}`}
+            data-active={isActiveRow ? "true" : undefined}
             onClick={() => onSelectShell(shell)}
-            className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md text-left text-xs transition-colors ${palette.rowHover}`}
+            className={`w-full flex items-center justify-between gap-2 py-1 rounded-md text-left text-xs transition-colors ${palette.rowHover} ${
+                isActiveRow ? palette.activeRow : "px-2"
+            }`}
         >
             <span className="flex items-center gap-1.5 min-w-0">
                 <Terminal
@@ -403,9 +419,6 @@ const ShellTreeItemRow: React.FC<{
             </span>
             <span className="flex items-center gap-2 shrink-0">
                 <ActiveUsersAvatars users={shell.activeUsers} ringClass={palette.avatarRing} />
-                {!closed && isCurrent && (
-                    <span className={`text-[11px] ${palette.itemMeta}`}>active</span>
-                )}
                 {closed && (
                     <span className={`inline-flex items-center justify-center leading-none pt-[2px] pb-[1.5px] px-1.5 text-[10px] font-medium rounded ${palette.transcriptTag}`}>
                         Transcript
@@ -488,6 +501,7 @@ const HostOverviewCard: React.FC<{
     node: HostTreeNode;
     isNetworkHost?: boolean;
     currentShellId?: string;
+    currentPivotId?: string;
     hasActiveFilter: boolean;
     filterResetKey: string;
     showOpenPtyButton?: boolean;
@@ -503,6 +517,7 @@ const HostOverviewCard: React.FC<{
     node,
     isNetworkHost = false,
     currentShellId,
+    currentPivotId,
     hasActiveFilter,
     filterResetKey,
     showOpenPtyButton = false,
@@ -530,6 +545,43 @@ const HostOverviewCard: React.FC<{
         () => groupPivotsByShellId(node.activeShells, combinedActivePivots),
         [node.activeShells, combinedActivePivots]
     );
+
+    const orderedActiveShells = useMemo(() => {
+        if (node.activeShells.length <= 1) {
+            return node.activeShells;
+        }
+        const isFocusedShell = (shell: KnowledgeShellItem) => {
+            if (currentPivotId) {
+                const shellPivots = pivotsByShellId.get(String(shell.id)) || [];
+                if (shellPivots.some((p) => String(p.id) === String(currentPivotId))) {
+                    return true;
+                }
+            }
+            return Boolean(currentShellId && String(shell.id) === String(currentShellId));
+        };
+        return [...node.activeShells].sort((a, b) => {
+            const aFocused = isFocusedShell(a);
+            const bFocused = isFocusedShell(b);
+            if (aFocused !== bFocused) {
+                return aFocused ? -1 : 1;
+            }
+            return 0;
+        });
+    }, [node.activeShells, currentShellId, currentPivotId, pivotsByShellId]);
+
+    const orderedUnmatchedActivePivots = useMemo(() => {
+        if (!currentPivotId || unmatchedActivePivots.length <= 1) {
+            return unmatchedActivePivots;
+        }
+        return [...unmatchedActivePivots].sort((a, b) => {
+            const aFocused = String(a.id) === String(currentPivotId);
+            const bFocused = String(b.id) === String(currentPivotId);
+            if (aFocused !== bFocused) {
+                return aFocused ? -1 : 1;
+            }
+            return 0;
+        });
+    }, [unmatchedActivePivots, currentPivotId]);
 
     const visibleClosedShells = hasActiveFilter ? node.closedShells : [];
     const hostClosedPivots = useMemo(
@@ -599,14 +651,29 @@ const HostOverviewCard: React.FC<{
                 <div
                     className={`ml-3 pl-2.5 border-l ${palette.branchLine} space-y-1.5`}
                 >
-                    {node.activeShells.map((shell) => {
-                        const shellPivots = pivotsByShellId.get(String(shell.id)) || [];
+                    {orderedActiveShells.map((shell) => {
+                        const rawShellPivots = pivotsByShellId.get(String(shell.id)) || [];
+                        const shellPivots =
+                            currentPivotId && rawShellPivots.length > 1
+                                ? [...rawShellPivots].sort((a, b) => {
+                                      const aFocused = String(a.id) === String(currentPivotId);
+                                      const bFocused = String(b.id) === String(currentPivotId);
+                                      return aFocused === bFocused ? 0 : aFocused ? -1 : 1;
+                                  })
+                                : rawShellPivots;
+                        const hasFocusedChildPivot = Boolean(
+                            currentPivotId &&
+                                shellPivots.some((p) => String(p.id) === String(currentPivotId))
+                        );
                         return (
                             <div key={`shell-${shell.id}`} className="space-y-1">
                                 <ShellTreeItemRow
                                     shell={shell}
                                     isCurrent={Boolean(
-                                        currentShellId && String(shell.id) === String(currentShellId)
+                                        !hasFocusedChildPivot &&
+                                            !currentPivotId &&
+                                            currentShellId &&
+                                            String(shell.id) === String(currentShellId)
                                     )}
                                     showPrincipal={true}
                                     palette={palette}
@@ -621,6 +688,10 @@ const HostOverviewCard: React.FC<{
                                             <PivotTreeItemRow
                                                 key={`pivot-${pivot.id}`}
                                                 pivot={pivot}
+                                                isCurrent={Boolean(
+                                                    currentPivotId &&
+                                                        String(pivot.id) === String(currentPivotId)
+                                                )}
                                                 isClosing={closingPivotIds.includes(String(pivot.id))}
                                                 palette={palette}
                                                 onClick={() =>
@@ -637,10 +708,13 @@ const HostOverviewCard: React.FC<{
                         );
                     })}
 
-                    {unmatchedActivePivots.map((pivot) => (
+                    {orderedUnmatchedActivePivots.map((pivot) => (
                         <PivotTreeItemRow
                             key={`pivot-${pivot.id}`}
                             pivot={pivot}
+                            isCurrent={Boolean(
+                                currentPivotId && String(pivot.id) === String(currentPivotId)
+                            )}
                             isClosing={closingPivotIds.includes(String(pivot.id))}
                             palette={palette}
                             onClick={() => onSelectPivot(pivot, node)}
@@ -730,6 +804,7 @@ export interface HostsTreeViewProps {
     currentHostName?: string;
     currentHostIp?: string;
     currentShellId?: string;
+    currentPivotId?: string;
     currentUserId?: string;
     currentUserName?: string;
     portalOpen?: boolean;
@@ -758,6 +833,7 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
     currentHostName,
     currentHostIp,
     currentShellId,
+    currentPivotId,
     currentUserId,
     currentUserName,
     portalOpen = false,
@@ -1002,6 +1078,7 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                                     node={node}
                                     isNetworkHost={false}
                                     currentShellId={currentShellId}
+                                    currentPivotId={currentPivotId}
                                     hasActiveFilter={hasActiveFilter}
                                     filterResetKey={filterResetKey}
                                     showOpenPtyButton={
@@ -1105,6 +1182,7 @@ export const HostsTreeView: React.FC<HostsTreeViewProps> = ({
                                     node={node}
                                     isNetworkHost={true}
                                     currentShellId={currentShellId}
+                                    currentPivotId={currentPivotId}
                                     hasActiveFilter={hasActiveFilter}
                                     filterResetKey={filterResetKey}
                                     closingPivotIds={closingPivotIds}

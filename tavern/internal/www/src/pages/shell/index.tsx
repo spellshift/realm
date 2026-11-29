@@ -109,7 +109,6 @@ const ShellContent = () => {
   >({});
   const [closingTabIds, setClosingTabIds] = useState<string[]>([]);
   const [closingPivotIds, setClosingPivotIds] = useState<string[]>([]);
-  const [launchingBeaconId, setLaunchingBeaconId] = useState<string | null>(null);
   const [pendingPortalUpgradeShells, setPendingPortalUpgradeShells] = useState<
     Record<string, WorkspaceTab>
   >({});
@@ -597,7 +596,6 @@ const ShellContent = () => {
         });
         return;
       }
-      setLaunchingBeaconId(String(beaconId));
       try {
         const response = await createShellMutation({ variables: { beaconId } });
         const newShellId = response.data?.createShell?.id;
@@ -637,8 +635,6 @@ const ShellContent = () => {
           duration: 5000,
           isClosable: true,
         });
-      } finally {
-        setLaunchingBeaconId(null);
       }
     },
     [createShellMutation, refetchWorkspace, toast, upsertTab]
@@ -709,7 +705,6 @@ const ShellContent = () => {
           : undefined) ?? option.existingPortalId;
 
       if (!targetShellId) {
-        setLaunchingBeaconId(String(option.beaconId));
         try {
           const response = await createShellMutation({
             variables: { beaconId: option.beaconId },
@@ -730,8 +725,6 @@ const ShellContent = () => {
             isClosable: true,
           });
           return;
-        } finally {
-          setLaunchingBeaconId(null);
         }
       }
 
@@ -1430,15 +1423,35 @@ const ShellContent = () => {
 
   const statusBarTabContext: StatusBarTabContext | null = useMemo(() => {
     if (!activeTab) return null;
+    const shellNodeHostId =
+      activeShellData?.node &&
+      String(activeShellData.node.id || "") === String(activeTab.shellId)
+        ? activeShellData.node.beacon?.host?.id
+        : undefined;
+    const candidateHostId =
+      (shellNodeHostId ? String(shellNodeHostId) : undefined) ||
+      (activeTab.hostId && !String(activeTab.hostId).startsWith("shell-host-")
+        ? String(activeTab.hostId)
+        : undefined) ||
+      (activeTab.shellId
+        ? shellTabById.get(String(activeTab.shellId))?.hostId
+        : undefined) ||
+      mergedHostShells.find((s) => String(s.id) === String(activeTab.shellId))?.hostId;
+    const resolvedHostId =
+      candidateHostId && !String(candidateHostId).startsWith("shell-host-")
+        ? String(candidateHostId)
+        : undefined;
+
     return {
       kind: activeTab.kind,
+      hostId: resolvedHostId,
       hostName: activeTab.hostName,
       beaconName: activeTab.beaconName,
       principal: activeTab.principal,
       target: activeTab.target,
       transport: activeTab.transport,
     };
-  }, [activeTab]);
+  }, [activeShellData, activeTab, mergedHostShells, shellTabById]);
 
   return (
     <div className="shell-font-onest flex flex-col flex-1 min-h-0 h-full w-full overflow-hidden bg-[#11131a] text-[#d4d4d4]">
@@ -1567,21 +1580,15 @@ const ShellContent = () => {
         <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           {tabs.length === 0 && (
             <ShellEmptyLanding
-              onSelectBeacon={(beacon) => {
-                if (!beacon?.id || launchingBeaconId === String(beacon.id)) {
-                  return;
-                }
-                handleCreateShellOnHost({
-                  hostId: beacon.host?.id ? String(beacon.host.id) : undefined,
-                  hostName: beacon.host?.name || beacon.host?.primaryIP || undefined,
-                  hostIp: beacon.host?.primaryIP || beacon.host?.externalIP || undefined,
-                  platform: beacon.host?.platform,
-                  beaconId: String(beacon.id),
-                  beaconName: beacon.name,
-                  principal: beacon.principal,
-                  transport: beacon.transport,
-                });
-              }}
+              options={mergedLauncherOptions}
+              pivotHosts={mergedNetworkHosts}
+              hostShells={mergedHostShells}
+              pivots={mergedPivots}
+              openShellIds={openShellIds}
+              onSelectBeacon={handleSelectLauncherBeacon}
+              onSelectPty={handleSelectLauncherPty}
+              onSelectPivotHost={handleSelectLauncherPivotHost}
+              onCreateNetworkHost={handleCreateNetworkHostFromLauncher}
             />
           )}
 
@@ -1786,6 +1793,11 @@ const ShellContent = () => {
           currentHostName={effectiveHostName}
           currentHostIp={effectiveHostIp}
           currentShellId={activeShellId || undefined}
+          currentPivotId={
+            activeTab && activeTab.kind !== "shell"
+              ? String(activeTab.pivotId || activeTab.id)
+              : undefined
+          }
           currentUserId={currentUserId}
           currentUserName={currentOperatorName}
           availableCredentials={mergedCredentials}

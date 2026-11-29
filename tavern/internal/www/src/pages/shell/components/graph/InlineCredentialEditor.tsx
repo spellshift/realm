@@ -33,6 +33,22 @@ export const InlineCredentialEditor: React.FC<InlineCredentialEditorProps> = ({
     onSave,
     onCancel,
 }) => {
+    const canSave = Boolean(principal.trim() && secret.trim() && !isSaving);
+
+    const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            if (canSave) {
+                onSave();
+            }
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            onCancel();
+        }
+    };
+
     return (
         <div
             data-testid={`${testIdPrefix}-inline-credential-editor`}
@@ -45,6 +61,7 @@ export const InlineCredentialEditor: React.FC<InlineCredentialEditorProps> = ({
                     placeholder="Principal (e.g. root)"
                     value={principal}
                     onChange={(e) => onPrincipalChange(e.target.value)}
+                    onKeyDown={handleInputKeyDown}
                     className="px-2 py-1 rounded bg-[#1a1f2b] border border-[#2f3647] text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
                 />
                 <select
@@ -70,6 +87,7 @@ export const InlineCredentialEditor: React.FC<InlineCredentialEditorProps> = ({
                 }
                 value={secret}
                 onChange={(e) => onSecretChange(e.target.value)}
+                onKeyDown={handleInputKeyDown}
                 className="w-full px-2 py-1 rounded bg-[#1a1f2b] border border-[#2f3647] text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
             />
             {error && <div className="text-[11px] text-red-400">{error}</div>}
@@ -85,7 +103,7 @@ export const InlineCredentialEditor: React.FC<InlineCredentialEditorProps> = ({
                 <button
                     type="button"
                     data-testid={`${testIdPrefix}-save-inline-credential`}
-                    disabled={!principal.trim() || !secret.trim() || isSaving}
+                    disabled={!canSave}
                     onClick={onSave}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-purple-700 hover:bg-purple-600 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-white transition-colors"
                 >

@@ -403,7 +403,7 @@ describe("ShellStatusBar", () => {
         expect(popperEl.style.zIndex).toBe("1500");
     });
 
-    it("copies clicked bottom breadcrumb elements to clipboard and triggers standardized toast", () => {
+    it("renders bottom breadcrumb elements as selectable text and links the host to /hosts/:hostId", () => {
         const writeText = vi.fn().mockResolvedValue(undefined);
         Object.defineProperty(navigator, "clipboard", {
             value: { writeText },
@@ -411,56 +411,71 @@ describe("ShellStatusBar", () => {
         });
 
         render(
-            <ChakraProvider>
-                <ShellStatusBar
-                    {...defaultProps}
-                    activeTabContext={{
-                        kind: "pivot",
-                        hostName: "web-01",
-                        beaconName: "beacon-root",
-                        principal: "root",
-                        target: "admin@10.2.0.5:22",
-                        transport: "SSH",
-                    }}
-                />
-            </ChakraProvider>
+            <MemoryRouter>
+                <ChakraProvider>
+                    <ShellStatusBar
+                        {...defaultProps}
+                        activeTabContext={{
+                            kind: "pivot",
+                            hostId: "42",
+                            hostName: "web-01",
+                            beaconName: "beacon-root",
+                            principal: "root",
+                            target: "admin@10.2.0.5:22",
+                            transport: "SSH",
+                        }}
+                    />
+                </ChakraProvider>
+            </MemoryRouter>
         );
 
-        fireEvent.click(screen.getByText("web-01"));
-        expect(writeText).toHaveBeenCalledWith("web-01");
+        const breadcrumb = screen.getByTestId("status-bar-tab-context");
+        expect(breadcrumb).toHaveClass("select-text");
 
-        fireEvent.click(screen.getByText("beacon-root"));
-        expect(writeText).toHaveBeenCalledWith("beacon-root");
+        const hostLink = screen.getByRole("link", { name: "web-01" });
+        expect(hostLink).toHaveAttribute("href", "/hosts/42");
+        expect(hostLink).toHaveClass("select-text");
+        expect(hostLink).toHaveAttribute("draggable", "false");
 
-        fireEvent.click(screen.getByText("(root)"));
-        expect(writeText).toHaveBeenCalledWith("root");
+        for (const text of ["SSH", "beacon-root", "(root)", "-> admin@10.2.0.5:22"]) {
+            const tokenEl = screen.getByText(text);
+            expect(tokenEl.closest("button")).toBeNull();
+            expect(tokenEl).toHaveClass("select-text", "cursor-text");
+            fireEvent.click(tokenEl);
+        }
 
-        fireEvent.click(screen.getByText("-> admin@10.2.0.5:22"));
-        expect(writeText).toHaveBeenCalledWith("admin@10.2.0.5:22");
-
-        expect(screen.getAllByText("Copied to clipboard").length).toBeGreaterThan(0);
+        expect(writeText).not.toHaveBeenCalled();
+        expect(screen.queryByText("Copied to clipboard")).not.toBeInTheDocument();
     });
 
     it("renders full pivot breadcrumb fields without artificial max-width or token truncation", () => {
         render(
-            <ChakraProvider>
-                <ShellStatusBar
-                    {...defaultProps}
-                    activeTabContext={{
-                        kind: "pivot",
-                        hostName: "very-long-bastion-hostname.internal.corp",
-                        beaconName: "very-long-beacon-identifier-01",
-                        principal: "DOMAIN\\svc-long-principal",
-                        target: "deployer@10.240.128.42:2222",
-                        transport: "SSH",
-                    }}
-                />
-            </ChakraProvider>
+            <MemoryRouter>
+                <ChakraProvider>
+                    <ShellStatusBar
+                        {...defaultProps}
+                        activeTabContext={{
+                            kind: "pivot",
+                            hostId: "99",
+                            hostName: "very-long-bastion-hostname.internal.corp",
+                            beaconName: "very-long-beacon-identifier-01",
+                            principal: "DOMAIN\\svc-long-principal",
+                            target: "deployer@10.240.128.42:2222",
+                            transport: "SSH",
+                        }}
+                    />
+                </ChakraProvider>
+            </MemoryRouter>
         );
 
         const breadcrumb = screen.getByTestId("status-bar-tab-context");
         expect(breadcrumb.className).not.toContain("max-w-[460px]");
         expect(breadcrumb.className).not.toContain("truncate");
+
+        const hostLink = screen.getByRole("link", {
+            name: "very-long-bastion-hostname.internal.corp",
+        });
+        expect(hostLink).toHaveAttribute("href", "/hosts/99");
 
         for (const text of [
             "SSH",
@@ -469,10 +484,33 @@ describe("ShellStatusBar", () => {
             "(DOMAIN\\svc-long-principal)",
             "-> deployer@10.240.128.42:2222",
         ]) {
-            const button = screen.getByText(text).closest("button") ?? screen.getByText(text);
-            expect(button).toBeInTheDocument();
-            expect(button.className).not.toContain("truncate");
-            expect(button.className).toContain("whitespace-nowrap");
+            const tokenEl = screen.getByText(text);
+            expect(tokenEl).toBeInTheDocument();
+            expect(tokenEl.className).not.toContain("truncate");
+            expect(tokenEl.className).toContain("whitespace-nowrap");
         }
+    });
+
+    it("renders host as non-link selectable text when hostId is missing or synthetic", () => {
+        render(
+            <MemoryRouter>
+                <ChakraProvider>
+                    <ShellStatusBar
+                        {...defaultProps}
+                        activeTabContext={{
+                            kind: "shell",
+                            hostId: "shell-host-42",
+                            hostName: "Shell #42",
+                            beaconName: "beacon-root",
+                            transport: "gRPC",
+                        }}
+                    />
+                </ChakraProvider>
+            </MemoryRouter>
+        );
+
+        const hostEl = screen.getByText("Shell #42");
+        expect(hostEl.closest("a")).toBeNull();
+        expect(hostEl).toHaveClass("select-text", "cursor-text");
     });
 });

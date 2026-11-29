@@ -1,5 +1,5 @@
-import React, { useCallback, useState } from "react";
-import { useToast } from "@chakra-ui/react";
+import React, { useState } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { ConnectionStatus } from "../../../lib/browser-adapter";
 import {
   WifiOff,
@@ -12,13 +12,13 @@ import {
   X,
 } from "lucide-react";
 import NotificationBell from "../../../components/notifications/NotificationBell";
-import { copyTextToClipboard } from "../hooks/shellUtils";
 import { ShellTaskItem } from "../hooks/useShellData";
 import { CallbackStats, computeCallbackStats } from "../hooks/useCallbackTimer";
 import ShellTooltip from "./ShellTooltip";
 
 export interface StatusBarTabContext {
   kind: "shell" | "pty" | "pivot";
+  hostId?: string;
   hostName: string;
   beaconName: string;
   principal?: string;
@@ -29,22 +29,7 @@ export interface StatusBarTabContext {
 const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null }> = ({
   context,
 }) => {
-  const toast = useToast();
-
-  const handleCopy = useCallback(
-    (value?: string) => {
-      if (!value) return;
-      copyTextToClipboard(value);
-      toast({
-        title: "Copied to clipboard",
-        status: "success",
-        duration: 2000,
-        isClosable: true,
-      });
-    },
-    [toast]
-  );
-
+  const inRouter = useInRouterContext();
   if (!context) return null;
 
   let protocolLabel = context.transport || "Eldritch";
@@ -58,60 +43,52 @@ const StatusBarTabContextBadge: React.FC<{ context?: StatusBarTabContext | null 
     badgeClass = "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
   }
 
+  const cleanHostId =
+    context.hostId && !String(context.hostId).startsWith("shell-host-")
+      ? String(context.hostId)
+      : undefined;
+  const hostHref = cleanHostId ? `/hosts/${encodeURIComponent(cleanHostId)}` : undefined;
+  const hostLinkClassName =
+    "shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-200 font-medium hover:text-purple-300 hover:underline transition-colors cursor-pointer select-text";
+
   return (
     <div
       data-testid="status-bar-tab-context"
-      className="hidden md:inline-flex items-center gap-1 ml-1.5 pl-2 border-l border-gray-800 text-[11px] text-gray-300 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="hidden md:inline-flex items-center gap-1 ml-1.5 pl-2 border-l border-gray-800 text-[11px] text-gray-300 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden select-text cursor-text"
     >
-      <ShellTooltip label={`Copy ${protocolLabel}`} placement="top">
-        <button
-          type="button"
-          onClick={() => handleCopy(protocolLabel)}
-          className={`shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none hover:brightness-125 transition-all cursor-pointer ${badgeClass}`}
-        >
-          {protocolLabel}
-        </button>
-      </ShellTooltip>
-      <ShellTooltip label={`Copy ${context.hostName}`} placement="top">
-        <button
-          type="button"
-          onClick={() => handleCopy(context.hostName)}
-          className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-200 font-medium hover:bg-gray-800 hover:text-white transition-colors cursor-pointer"
-        >
+      <span
+        className={`shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none select-text cursor-text ${badgeClass}`}
+      >
+        {protocolLabel}
+      </span>
+      {hostHref ? (
+        inRouter ? (
+          <Link to={hostHref} draggable={false} className={hostLinkClassName}>
+            {context.hostName}
+          </Link>
+        ) : (
+          <a href={hostHref} draggable={false} className={hostLinkClassName}>
+            {context.hostName}
+          </a>
+        )
+      ) : (
+        <span className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-200 font-medium select-text cursor-text">
           {context.hostName}
-        </button>
-      </ShellTooltip>
-      <span className="shrink-0 text-gray-600 select-none">/</span>
-      <ShellTooltip label={`Copy ${context.beaconName}`} placement="top">
-        <button
-          type="button"
-          onClick={() => handleCopy(context.beaconName)}
-          className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors cursor-pointer"
-        >
-          {context.beaconName}
-        </button>
-      </ShellTooltip>
+        </span>
+      )}
+      <span className="shrink-0 text-gray-600 select-text cursor-text">/</span>
+      <span className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-400 select-text cursor-text">
+        {context.beaconName}
+      </span>
       {context.principal && (
-        <ShellTooltip label={`Copy ${context.principal}`} placement="top">
-          <button
-            type="button"
-            onClick={() => handleCopy(context.principal)}
-            className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-white transition-colors cursor-pointer"
-          >
-            ({context.principal})
-          </button>
-        </ShellTooltip>
+        <span className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-gray-400 select-text cursor-text">
+          ({context.principal})
+        </span>
       )}
       {context.kind === "pivot" && context.target && (
-        <ShellTooltip label={`Copy ${context.target}`} placement="top">
-          <button
-            type="button"
-            onClick={() => handleCopy(context.target)}
-            className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-emerald-300 font-mono hover:bg-gray-800 hover:text-emerald-200 transition-colors cursor-pointer"
-          >
-            -&gt; {context.target}
-          </button>
-        </ShellTooltip>
+        <span className="shrink-0 whitespace-nowrap px-1 py-0.5 rounded text-emerald-300 font-mono select-text cursor-text">
+          -&gt; {context.target}
+        </span>
       )}
     </div>
   );
