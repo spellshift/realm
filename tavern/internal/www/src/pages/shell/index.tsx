@@ -632,6 +632,9 @@ const ShellContent = () => {
         if (closingTab?.pivotId && closingTab.target && closingTab.target !== "PTY") {
           recordPivotTarget(String(closingTab.pivotId), closingTab.target);
         }
+        if (!closingTab?.pivotId) {
+          recordCustomTitle(tabId, undefined);
+        }
         const next = prev.filter((t) => t.id !== tabId);
         setTabIndex((currentTabIdx) => {
           if (currentTabIdx === idx + 1) {
@@ -644,8 +647,14 @@ const ShellContent = () => {
         });
         return next;
       });
+      setTabStatuses((prev) => {
+        if (!(tabId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tabId];
+        return next;
+      });
     },
-    [recordPivotTarget]
+    [recordPivotTarget, recordCustomTitle]
   );
 
   // Populate active pivots on initial load without hijacking focus from the main REPL tab
@@ -1381,6 +1390,7 @@ const ShellContent = () => {
             availableCredentials={allCredentials}
             portalOpen={Boolean(portalId)}
             onOpenPty={handlePtyOpen}
+            onOpenGhost={handleGhostOpen}
             onSelectShell={(targetShellId) => {
               if (String(targetShellId) !== String(shellId)) {
                 navigate(`/shells/${targetShellId}`);

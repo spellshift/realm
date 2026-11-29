@@ -258,7 +258,21 @@ vi.mock("../../hooks/useShellData", () => ({
             tomes: [],
             refetchTomes: vi.fn(),
             allCredentials: [],
-            networkHosts: [],
+            networkHosts: [
+                {
+                    id: "h1",
+                    hostId: "h1",
+                    name: "target-host",
+                    primaryIP: "10.0.0.10",
+                    isCurrentHost: true,
+                    hasOnlineBeacon: true,
+                    beacons: [],
+                    credentials: [],
+                    openPorts: [],
+                    networks: [],
+                    tags: [],
+                },
+            ],
             hostShells: [],
             currentHostBeacons: [],
             refetchHistory: vi.fn(),
@@ -433,6 +447,12 @@ describe("Ghost Shell page integration", () => {
         fireEvent.click(ghostButton);
         expect(screen.queryByRole("tab", { name: /Ghost/i })).not.toBeInTheDocument();
 
+        fireEvent.click(screen.getByLabelText("Toggle access"));
+        const drawerGhostButton = screen.getByTestId("hosts-tree-open-ghost-button");
+        expect(drawerGhostButton).toBeDisabled();
+        fireEvent.click(drawerGhostButton);
+        expect(screen.queryByRole("tab", { name: /Ghost/i })).not.toBeInTheDocument();
+
         act(() => {
             latestAdapter!.onMessage({
                 kind: WebsocketMessageKind.ControlFlow,
@@ -443,6 +463,7 @@ describe("Ghost Shell page integration", () => {
 
         await waitFor(() => {
             expect(ghostButton).not.toBeDisabled();
+            expect(drawerGhostButton).not.toBeDisabled();
         });
 
         fireEvent.click(ghostButton);
@@ -453,7 +474,7 @@ describe("Ghost Shell page integration", () => {
         expect(createKernelSpy.mock.calls[0][0].net.backend.servers).toContain("portal_id=42");
         expect(screen.getAllByRole("tab", { name: /Ghost/i })).toHaveLength(1);
 
-        fireEvent.click(ghostButton);
+        fireEvent.click(drawerGhostButton);
 
         await waitFor(() => {
             expect(createKernelSpy).toHaveBeenCalledTimes(2);
@@ -542,7 +563,7 @@ describe("Ghost Shell page integration", () => {
         const termCountBeforeGhost = terminalRecords.length;
 
         act(() => {
-            for (const ch of "ghost()") {
+            for (const ch of "ghost( )") {
                 mainTerm.emitData(ch);
             }
             mainTerm.emitData("\r");
@@ -570,6 +591,14 @@ describe("Ghost Shell page integration", () => {
         });
         expect(stopSpy).toHaveBeenCalledTimes(1);
         expect(ghostTermRecord.disposed).toBe(true);
+
+        act(() => {
+            for (const ch of "ghost(1)") {
+                mainTerm.emitData(ch);
+            }
+            mainTerm.emitData("\r");
+        });
+        expect(latestAdapter!.inputSpy).toHaveBeenCalledWith("ghost(1)");
     });
 
     it("renders Ghost Shell button in ShellPivotsDrawer alongside PTY and SSH when portal is active", () => {

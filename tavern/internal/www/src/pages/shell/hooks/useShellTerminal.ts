@@ -134,6 +134,8 @@ interface ShellState {
 
 export const INITIAL_SPINNER_TIMEOUT_MS = 1_500;
 
+const isGhostCommand = (input: string): boolean => /^ghost\s*\(\s*\)$/.test(input.trim());
+
 export const useShellTerminal = (
     shellId: string | undefined,
     loading: boolean,
@@ -1323,7 +1325,7 @@ export const useShellTerminal = (
                     return;
                 }
 
-                if (finalizedCode.trim() === "ghost()") {
+                if (isGhostCommand(finalizedCode)) {
                     const trimmed = finalizedCode.trim();
                     state.history.push(trimmed);
                     saveHistory(state.history);
@@ -1605,7 +1607,7 @@ export const useShellTerminal = (
             term.write(`${linePrompt}${highlightPythonSyntax(line)}\r\n`);
         });
 
-        if (trimmedCode.trim() === "ghost()") {
+        if (isGhostCommand(trimmedCode)) {
             const trimmed = trimmedCode.trim();
             state.history.push(trimmed);
             saveHistory(state.history);

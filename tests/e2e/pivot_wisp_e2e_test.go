@@ -144,6 +144,17 @@ func startUDPEchoServer(t *testing.T) (int, func()) {
 	return pc.LocalAddr().(*net.UDPAddr).Port, func() { _ = pc.Close() }
 }
 
+func wispSanitizedEnv(env []string) []string {
+	filtered := make([]string, 0, len(env))
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "MYSQL_") || strings.HasPrefix(entry, "OAUTH_") {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	return filtered
+}
+
 func TestWispPivotE2E(t *testing.T) {
 	repoRoot, err := filepath.Abs("../..")
 	require.NoError(t, err)
@@ -188,7 +199,7 @@ func TestWispPivotE2E(t *testing.T) {
 	tavernCmd := exec.Command(tavernBin)
 	tavernCmd.Dir = repoRoot
 	tempSecretsFile := filepath.Join(t.TempDir(), "secrets.yaml")
-	tavernCmd.Env = append(os.Environ(),
+	tavernCmd.Env = append(wispSanitizedEnv(os.Environ()),
 		fmt.Sprintf("HTTP_LISTEN_ADDR=%s", tavernAddr),
 		"GCP_PROJECT_ID=test-project",
 		fmt.Sprintf("PUBSUB_EMULATOR_HOST=%s", psServer.Addr),
@@ -204,6 +215,7 @@ func TestWispPivotE2E(t *testing.T) {
 	defer func() {
 		if tavernCmd.Process != nil {
 			_ = tavernCmd.Process.Kill()
+			_ = tavernCmd.Wait()
 		}
 	}()
 
@@ -211,16 +223,18 @@ func TestWispPivotE2E(t *testing.T) {
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		resp, getErr := http.Get(tavernURL + "/status")
-		if getErr == nil && resp.StatusCode == http.StatusOK {
-			var statusResp struct {
-				Pubkey string `json:"Pubkey"`
+		if getErr == nil {
+			if resp.StatusCode == http.StatusOK {
+				var statusResp struct {
+					Pubkey string `json:"Pubkey"`
+				}
+				if decErr := json.NewDecoder(resp.Body).Decode(&statusResp); decErr == nil && statusResp.Pubkey != "" {
+					pubkey = statusResp.Pubkey
+					_ = resp.Body.Close()
+					break
+				}
 			}
-			if decErr := json.NewDecoder(resp.Body).Decode(&statusResp); decErr == nil && statusResp.Pubkey != "" {
-				pubkey = statusResp.Pubkey
-				resp.Body.Close()
-				break
-			}
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -235,8 +249,8 @@ func TestWispPivotE2E(t *testing.T) {
 			body, readErr := io.ReadAll(resp.Body)
 			require.NoError(t, readErr)
 			require.Equal(t, http.StatusOK, resp.StatusCode, "GET %s failed", path)
-			assert.Contains(t, resp.Header.Get("Content-Type"), expectedContentType)
-			assert.NotEmpty(t, body)
+			require.Contains(t, resp.Header.Get("Content-Type"), expectedContentType)
+			require.NotEmpty(t, body)
 			return body
 		}
 
@@ -244,7 +258,7 @@ func TestWispPivotE2E(t *testing.T) {
 		checkAsset("/wasm/unkernel/_chunks/core.mjs", "application/javascript")
 		wasmGz := checkAsset("/wasm/unkernel/unkernel.wasm.gz", "application/octet-stream")
 		require.GreaterOrEqual(t, len(wasmGz), 2)
-		assert.Equal(t, []byte{0x1f, 0x8b}, wasmGz[:2])
+		require.Equal(t, []byte{0x1f, 0x8b}, wasmGz[:2])
 
 		rangeReq, reqErr := http.NewRequest(http.MethodGet, tavernURL+"/wasm/unkernel/alpine.erofs", nil)
 		require.NoError(t, reqErr)
@@ -255,9 +269,9 @@ func TestWispPivotE2E(t *testing.T) {
 
 		rangeBody, readErr := io.ReadAll(rangeResp.Body)
 		require.NoError(t, readErr)
-		assert.Equal(t, http.StatusPartialContent, rangeResp.StatusCode)
-		assert.True(t, strings.HasPrefix(rangeResp.Header.Get("Content-Range"), "bytes 0-63/"))
-		assert.Len(t, rangeBody, 64)
+		require.Equal(t, http.StatusPartialContent, rangeResp.StatusCode)
+		require.True(t, strings.HasPrefix(rangeResp.Header.Get("Content-Range"), "bytes 0-63/"))
+		require.Len(t, rangeBody, 64)
 	})
 
 	imixBin := filepath.Join(repoRoot, "implants", "target", "debug", "imix")
@@ -286,6 +300,7 @@ func TestWispPivotE2E(t *testing.T) {
 	defer func() {
 		if imixCmd.Process != nil {
 			_ = imixCmd.Process.Kill()
+			_ = imixCmd.Wait()
 		}
 	}()
 
@@ -375,8 +390,21 @@ func TestWispPivotE2E(t *testing.T) {
 	}
 	require.NotEmpty(t, portalID, "Portal was not created in time. Tavern log:\n%s\nImix log:\n%s", tavernLog.String(), imixLog.String())
 
+	meData := wispQueryGraphQL(t, tavernURL, `query { me { id apiKey } }`, nil)
+	var meRes struct {
+		Me struct {
+			ID     string `json:"id"`
+			APIKey string `json:"apiKey"`
+		} `json:"me"`
+	}
+	require.NoError(t, json.Unmarshal(meData, &meRes))
+	require.NotEmpty(t, meRes.Me.APIKey)
+
 	wsURL := fmt.Sprintf("ws://127.0.0.1:%d/portals/wisp/ws?portal_id=%s", tavernPort, portalID)
-	conn, resp, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	wsHeaders := http.Header{
+		"X-Tavern-Access-Token": []string{meRes.Me.APIKey},
+	}
+	conn, resp, err := websocket.DefaultDialer.Dial(wsURL, wsHeaders)
 	require.NoError(t, err, "Wisp WS dial failed. Tavern log:\n%s", tavernLog.String())
 	require.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)
 	defer conn.Close()
