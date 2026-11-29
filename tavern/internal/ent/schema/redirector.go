@@ -3,6 +3,7 @@ package schema
 import (
 	"entgo.io/contrib/entgql"
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
@@ -22,7 +23,12 @@ func (Redirector) Fields() []ent.Field {
 }
 
 func (Redirector) Annotations() []schema.Annotation {
-	return []schema.Annotation{entgql.Skip(entgql.SkipType)}
+	return []schema.Annotation{
+		entgql.Skip(entgql.SkipType),
+		entsql.Annotation{
+			Collation: "utf8mb4_general_ci",
+		},
+	}
 }
 
 func (Redirector) Mixin() []ent.Mixin {

@@ -1374,6 +1374,9 @@ func init() {
 	QuestsTable.Annotation = &entsql.Annotation{
 		Collation: "utf8mb4_general_ci",
 	}
+	RedirectorsTable.Annotation = &entsql.Annotation{
+		Collation: "utf8mb4_general_ci",
+	}
 	RepositoriesTable.ForeignKeys[0].RefTable = UsersTable
 	RepositoriesTable.Annotation = &entsql.Annotation{
 		Table:     "repositories",
