@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/image"
@@ -25,11 +27,20 @@ import (
 
 var dockerLog = logging.For("builder.docker")
 
+const dockerInfoTimeout = 10 * time.Second
+
 // DockerExecutor runs build tasks inside Docker containers.
 // It pulls the specified image, creates a container using the build script
 // as the entrypoint, and streams stdout/stderr over the provided channels.
 type DockerExecutor struct {
 	client client.APIClient
+
+	mu                sync.RWMutex
+	memoryLimit       int64
+	limitSwap         bool
+	oomScoreAdj       int
+	pendingMemoryInit bool
+	minBuildMemBytes  int64
 }
 
 // NewDockerExecutor creates a DockerExecutor using the provided Docker API client.
@@ -45,6 +56,114 @@ func NewDockerExecutorFromEnv(ctx context.Context) (*DockerExecutor, error) {
 		return nil, fmt.Errorf("failed to create docker client: %w", err)
 	}
 	return &DockerExecutor{client: cli}, nil
+}
+
+// ConfigureMemoryBudget inspects Docker host RAM, computes safe build
+// concurrency and per-container memory limits, and applies those limits to
+// containers created by subsequent Build calls.
+func (d *DockerExecutor) ConfigureMemoryBudget(ctx context.Context, minBuildMemBytes int64, maxConcurrency int) BuildMemoryBudget {
+	infoCtx, cancel := context.WithTimeout(ctx, dockerInfoTimeout)
+	defer cancel()
+
+	info, err := d.client.Info(infoCtx)
+	if err != nil {
+		budget := ComputeBuildMemoryBudget(0, minBuildMemBytes, maxConcurrency)
+		if ctx.Err() != nil {
+			return budget
+		}
+		dockerLog.WarnContext(ctx, "failed to inspect docker host memory, falling back to single concurrent build without memory limit",
+			"error", err)
+		d.mu.Lock()
+		d.memoryLimit = 0
+		d.limitSwap = false
+		d.oomScoreAdj = DefaultOomScoreAdj
+		d.pendingMemoryInit = true
+		d.minBuildMemBytes = minBuildMemBytes
+		d.mu.Unlock()
+		return budget
+	}
+
+	if !info.MemoryLimit {
+		dockerLog.WarnContext(ctx, "docker host does not support container memory limits, falling back to single concurrent build",
+			"host_memory_bytes", info.MemTotal,
+		)
+		d.setContainerLimits(0, false, DefaultOomScoreAdj)
+		return BuildMemoryBudget{MaxConcurrentBuilds: 1}
+	}
+
+	budget := ComputeBuildMemoryBudget(info.MemTotal, minBuildMemBytes, maxConcurrency)
+	d.setContainerLimits(budget.PerBuildMemoryBytes, info.SwapLimit, DefaultOomScoreAdj)
+
+	dockerLog.InfoContext(ctx, "configured docker build memory budget",
+		"host_memory_bytes", info.MemTotal,
+		"host_reserve_bytes", budget.HostReserveBytes,
+		"max_concurrent_builds", budget.MaxConcurrentBuilds,
+		"per_build_memory_bytes", budget.PerBuildMemoryBytes,
+		"swap_limit_enabled", info.SwapLimit,
+	)
+
+	return budget
+}
+
+func (d *DockerExecutor) setContainerLimits(memoryLimit int64, limitSwap bool, oomScoreAdj int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.memoryLimit = memoryLimit
+	d.limitSwap = limitSwap
+	d.oomScoreAdj = oomScoreAdj
+	d.pendingMemoryInit = false
+}
+
+func (d *DockerExecutor) ensureMemoryBudget(ctx context.Context) {
+	d.mu.RLock()
+	pending := d.pendingMemoryInit
+	minMem := d.minBuildMemBytes
+	d.mu.RUnlock()
+	if !pending {
+		return
+	}
+	d.ConfigureMemoryBudget(ctx, minMem, 1)
+}
+
+func (d *DockerExecutor) memoryLimitBytes() int64 {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.memoryLimit
+}
+
+func (d *DockerExecutor) buildHostConfig(mounts []mount.Mount) *container.HostConfig {
+	d.mu.RLock()
+	memLimit := d.memoryLimit
+	limitSwap := d.limitSwap
+	oomScoreAdj := d.oomScoreAdj
+	d.mu.RUnlock()
+
+	if len(mounts) == 0 && memLimit == 0 && oomScoreAdj == 0 {
+		return nil
+	}
+
+	hc := &container.HostConfig{
+		Mounts:      mounts,
+		OomScoreAdj: oomScoreAdj,
+	}
+	if memLimit > 0 {
+		hc.Resources.Memory = memLimit
+		if limitSwap {
+			hc.Resources.MemorySwap = memLimit
+		}
+	}
+	return hc
+}
+
+func (d *DockerExecutor) containerOOMKilled(ctx context.Context, containerID string) bool {
+	inspectCtx, cancel := context.WithTimeout(ctx, dockerInfoTimeout)
+	defer cancel()
+
+	inspect, err := d.client.ContainerInspect(inspectCtx, containerID)
+	if err != nil || inspect.State == nil {
+		return false
+	}
+	return inspect.State.OOMKilled
 }
 
 // Build pulls the build image, starts a container with the build script as
@@ -79,12 +198,17 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 	defer os.RemoveAll(tmpDir)
 
 	uncachedSpec := spec
-	hostConfig, cacheEnv, cachedSpec, cacheErr := prepareBuildCache(spec)
+	cacheHostConfig, cacheEnv, cachedSpec, cacheErr := prepareBuildCache(spec)
 	if cacheErr != nil {
 		dockerLog.WarnContext(ctx, "failed to prepare build cache directory, building without cache",
 			"task_id", spec.TaskID, "cache_dir", spec.CacheDir, "error", cacheErr)
 	} else {
 		spec = cachedSpec
+	}
+
+	var cacheMounts []mount.Mount
+	if cacheHostConfig != nil {
+		cacheMounts = cacheHostConfig.Mounts
 	}
 
 	dockerLog.DebugContext(ctx, "creating container", "image", spec.BuildImage, "task_id", spec.TaskID)
@@ -103,14 +227,16 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 			"REALM_TOMES_DIR=/mnt/tomes",
 		), cacheEnv...),
 	}
-	resp, err := d.client.ContainerCreate(ctx, containerConfig, hostConfig, nil, nil, "")
-	if err != nil && hostConfig != nil && ctx.Err() == nil {
+	d.ensureMemoryBudget(ctx)
+
+	resp, err := d.client.ContainerCreate(ctx, containerConfig, d.buildHostConfig(cacheMounts), nil, nil, "")
+	if err != nil && len(cacheMounts) > 0 && ctx.Err() == nil {
 		dockerLog.WarnContext(ctx, "failed to mount build cache, retrying without cache",
 			"task_id", spec.TaskID, "cache_dir", spec.CacheDir, "error", err)
 		spec = uncachedSpec
 		containerConfig.Env = append(slices.Clone(spec.Env),
 			"REALM_WORKSPACE_DIR=/mnt", "REALM_TOMES_DIR=/mnt/tomes")
-		resp, err = d.client.ContainerCreate(ctx, containerConfig, nil, nil, nil, "")
+		resp, err = d.client.ContainerCreate(ctx, containerConfig, d.buildHostConfig(nil), nil, nil, "")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to create container: %w", err)
@@ -188,6 +314,9 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 	buildResult := BuildResult{ExitCode: exitCode}
 
 	if exitCode != ExpectedExitCode {
+		if memLimit := d.memoryLimitBytes(); memLimit > 0 && d.containerOOMKilled(ctx, containerID) {
+			return &buildResult, fmt.Errorf("container killed by OOM limit (%d MiB; exit status %d)", memLimit/(1<<20), exitCode)
+		}
 		return &buildResult, fmt.Errorf("container exited with status %d", exitCode)
 	}
 

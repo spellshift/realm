@@ -137,6 +137,8 @@ poll_interval: 5
 
 Run it with `go run ./tavern builder --config /path/to/builder.yaml`. A relative `identity_file` in YAML resolves relative to the YAML file; without YAML it resolves from the working directory. `--executor docker` or `--executor local` overrides the YAML executor. Keep the saved identity file on the builder host for future starts, which do not need the enrollment token.
 
+With the Docker executor, the builder inspects the Docker host's RAM at startup, reserves `max(1 GiB, 15%)` for the host OS and daemons, derives safe build concurrency from `min_build_memory_mb` (default `4096`, capped by `max_concurrent_builds`, default `4`), and applies the resulting per-container memory limit so concurrent builds cannot exhaust host RAM. Both `max_concurrent_builds` and `min_build_memory_mb` can be overridden in `builder.yaml`.
+
 Terraform creates one stable, one-time builder enrollment token and passes it to Tavern as `REALM_BUILDER_ENROLLMENT_TOKENS`. Retrieve the raw token from the Terraform directory when you are ready to enroll a builder:
 
 ```sh

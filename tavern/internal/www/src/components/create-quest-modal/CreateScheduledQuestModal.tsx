@@ -186,7 +186,6 @@ export const CreateScheduledQuestModal = ({ isOpen, setOpen, scheduledHost }: Cr
                                 formik={formik}
                                 setCurrStep={setCurrStep}
                                 subtitle="Choose a tome to execute on configured triggers"
-                                controlsPosition="top"
                                 backAriaLabel=""
                                 continueAriaLabel=""
                             />
