@@ -599,6 +599,27 @@ describe("Ghost Shell page integration", () => {
             mainTerm.emitData("\r");
         });
         expect(latestAdapter!.inputSpy).toHaveBeenCalledWith("ghost(1)");
+
+        act(() => {
+            for (const ch of "ghost(); print(1)") {
+                mainTerm.emitData(ch);
+            }
+            mainTerm.emitData("\r");
+        });
+        expect(latestAdapter!.inputSpy).toHaveBeenCalledWith("ghost(); print(1)");
+
+        act(() => {
+            for (const ch of "ghost(); # open ghost") {
+                mainTerm.emitData(ch);
+            }
+            mainTerm.emitData("\r");
+        });
+
+        await waitFor(() => {
+            expect(createKernelSpy).toHaveBeenCalledTimes(2);
+        });
+        expect(screen.getByRole("tab", { name: /Ghost/i })).toBeInTheDocument();
+        expect(latestAdapter!.inputSpy).toHaveBeenCalledTimes(2);
     });
 
     it("renders Ghost Shell button in ShellPivotsDrawer alongside PTY and SSH when portal is active", () => {

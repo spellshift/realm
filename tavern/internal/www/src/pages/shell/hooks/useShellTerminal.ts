@@ -134,7 +134,8 @@ interface ShellState {
 
 export const INITIAL_SPINNER_TIMEOUT_MS = 1_500;
 
-const isGhostCommand = (input: string): boolean => /^ghost\s*\(\s*\)$/.test(input.trim());
+const isGhostCommand = (input: string): boolean =>
+    /^ghost\s*\(\s*\)\s*;?\s*(?:#.*)?$/.test(input.trim());
 
 export const useShellTerminal = (
     shellId: string | undefined,
