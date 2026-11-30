@@ -27,6 +27,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"realm.pub/tavern/internal/logging"
+	"realm.pub/tavern/internal/redirectors"
 )
 
 var (
@@ -548,28 +549,43 @@ func identityWaitError(ctx context.Context, timeout time.Duration) error {
 }
 
 func Checkin(ctx context.Context, upstream string, identity *Identity) error {
+	_, err := CheckinEnabled(ctx, upstream, identity)
+	return err
+}
+
+// CheckinEnabled returns the persisted enabled state after an authenticated check-in.
+func CheckinEnabled(ctx context.Context, upstream string, identity *Identity) (bool, error) {
 	cert, key, err := validate(identity)
 	if err != nil {
-		return err
+		return false, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(upstream, "/")+"/auth/redirector/checkin", nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	setRedirectorAuthHeaders(req, cert, key)
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
+	if resp.StatusCode != http.StatusOK {
 		drainBody(resp.Body)
 		if resp.StatusCode == http.StatusUnauthorized {
-			return fmt.Errorf("%w: HTTP %d", errCheckinUnauthorized, resp.StatusCode)
+			return false, fmt.Errorf("%w: HTTP %d", errCheckinUnauthorized, resp.StatusCode)
 		}
-		return fmt.Errorf("redirector check-in failed with HTTP %d", resp.StatusCode)
+		return false, fmt.Errorf("redirector check-in failed with HTTP %d", resp.StatusCode)
 	}
-	return nil
+	var state struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&state); err != nil {
+		return false, fmt.Errorf("redirector check-in state: %w", err)
+	}
+	if state.Enabled == nil {
+		return false, fmt.Errorf("redirector check-in state missing enabled field")
+	}
+	return *state.Enabled, nil
 }
 
 func sameIdentity(a, b *Identity) bool {
@@ -579,11 +595,46 @@ func sameIdentity(a, b *Identity) bool {
 	return a.ID == b.ID && a.Certificate == b.Certificate && a.PrivateKey == b.PrivateKey
 }
 
+// WaitForInitialCheckin prevents a restarted managed redirector from serving
+// traffic before it has learned Tavern's persisted enabled state.
+func WaitForInitialCheckin(ctx context.Context, upstream string, identity *Identity, gate *redirectors.Gate) error {
+	return waitForInitialCheckin(ctx, 5*time.Second, func() error {
+		return RefreshGate(ctx, upstream, identity, gate)
+	})
+}
+
+func waitForInitialCheckin(ctx context.Context, retry time.Duration, check func() error) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := check(); err == nil {
+			return nil
+		} else {
+			log.WarnContext(ctx, "initial redirector check-in failed; waiting before opening ingress", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retry):
+		}
+	}
+}
+
+
 func RunCheckins(ctx context.Context, upstream string, identity *Identity) {
 	RunCheckinsWithStore(ctx, upstream, identity, nil)
 }
 
 func RunCheckinsWithStore(ctx context.Context, upstream string, identity *Identity, store Store) {
+	runCheckins(ctx, upstream, identity, store, nil)
+}
+
+func RunCheckinsWithStoreAndGate(ctx context.Context, upstream string, identity *Identity, store Store, gate *redirectors.Gate) {
+	runCheckins(ctx, upstream, identity, store, gate)
+}
+
+func runCheckins(ctx context.Context, upstream string, identity *Identity, store Store, gate *redirectors.Gate) {
 	current := identity
 	consecutiveAuthFailures := 0
 
@@ -600,9 +651,12 @@ func RunCheckinsWithStore(ctx context.Context, upstream string, identity *Identi
 				log.InfoContext(ctx, "redirector certificate renewed", "redirector_id", current.ID)
 			}
 		}
-		err := Checkin(ctx, upstream, current)
+		enabled, err := CheckinEnabled(ctx, upstream, current)
 		if err == nil {
 			consecutiveAuthFailures = 0
+			if gate != nil {
+				gate.SetEnabled(enabled)
+			}
 			return
 		}
 		if errors.Is(err, errCheckinUnauthorized) && store != nil {
@@ -612,9 +666,12 @@ func RunCheckinsWithStore(ctx context.Context, upstream string, identity *Identi
 			if loadErr == nil {
 				if _, _, valErr := validate(reloaded); valErr == nil && !sameIdentity(current, reloaded) {
 					current = reloaded
-					err = Checkin(ctx, upstream, current)
+					enabled, err = CheckinEnabled(ctx, upstream, current)
 					if err == nil {
 						consecutiveAuthFailures = 0
+						if gate != nil {
+							gate.SetEnabled(enabled)
+						}
 						log.InfoContext(ctx, "reloaded redirector identity after check-in authentication failure", "redirector_id", current.ID)
 						return
 					}
@@ -644,4 +701,14 @@ func RunCheckinsWithStore(ctx context.Context, upstream string, identity *Identi
 			check()
 		}
 	}
+}
+
+// RefreshGate changes ingress state only after a successful check-in.
+func RefreshGate(ctx context.Context, upstream string, identity *Identity, gate *redirectors.Gate) error {
+	enabled, err := CheckinEnabled(ctx, upstream, identity)
+	if err != nil {
+		return err
+	}
+	gate.SetEnabled(enabled)
+	return nil
 }
