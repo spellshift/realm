@@ -1,5 +1,4 @@
-use alloc::string::String;
-use anyhow::Result;
+use alloc::string::{String, ToString};
 use eldritch_core::Value;
 
 pub fn msg(
@@ -7,16 +6,16 @@ pub fn msg(
     target: Option<Value>,
     title: Option<String>,
     timeout: Option<i64>,
-) -> Result<i64> {
+) -> Result<i64, String> {
     #[cfg(target_os = "windows")]
     {
-        msg_windows(message, target, title, timeout)
+        msg_windows(message, target, title, timeout).map_err(|e| e.to_string())
     }
 
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (message, target, title, timeout);
-        anyhow::bail!("windows.msg is only supported on Windows")
+        Err("msg is only supported on Windows".to_string())
     }
 }
 
@@ -27,7 +26,7 @@ enum Target {
 }
 
 #[cfg(target_os = "windows")]
-fn parse_target(target: Option<Value>) -> Result<Target> {
+fn parse_target(target: Option<Value>) -> anyhow::Result<Target> {
     match target {
         None => Ok(Target::All),
         Some(Value::String(s)) if s == "*" => Ok(Target::All),
@@ -35,7 +34,9 @@ fn parse_target(target: Option<Value>) -> Result<Target> {
             anyhow::ensure!(id >= 0, "invalid session id: {}", id);
             Ok(Target::Session(id as u32))
         }
-        _ => anyhow::bail!("target must be \"*\" or a session id (int)"),
+        _ => Err(anyhow::anyhow!(
+            "target must be \"*\" or a session id (int)"
+        )),
     }
 }
 
@@ -45,7 +46,7 @@ fn msg_windows(
     target: Option<Value>,
     title: Option<String>,
     timeout: Option<i64>,
-) -> Result<i64> {
+) -> anyhow::Result<i64> {
     use windows_sys::Win32::Foundation::FALSE;
     use windows_sys::Win32::System::RemoteDesktop::WTS_CURRENT_SERVER_HANDLE;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -86,16 +87,21 @@ fn msg_windows(
             )
         };
 
-        if result != 0 {
-            sent += 1;
+        if result == 0 {
+            return Err(anyhow::anyhow!(
+                "WTSSendMessageW failed for session {}: {}",
+                session_id,
+                std::io::Error::last_os_error()
+            ));
         }
+        sent += 1;
     }
 
     Ok(sent)
 }
 
 #[cfg(target_os = "windows")]
-fn resolve_sessions(target: &Target) -> Result<alloc::vec::Vec<u32>> {
+fn resolve_sessions(target: &Target) -> anyhow::Result<alloc::vec::Vec<u32>> {
     use alloc::vec::Vec;
     use windows_sys::Win32::System::RemoteDesktop::{
         WTS_CURRENT_SERVER_HANDLE, WTS_SESSION_INFOW, WTSActive, WTSEnumerateSessionsW,
@@ -123,6 +129,10 @@ fn resolve_sessions(target: &Target) -> Result<alloc::vec::Vec<u32>> {
                 "WTSEnumerateSessionsW failed: {}",
                 std::io::Error::last_os_error()
             );
+
+            if session_info_ptr.is_null() {
+                return Ok(Vec::new());
+            }
 
             let sessions =
                 unsafe { core::slice::from_raw_parts(session_info_ptr, session_count as usize) };

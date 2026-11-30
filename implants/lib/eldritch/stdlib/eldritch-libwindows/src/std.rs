@@ -47,7 +47,7 @@ impl WindowsLibrary for StdWindowsLibrary {
         title: Option<String>,
         timeout: Option<i64>,
     ) -> Result<i64, String> {
-        msg_impl::msg(message, target, title, timeout).map_err(|e| e.to_string())
+        msg_impl::msg(message, target, title, timeout)
     }
 
     fn tokens(&self, pid: Option<i64>) -> Result<Vec<BTreeMap<String, Value>>, String> {

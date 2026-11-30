@@ -2026,11 +2026,11 @@ When **windows.msg** is called with no optional arguments, it sends the message 
 $> windows.msg("Hello World!")
 1
 
-$> windows.msg("Hello World!", target=1)
+$> windows.msg("Hello World!", target="*")
 1
 
-$> windows.msg("Hello World!", target=67)
-0
+$> windows.msg("Hello World!", target=-1)
+RuntimeError: invalid session id: -1
 
 $> windows.msg("Hello World!", title="Test Message", timeout=30)
 1
