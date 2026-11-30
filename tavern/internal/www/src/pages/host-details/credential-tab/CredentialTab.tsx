@@ -81,17 +81,17 @@ const CredentialTab = () => {
 
     return (
         <div className="flex flex-col w-full gap-2 mt-2">
-            <div className="flex flex-row justify-between items-center border-b border-gray-200 bg-white gap-2 py-2 sticky top-0 z-5 shadow-sm">
+            <div className="flex flex-row justify-between items-center border-b border-gray-700 bg-gray-800 gap-2 py-2 sticky top-0 z-5 shadow-sm">
                 <div className="flex flex-row gap-2 items-center">
-                    <h3 className="text-xl font-semibold leading-6 text-gray-900">
+                    <h3 className="text-xl font-semibold leading-6 text-gray-100">
                         Credentials
                     </h3>
-                    <p className="text-md text-gray-600">{totalCount !== undefined && `(${totalCount})`}</p>
+                    <p className="text-md text-gray-400">{totalCount !== undefined && `(${totalCount})`}</p>
                 </div>
                 <div className="flex flex-row justify-end items-center gap-2 w-full">
                     <div className="flex flex-row items-center gap-1 mr-2">
                         <FormLabel htmlFor="groupByPrincipal" className="mb-0 cursor-pointer">
-                            <span className="text-sm font-medium text-gray-700 whitespace-nowrap">
+                            <span className="text-sm font-medium text-gray-300 whitespace-nowrap">
                                 Group by Principal/Kind
                             </span>
                         </FormLabel>

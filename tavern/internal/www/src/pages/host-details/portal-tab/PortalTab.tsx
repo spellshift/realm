@@ -19,9 +19,9 @@ const socks5Downloads = [
 
 export const PortalsHeader = () => {
     return (
-        <div className="flex flex-col flex-1 bg-white">
-            <div className="px-4 py-3 bg-gray-50 flex justify-between items-center shadow-sm border-b border-gray-200">
-                <div className="flex items-center text-sm text-gray-600 gap-2">
+        <div className="flex flex-col flex-1 bg-gray-800">
+            <div className="px-4 py-3 bg-gray-800 flex justify-between items-center shadow-sm border-b border-gray-700">
+                <div className="flex items-center text-sm text-gray-400 gap-2">
                     <PlugIcon className="w-5 h-5 text-gray-400" />
                     <span>Download the SOCKS5 proxy client for your platform</span>
                 </div>
@@ -43,7 +43,7 @@ export const PortalsHeader = () => {
                         leaveFrom="transform opacity-100 scale-100"
                         leaveTo="transform opacity-0 scale-95"
                     >
-                        <Menu.Items className="absolute right-0 mt-2 w-40 origin-top-right divide-y divide-gray-100 rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none z-10">
+                        <Menu.Items className="absolute right-0 mt-2 w-40 origin-top-right divide-y divide-gray-700 rounded-md bg-gray-800 shadow-lg ring-1 ring-black/5 focus:outline-none z-10">
                             <div className="px-1 py-1">
                                 {socks5Downloads.map(({ platform, asset }) => (
                                     <Menu.Item
@@ -51,7 +51,7 @@ export const PortalsHeader = () => {
                                         as="a"
                                         href={`/assets/download/${asset}`}
                                         download
-                                        className={ghostButton({ color: "gray", size: "sm", className: "w-full data-[focus]:bg-gray-100" })}
+                                        className={ghostButton({ color: "gray", size: "sm", className: "w-full data-[focus]:bg-gray-700" })}
                                     >
                                         {platform}
                                     </Menu.Item>

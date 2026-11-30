@@ -16,7 +16,7 @@ type BasicsStepProps = {
 
 const Field = ({ htmlFor, label, children }: { htmlFor: string; label: string; children: ReactNode }) => (
     <div className="flex flex-col gap-1">
-        <label htmlFor={htmlFor} className="font-medium text-gray-700">{label}</label>
+        <label htmlFor={htmlFor} className="font-medium text-gray-300">{label}</label>
         {children}
     </div>
 );
@@ -34,8 +34,8 @@ export const BasicsStep = ({
 }: BasicsStepProps) => (
     <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-1">
-            <h2 className="text-xl font-semibold text-gray-900">Basics</h2>
-            <p className="text-sm text-gray-700 italic">Name the profile and set its build image.</p>
+            <h2 className="text-xl font-semibold text-gray-100">Basics</h2>
+            <p className="text-sm text-gray-300 italic">Name the profile and set its build image.</p>
         </div>
         <div className="flex flex-col gap-4">
             <Field htmlFor="profileName" label="Name">

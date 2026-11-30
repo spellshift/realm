@@ -1,6 +1,6 @@
+import theme from "./theme";
 import {
   ChakraProvider,
-  theme,
 } from "@chakra-ui/react";
 import './style.css';
 
@@ -108,7 +108,7 @@ export const App = () => {
     <ChakraProvider theme={theme}>
       <AuthorizationContextProvider>
         <UserPreferencesContextProvider>
-          <RouterProvider router={router} />
+            <RouterProvider router={router} />
         </UserPreferencesContextProvider>
       </AuthorizationContextProvider>
     </ChakraProvider>

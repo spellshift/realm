@@ -1,7 +1,7 @@
 import { DEFAULT_SETUP_SCRIPT } from "../types";
 
 export const textareaClass =
-    "block w-full p-2 font-mono text-xs placeholder-gray-500 rounded-md border-0 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-purple-600";
+    "block w-full p-2 font-mono text-xs placeholder-gray-500 rounded-md border-0 text-gray-100 shadow-sm ring-1 ring-inset ring-gray-600 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-purple-600";
 
 export const advancedScriptFields = [
     { label: "Build script", defaultValue: "{{.BuildCommand}}", rows: 2 },

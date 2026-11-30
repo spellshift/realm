@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Highlight, themes } from "prism-react-renderer";
+import { Highlight } from "prism-react-renderer";
+import { nightOwlGray } from "./codeBlockTheme";
 import { ClipboardDocumentIcon, ClipboardDocumentCheckIcon } from "@heroicons/react/24/outline";
-import Button from "./button/Button";
+import Button from "../button/Button";
 
 /**
  * Languages supported by prism-react-renderer
@@ -93,7 +94,7 @@ const CodeBlock = ({ code, language = 'markdown', showCopyButton = false, inline
                 />
             )}
 
-            <Highlight theme={themes.vsLight} code={code} language={language}>
+            <Highlight theme={nightOwlGray}code={code} language={language}>
                 {({ style, tokens, getLineProps, getTokenProps }) => (
                     <pre
                         style={{

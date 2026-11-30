@@ -34,22 +34,22 @@ export const ReviewStep = ({
 }: ReviewStepProps) => {
     return (
         <div className="flex flex-col gap-6">
-            <h2 className="text-xl font-semibold text-gray-900">Review &amp; save</h2>
+            <h2 className="text-xl font-semibold text-gray-100">Review &amp; save</h2>
 
             <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
                     <Heading size="sm">Name</Heading>
-                    <span className="text-sm text-gray-900">{name}</span>
+                    <span className="text-sm text-gray-100">{name}</span>
                 </div>
                 {description && (
                     <div className="flex flex-col gap-1">
                         <Heading size="sm">Description</Heading>
-                        <span className="text-sm text-gray-900">{description}</span>
+                        <span className="text-sm text-gray-100">{description}</span>
                     </div>
                 )}
                 <div className="flex flex-col gap-1">
                     <Heading size="sm">Build image</Heading>
-                    <span className="break-all text-sm text-gray-900">{buildImage}</span>
+                    <span className="break-all text-sm text-gray-100">{buildImage}</span>
                 </div>
             </div>
 

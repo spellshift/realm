@@ -16,7 +16,7 @@ function getFilterFields(pathname: string): FilterFieldType[] | null {
     if (pathname.startsWith('/hosts/')) {
         return [FilterFieldType.TOME_FIELDS, FilterFieldType.TOME_MULTI_SEARCH, FilterFieldType.USER, FilterFieldType.QUEST_NAME, FilterFieldType.TASK_OUTPUT];
     }
-    if (pathname === '/hosts' || pathname === '/shells') {
+    if (pathname === '/hosts') {
         return [FilterFieldType.BEACON_FIELDS];
     }
     if (pathname === '/quests' || pathname.startsWith('/quests/')) {
@@ -32,10 +32,9 @@ function getFilterFields(pathname: string): FilterFieldType[] | null {
     return null;
 }
 
-export default function FilterControls({ theme = "light" }: { theme?: "dark" | "light" }) {
+export default function FilterControls() {
     const { pathname } = useLocation();
     const fieldsToRender = getFilterFields(pathname);
-    const isDark = theme === "dark";
 
     const { filters, updateFilters, isLocked, setIsLocked } = useFilters();
 
@@ -54,7 +53,6 @@ export default function FilterControls({ theme = "light" }: { theme?: "dark" | "
                         key={field}
                         onChange={(newValue) => updateFilters({ beaconFields: newValue })}
                         value={filters.beaconFields}
-                        theme={theme}
                     />
                 </div>
             )
@@ -141,26 +139,20 @@ export default function FilterControls({ theme = "light" }: { theme?: "dark" | "
 
 
     return (
-        <ButtonDialogPopover
-            label={getLabel()}
-            leftIcon={<AdjustmentsHorizontalIcon className="w-4" />}
-            theme={theme}
-            buttonClassName={isDark ? "!text-gray-200 hover:!bg-gray-800 hover:!text-white" : undefined}
-        >
+        <ButtonDialogPopover label={getLabel()} leftIcon={<AdjustmentsHorizontalIcon className="w-4" />}>
             <div className="flex flex-col gap-1">
-                <div className={`flex flex-row justify-between pb-2 border-b-2 items-center ${isDark ? "border-gray-800" : "border-gray-100"}`}>
-                    <h3 className={`font-medium text-lg ${isDark ? "text-gray-100" : "text-gray-700"}`}>Filters</h3>
+                <div className="flex flex-row justify-between pb-2 border-gray-700 border-b-2 items-center">
+                    <h3 className="font-medium text-lg text-gray-300">Filters</h3>
                     <Tooltip
                         label={isLocked ? "Click to unlock filter state" : "Click to lock filter state"}
-                        bg={isDark ? "#111827" : "white"}
-                        color={isDark ? "white" : "gray.600"}
+                        bg="white"
+                        color="gray.600"
                         borderWidth="1px"
-                        borderColor={isDark ? "#374151" : "gray.100"}
+                        borderColor="gray.100"
                     >
                         <Button
                             buttonVariant="ghost"
                             buttonStyle={{ color: "purple", size: "md" }}
-                            className={isDark ? "!text-purple-400 hover:!bg-gray-800" : undefined}
                             onClick={() => setIsLocked((prev) => !prev)}
                             leftIcon={isLocked ? <LockKeyhole className="w-5 h-5" /> : <UnlockKeyhole className="w-5 h-5" />}
                             aria-label={isLocked ? "Unlock filters" : "Lock filters"}

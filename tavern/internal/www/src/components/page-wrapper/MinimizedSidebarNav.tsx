@@ -24,10 +24,11 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                 <Tooltip
                     label="Expand"
                     placement="right"
-                    bg="#111827"
+                    bg="gray.900"
                     color="white"
                     borderRadius="md"
-                    border="1px solid #374151"
+                    border="1px solid"
+                    borderColor="gray.700"
                     hasArrow
                 >
                     <button
@@ -53,10 +54,11 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                                     <Tooltip
                                         label={item.name}
                                         placement="right"
-                                        bg="#111827"
+                                        bg="gray.900"
                                         color="white"
                                         borderRadius="md"
-                                        border="1px solid #374151"
+                                        border="1px solid"
+                                        borderColor="gray.700"
                                         hasArrow
                                     >
                                         {item.internal ? (
@@ -90,10 +92,11 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                     <Tooltip
                         label={user?.name ? `Profile (${user.name})` : 'Profile'}
                         placement="right"
-                        bg="#111827"
+                        bg="gray.900"
                         color="white"
                         borderRadius="md"
-                        border="1px solid #374151"
+                        border="1px solid"
+                        borderColor="gray.700"
                         hasArrow
                     >
                         <Link to="/profile" aria-label="Profile" className={classNames(
@@ -107,10 +110,11 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                 <Tooltip
                     label="Realm"
                     placement="right"
-                    bg="#111827"
+                    bg="gray.900"
                     color="white"
                     borderRadius="md"
-                    border="1px solid #374151"
+                    border="1px solid"
+                    borderColor="gray.700"
                     hasArrow
                 >
                     <a

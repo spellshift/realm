@@ -24,18 +24,18 @@ export const getProfileColumns = (
             firstId === null || Number(profile.id) < Number(firstId) ? profile.id : firstId, null);
 
     return [
-        { accessorKey: "name", header: "Name", cell: ({ row }) => <span className="text-sm font-medium text-gray-900">{row.original.name}</span> },
-        { accessorKey: "description", header: "Description", cell: ({ row }) => <span className="text-sm text-gray-600">{row.original.description}</span> },
+        { accessorKey: "name", header: "Name", cell: ({ row }) => <span className="text-sm font-medium text-gray-100">{row.original.name}</span> },
+        { accessorKey: "description", header: "Description", cell: ({ row }) => <span className="text-sm text-gray-400">{row.original.description}</span> },
         {
             id: "transport",
             header: "Transport",
             cell: ({ row }) => {
                 const transport = row.original.transports[0];
                 const label = transport && (TRANSPORT_TYPES.find((type) => type.value === transport.type)?.label || transport.type);
-                return <span className="text-sm text-gray-600">{label || "—"}</span>;
+                return <span className="text-sm text-gray-400">{label || "—"}</span>;
             },
         },
-        { accessorKey: "tomeCount", header: "Tomes", cell: ({ row }) => <span className="text-sm text-gray-600">{row.original.tomeCount}</span> },
+        { accessorKey: "tomeCount", header: "Tomes", cell: ({ row }) => <span className="text-sm text-gray-400">{row.original.tomeCount}</span> },
         {
             id: "tomeTypes",
             header: "Tome Types",

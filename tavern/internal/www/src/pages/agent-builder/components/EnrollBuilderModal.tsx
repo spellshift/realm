@@ -4,7 +4,7 @@ import { Heading } from "@chakra-ui/react";
 import Modal from "../../../components/tavern-base-ui/Modal";
 import Button from "../../../components/tavern-base-ui/button/Button";
 import AlertError from "../../../components/tavern-base-ui/AlertError";
-import CodeBlock from "../../../components/tavern-base-ui/CodeBlock";
+import CodeBlock from "../../../components/tavern-base-ui/code-block/CodeBlock";
 import { FormSteps } from "../../../components/form-steps";
 
 const CREATE_BUILDER_ENROLLMENT_TOKEN = gql`
@@ -66,7 +66,7 @@ const EnrollBuilder = ({ onClose }: { onClose: () => void }) => {
                             <h2 className="text-xl font-semibold">Start builder</h2>
                             <p className="text-sm text-amber-700">Copy this token now. It will disappear when you close this panel.</p>
                             <CodeBlock code={token} showCopyButton />
-                            <p className="text-sm text-gray-700">From the Realm project root, run this command on the builder host. The token is used on first enrollment and the builder saves its identity locally.</p>
+                            <p className="text-sm text-gray-300">From the Realm project root, run this command on the builder host. The token is used on first enrollment and the builder saves its identity locally.</p>
                             <CodeBlock code={`REALM_BUILDER_ENROLLMENT_TOKEN='${quotedToken}' go run ./tavern builder`} language="bash" showCopyButton />
                             <div className="flex flex-row gap-2">
                                 <Button buttonStyle={{ color: "purple", size: "md" }} onClick={onClose}>Done</Button>
@@ -74,7 +74,7 @@ const EnrollBuilder = ({ onClose }: { onClose: () => void }) => {
                         </div>
                     ) : (
                         <div className="flex flex-col gap-4">
-                            <p className="text-sm text-gray-700">Generate a token when you are ready to start the builder. The token can be used once.</p>
+                            <p className="text-sm text-gray-300">Generate a token when you are ready to start the builder. The token can be used once.</p>
                             <div className="flex flex-row gap-2">
                                 <Button
                                     buttonVariant="ghost"

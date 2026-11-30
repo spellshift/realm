@@ -34,7 +34,7 @@ export const builderColumns: ColumnDef<Builder>[] = [
                         <CircleX className="w-5 h-5 text-red-600 shrink-0" />
                     )}
                     <div className="flex flex-col min-w-0">
-                        <span className="text-sm font-semibold text-gray-900 truncate" title={hostname}>
+                        <span className="text-sm font-semibold text-gray-100 truncate" title={hostname}>
                             {hostname}
                         </span>
                         <span className="font-mono text-xs text-gray-500 truncate" title={row.original.identifier}>
@@ -51,6 +51,6 @@ export const builderColumns: ColumnDef<Builder>[] = [
         accessorFn: (builder) => lastSeenTimestamp(builder.lastSeenAtRaw),
         sortingFn: "basic",
         header: "Last seen",
-        cell: ({ row }) => <span className="text-sm text-gray-600">{row.original.lastSeenAt ?? "Never"}</span>,
+        cell: ({ row }) => <span className="text-sm text-gray-400">{row.original.lastSeenAt ?? "Never"}</span>,
     },
 ];

@@ -63,8 +63,8 @@ export const BeaconTable = ({
                 },
                 renderSkeleton: () => (
                     <div className="flex flex-col min-w-0 space-y-2">
-                        <div className="h-4 bg-gray-200 rounded animate-pulse w-3/4"></div>
-                        <div className="h-3 bg-gray-200 rounded animate-pulse w-1/2"></div>
+                        <div className="h-4 bg-gray-700 rounded animate-pulse w-3/4"></div>
+                        <div className="h-3 bg-gray-700 rounded animate-pulse w-1/2"></div>
                     </div>
                 ),
             },

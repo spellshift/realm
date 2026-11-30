@@ -16,9 +16,9 @@ const TaskStatusField: FC<TaskStatusFieldProps> = ({ task }) => {
         return <CircleCheck className={`${iconClass} text-green-600`} />;
     }
     if (task.execStartedAt) {
-        return <Clock className={`${iconClass} text-gray-700`} />;
+        return <Clock className={`${iconClass} text-gray-300`} />;
     }
-    return <CirclePause className={`${iconClass} text-gray-700`} />;
+    return <CirclePause className={`${iconClass} text-gray-300`} />;
 };
 
 export default TaskStatusField;

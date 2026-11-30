@@ -55,8 +55,8 @@ export const Table = ({
 
   return (
     <div className="inline-block min-w-full align-middle">
-      <table className="w-full divide-y divide-gray-200 table-fixed">
-        <thead className="bg-gray-50 sticky top-0 z-10">
+      <table className="w-full divide-y divide-gray-700 table-fixed">
+        <thead className="bg-gray-800 sticky top-0 z-10">
           {table.getHeaderGroups().map(headerGroup => (
             <tr key={headerGroup.id}>
               {headerGroup.headers.map(header => {
@@ -96,11 +96,11 @@ export const Table = ({
             </tr>
           ))}
         </thead>
-        <tbody className="bg-white divide-y divide-gray-200" ref={tbodyRef}>
+        <tbody className="bg-gray-800 divide-y divide-gray-700 text-gray-400" ref={tbodyRef}>
           {table.getRowModel().rows.map(row => {
             return (
               <Fragment key={row.id}>
-                <tr onClick={(event) => onRowClick && onRowClick(row, event)} tabIndex={0} onKeyDown={(e) => handleKeyDown(e, row)} className={onRowClick && `hover:cursor-pointer hover:bg-gray-100`}>
+                <tr onClick={(event) => onRowClick && onRowClick(row, event)} tabIndex={0} onKeyDown={(e) => handleKeyDown(e, row)} className={onRowClick && `hover:cursor-pointer hover:bg-gray-700`}>
                   {/* first row is a normal row */}
                   {row.getVisibleCells().map(cell => {
                     return (

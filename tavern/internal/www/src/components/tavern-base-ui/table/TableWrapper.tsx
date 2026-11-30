@@ -61,9 +61,9 @@ export const TableWrapper: React.FC<TableWrapperProps> = ({
   return (
     <div className="flex flex-col w-full">
       <div className={`
-        flex flex-row justify-between items-center border-b border-gray-200 bg-white gap-2 py-2 sticky top-0 z-5 shadow-sm' : ''}
+        flex flex-row justify-between items-center border-b border-gray-700 bg-gray-800 gap-2 py-2 sticky top-0 z-5 shadow-sm' : ''}
       `}>
-        <h3 className="text-xl font-semibold leading-6 text-gray-900 md:visible invisible">{title}</h3>
+        <h3 className="text-xl font-semibold leading-6 text-gray-100 md:visible invisible">{title}</h3>
         <div className="flex flex-row justify-end gap-2 w-full md:w-auto">
           {sortType && <SortingControls sortType={sortType} />}
           <FilterControls />

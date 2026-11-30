@@ -98,7 +98,7 @@ export const PortalsTable = ({ portalIds, hasMore = false, onLoadMore }: Portals
             label: "Portal ID",
             width: "100px",
             render: (portal: PortalNode) => (
-                <div className="flex items-center text-sm font-medium text-gray-900 truncate">
+                <div className="flex items-center text-sm font-medium text-gray-100 truncate">
                     {portal.id}
                 </div>
             ),
@@ -127,7 +127,7 @@ export const PortalsTable = ({ portalIds, hasMore = false, onLoadMore }: Portals
 
                 return (
                     <div className="flex items-center space-x-2">
-                        <code className="text-xs bg-gray-100 p-1 rounded font-mono truncate max-w-full">
+                        <code className="text-xs bg-gray-800 p-1 rounded font-mono truncate max-w-full">
                             {displayCommand}
                         </code>
                         <Button
@@ -136,7 +136,7 @@ export const PortalsTable = ({ portalIds, hasMore = false, onLoadMore }: Portals
                             onClick={handleCopy}
                             aria-label="Copy proxy command"
                         >
-                            <Copy className="w-3 h-3 text-gray-500 hover:text-gray-900" />
+                            <Copy className="w-3 h-3 text-gray-500 hover:text-white" />
                         </Button>
                     </div>
                 );
@@ -147,7 +147,7 @@ export const PortalsTable = ({ portalIds, hasMore = false, onLoadMore }: Portals
             label: "Beacon",
             width: "150px",
             render: (portal: PortalNode) => (
-                <div className="flex items-center text-sm text-gray-900 truncate">
+                <div className="flex items-center text-sm text-gray-100 truncate">
                     {portal.beacon?.name || "-"}
                 </div>
             ),
@@ -193,7 +193,7 @@ export const PortalsTable = ({ portalIds, hasMore = false, onLoadMore }: Portals
                             <Tooltip key={userEdge.node.id} label={userEdge.node.name}>
                                 <Image
                                     key={userEdge.node.id}
-                                    className={`w-6 h-6 rounded-full border border-gray-300 shadow-sm ${index !== 0 ? "-ml-2" : ""}`}
+                                    className={`w-6 h-6 rounded-full border border-gray-600 shadow-sm ${index !== 0 ? "-ml-2" : ""}`}
                                     src={userEdge.node.photoURL || PlaceholderUser}
                                     alt={`${userEdge.node.name}'s profile picture`}
                                     fallbackSrc={PlaceholderUser}

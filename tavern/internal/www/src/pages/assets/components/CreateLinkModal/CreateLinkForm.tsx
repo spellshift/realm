@@ -10,7 +10,7 @@ const CreateLinkForm = ({ formik, setOpen }: any) => (
                     onChange={(e) => formik.setFieldValue("hasDownloadLimit", e.target.checked)}
                     colorScheme="purple"
                 >
-                    <span className="text-sm font-medium text-gray-700">Limit Downloads</span>
+                    <span className="text-sm font-medium text-gray-300">Limit Downloads</span>
                 </Checkbox>
             </div>
 
@@ -24,7 +24,7 @@ const CreateLinkForm = ({ formik, setOpen }: any) => (
                         value={formik.values.downloadLimit}
                         onChange={formik.handleChange}
                         onBlur={formik.handleBlur}
-                        className={`mt-1 block w-full rounded-md shadow-sm focus:border-purple-500 focus:ring-purple-500 sm:text-sm p-2 border ${formik.touched.downloadLimit && formik.errors.downloadLimit ? "border-red-500" : "border-gray-300"
+                        className={`mt-1 block w-full rounded-md shadow-sm focus:border-purple-500 focus:ring-purple-500 sm:text-sm p-2 border ${formik.touched.downloadLimit && formik.errors.downloadLimit ? "border-red-500" : "border-gray-600"
                             }`}
                     />
                     {formik.touched.downloadLimit && formik.errors.downloadLimit && (
@@ -35,7 +35,7 @@ const CreateLinkForm = ({ formik, setOpen }: any) => (
         </div>
 
         <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-gray-300 mb-2">
                 Expires In
             </label>
             <Tabs
@@ -65,7 +65,7 @@ const CreateLinkForm = ({ formik, setOpen }: any) => (
                             value={formik.values.expiresAt}
                             onChange={formik.handleChange}
                             onBlur={formik.handleBlur}
-                            className={`block w-full rounded-md shadow-sm focus:border-purple-500 focus:ring-purple-500 sm:text-sm p-2 border ${formik.touched.expiresAt && formik.errors.expiresAt ? "border-red-500" : "border-gray-300"
+                            className={`block w-full rounded-md shadow-sm focus:border-purple-500 focus:ring-purple-500 sm:text-sm p-2 border ${formik.touched.expiresAt && formik.errors.expiresAt ? "border-red-500" : "border-gray-600"
                                 }`}
                         />
                         {formik.touched.expiresAt && formik.errors.expiresAt && (
@@ -77,11 +77,11 @@ const CreateLinkForm = ({ formik, setOpen }: any) => (
         </div>
 
         <div>
-            <label htmlFor="path" className="block text-sm font-medium text-gray-700">
+            <label htmlFor="path" className="block text-sm font-medium text-gray-300">
                 Path
             </label>
             <div className="flex rounded-md shadow-sm mt-1">
-                <span className="inline-flex items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-50 px-3 text-gray-500 sm:text-sm">
+                <span className="inline-flex items-center rounded-l-md border border-r-0 border-gray-600 bg-gray-800 px-3 text-gray-500 sm:text-sm">
                     /cdn/
                 </span>
                 <input
@@ -92,7 +92,7 @@ const CreateLinkForm = ({ formik, setOpen }: any) => (
                     value={formik.values.path}
                     onChange={formik.handleChange}
                     onBlur={formik.handleBlur}
-                    className={`block w-full min-w-0 flex-1 rounded-none rounded-r-md focus:border-purple-500 focus:ring-purple-500 sm:text-sm p-2 border ${formik.touched.path && formik.errors.path ? "border-red-500" : "border-gray-300"
+                    className={`block w-full min-w-0 flex-1 rounded-none rounded-r-md focus:border-purple-500 focus:ring-purple-500 sm:text-sm p-2 border ${formik.touched.path && formik.errors.path ? "border-red-500" : "border-gray-600"
                         }`}
                 />
             </div>

@@ -1,4 +1,5 @@
 import { PencilSquareIcon } from "@heroicons/react/20/solid";
+import { darkSelectTheme } from "../../../../utils/selectTheme";
 import Button from "../../../../components/tavern-base-ui/button/Button";
 import { useAuthorization } from "../../../../context/AuthorizationContext";
 import CreatableSelect from "react-select/creatable";
@@ -35,6 +36,7 @@ export default function EditableTag({ kind, tagSaved, hostId }: { kind: KindOfTa
         return (
             <div className="ml-6">
                 <CreatableSelect
+                    theme={darkSelectTheme}
                     styles={customStyles}
                     isClearable
                     isDisabled={loading || optionsLoading}
@@ -49,7 +51,7 @@ export default function EditableTag({ kind, tagSaved, hostId }: { kind: KindOfTa
     }
 
     return (
-        <div className="text-gray-600 text-sm ml-6 min-h-[38px] flex flex-col justify-center">
+        <div className="text-gray-400 text-sm ml-6 min-h-[38px] flex flex-col justify-center">
             <div>
                 {canEdit ?
                     <Button

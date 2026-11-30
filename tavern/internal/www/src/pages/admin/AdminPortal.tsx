@@ -96,10 +96,7 @@ export const AdminPortal = () => {
                     label: "Admin",
                     link: "/admin"
                 }]} />
-                <PageHeader
-                    title="Admin"
-                    description="This portal is only accessible to Realm Admin. Manage users, build profiles, and builders."
-                />
+                <PageHeader title="Admin" />
                 <TabGroup selectedIndex={selectedIndex} onChange={handleTabChange}>
                     <AdminTabs
                         userCount={data?.users?.totalCount}

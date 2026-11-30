@@ -1,6 +1,6 @@
 import { Heading } from "@chakra-ui/react";
 import { FC } from "react";
-import CodeBlock from "../../../components/tavern-base-ui/CodeBlock";
+import CodeBlock from "../../../components/tavern-base-ui/code-block/CodeBlock";
 import AlertError from "../../../components/tavern-base-ui/AlertError";
 import { RepositoryNode } from "../../../utils/interfacesQuery";
 import { useFetchRepositoryTome } from "../hooks/useFetchRepositoryTomes";

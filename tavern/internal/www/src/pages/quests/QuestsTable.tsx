@@ -71,8 +71,8 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             ),
             renderSkeleton: () => (
                 <div className="flex flex-col min-w-0 space-y-2">
-                    <div className="h-4 bg-gray-200 rounded animate-pulse w-3/4"></div>
-                    <div className="h-3 bg-gray-200 rounded animate-pulse w-1/2"></div>
+                    <div className="h-4 bg-gray-700 rounded animate-pulse w-3/4"></div>
+                    <div className="h-3 bg-gray-700 rounded animate-pulse w-1/2"></div>
                 </div>
             ),
         },
@@ -98,7 +98,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             },
             renderSkeleton: () => (
                 <div className="flex items-center min-w-0">
-                    <div className="h-4 bg-gray-200 rounded animate-pulse w-20"></div>
+                    <div className="h-4 bg-gray-700 rounded animate-pulse w-20"></div>
                 </div>
             ),
         },
@@ -119,7 +119,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             },
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-6 bg-gray-200 rounded animate-pulse w-12"></div>
+                    <div className="h-6 bg-gray-700 rounded animate-pulse w-12"></div>
                 </div>
             ),
         },
@@ -139,7 +139,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             },
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-6 bg-gray-200 rounded animate-pulse w-8"></div>
+                    <div className="h-6 bg-gray-700 rounded animate-pulse w-8"></div>
                 </div>
             ),
         },
@@ -159,7 +159,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             },
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-6 bg-gray-200 rounded animate-pulse w-8"></div>
+                    <div className="h-6 bg-gray-700 rounded animate-pulse w-8"></div>
                 </div>
             ),
         },
@@ -174,7 +174,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             ),
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-8 w-8 bg-gray-200 rounded-full animate-pulse"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded-full animate-pulse"></div>
                 </div>
             ),
         },

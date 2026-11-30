@@ -67,7 +67,7 @@ export const ConfigureParams = ({ formik }: {
 
     return (
         <div className="flex flex-col gap-4">
-            <h3 className="text-lg font-semibold text-gray-900">
+            <h3 className="text-lg font-semibold text-gray-100">
                 Configure parameters
             </h3>
             {params.map((field: FieldInputParams, index: number) => {
@@ -91,7 +91,7 @@ export const ConfigureParams = ({ formik }: {
                             value={field.value || ""}
                             onChange={(e) => handleParamChange(index, e.target.value)}
                             onBlur={() => handleParamBlur(index)}
-                            className="block w-full p-2 placeholder-gray-500 rounded-md border-0 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-purple-600 sm:py-1.5 sm:text-sm sm:leading-6"
+                            className="block w-full p-2 placeholder-gray-500 rounded-md border-0 text-gray-100 shadow-sm ring-1 ring-inset ring-gray-600 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-purple-600 sm:py-1.5 sm:text-sm sm:leading-6"
                             bg="white"
                         />
                         {showError && <FormErrorMessage>{error}</FormErrorMessage>}

@@ -141,7 +141,7 @@ const TaskProcesses: FC<TaskProcessesProps> = ({ taskId, hostId }) => {
             },
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-6 bg-gray-200 rounded animate-pulse w-20"></div>
+                    <div className="h-6 bg-gray-700 rounded animate-pulse w-20"></div>
                 </div>
             ),
         },
@@ -175,7 +175,7 @@ const TaskProcesses: FC<TaskProcessesProps> = ({ taskId, hostId }) => {
             width: 'minmax(120px,1.5fr)',
             render: (process: ProcessNode) => (
                 <Tooltip label={process.cmd || process.name} isDisabled={!process.cmd && !process.name}>
-                    <div className="truncate text-sm text-gray-600">
+                    <div className="truncate text-sm text-gray-400">
                         {process.cmd || process.name || '-'}
                     </div>
                 </Tooltip>
@@ -219,7 +219,7 @@ const TaskProcesses: FC<TaskProcessesProps> = ({ taskId, hostId }) => {
             <div className="flex justify-end py-2">
                 <Link
                     to={`/hosts/${hostId}?tab=processes`}
-                    className="inline-flex items-center gap-1 text-sm semi-bold text-gray-800 hover:text-purple-800"
+                    className="inline-flex items-center gap-1 text-sm semi-bold text-gray-200 hover:text-purple-800"
                 >
                     View host processes
                     <ArrowRight className="w-4 h-4" />

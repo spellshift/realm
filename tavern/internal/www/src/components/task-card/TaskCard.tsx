@@ -21,14 +21,14 @@ interface TaskCardType {
 }
 
 const taskTabClassName = ({ selected }: { selected: boolean }) =>
-    `flex flex-row gap-1 items-center py-2 px-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-400 ${selected ? 'bg-white rounded border-t-2 border-gray-200' : ''}`;
+    `flex flex-row gap-1 items-center py-2 px-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-400 ${selected ? 'bg-gray-800 rounded border-t-2 border-gray-700' : ''}`;
 
 const TaskCard: FC<TaskCardType> = ({ task }) => {
     const defaultOpenTabIndex = task?.error || task?.screenshots?.totalCount > 0 ? 3 : 2;
 
     return (
-        <div className="rounded-lg shadow border-gray-200 border-2 w-full text-gray-800">
-            <div className="flex flex-row gap-4 px-4 py-4 bg-gray-50 w-full">
+        <div className="rounded-lg shadow border-gray-700 border-2 w-full text-gray-200">
+            <div className="flex flex-row gap-4 px-4 py-4 bg-gray-800 w-full">
                 <TaskStatusField task={task} />
                 <div className="flex flex-col gap-2 w-full">
                     <div className="flex flex-row gap-4 justify-between items-center w-full">
@@ -44,8 +44,8 @@ const TaskCard: FC<TaskCardType> = ({ task }) => {
                     <BeaconFields beacon={task.beacon} />
                 </div>
             </div>
-            <TabGroup className="border-t-4 border-l-4 border-gray-100 rounded flex flex-col gap-1 lg:col-span-3" defaultIndex={defaultOpenTabIndex}>
-                <TabList className="flex flex-row gap-2 text-gray-600 bg-gray-100 text-sm">
+            <TabGroup className="border-t-4 border-l-4 border-gray-700 rounded flex flex-col gap-1 lg:col-span-3" defaultIndex={defaultOpenTabIndex}>
+                <TabList className="flex flex-row gap-2 text-gray-400 bg-gray-800 text-sm">
                     <Tab className={taskTabClassName}>
                         <FileCog className="w-4" /> Attributes
                     </Tab>

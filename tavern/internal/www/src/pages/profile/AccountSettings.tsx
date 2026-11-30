@@ -54,12 +54,12 @@ const AccountSettings: React.FC<AccountSettingsProps> = ({ user, refetch }) => {
     };
 
     return (
-        <div className="bg-white p-6 shadow-sm rounded-md border border-gray-200">
+        <div className="bg-gray-800 p-6 shadow-sm rounded-md border border-gray-700">
             <div className="flex items-center mb-4">
                 {user?.photoURL ? (
                     <img src={user.photoURL} alt={user.name} className="h-16 w-16 rounded-full mr-4" />
                 ) : (
-                    <div className="h-16 w-16 bg-gray-200 rounded-full mr-4 flex items-center justify-center text-gray-500 font-bold text-xl">
+                    <div className="h-16 w-16 bg-gray-700 rounded-full mr-4 flex items-center justify-center text-gray-500 font-bold text-xl">
                         {user?.name?.charAt(0) || 'U'}
                     </div>
                 )}
@@ -68,12 +68,12 @@ const AccountSettings: React.FC<AccountSettingsProps> = ({ user, refetch }) => {
                     <p className="text-gray-500">ID: {user?.id}</p>
                 </div>
             </div>
-            <hr className="my-4 border-gray-200" />
+            <hr className="my-4 border-gray-700" />
 
             <p className="text-lg font-bold mb-2">API Key</p>
-            <p className="text-sm text-gray-600 mb-4">Use this key to authenticate Tavern CLI and API requests.</p>
+            <p className="text-sm text-gray-400 mb-4">Use this key to authenticate Tavern CLI and API requests.</p>
             <div className="flex items-center">
-                <code className="p-2 bg-gray-100 rounded-md w-64 mr-4 overflow-hidden text-ellipsis whitespace-nowrap">
+                <code className="p-2 bg-gray-800 rounded-md w-64 mr-4 overflow-hidden text-ellipsis whitespace-nowrap">
                     {user?.apiKey ? "••••••••••••••••••••••••••••••••" : "No API Key"}
                 </code>
                 <div className="flex flex-row gap-2">
@@ -84,7 +84,7 @@ const AccountSettings: React.FC<AccountSettingsProps> = ({ user, refetch }) => {
                 </div>
             </div>
 
-            <hr className="my-6 border-gray-200" />
+            <hr className="my-6 border-gray-700" />
 
             <Button onClick={handleSignout} leftIcon={<LogOut size={16} />} buttonStyle={{ color: 'gray', size: 'md' }}>
                 Sign out

@@ -1,5 +1,5 @@
 import { FC } from "react";
-import CodeBlock from "../../tavern-base-ui/CodeBlock";
+import CodeBlock from "../../tavern-base-ui/code-block/CodeBlock";
 import { TomeNode } from "../../../utils/interfacesQuery";
 import { toDisplayString } from "../../../utils/utils";
 

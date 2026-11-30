@@ -51,8 +51,8 @@ export const EmptyState: FC<EmptyStateProps> = (props) => {
     return (
         <div className="flex flex-col w-full h-full items-center justify-center p-8 gap-2">
             {getEmptyStateIcon(type)}
-            <h2 className={`text-base font-semibold leading-6 max-w-lg text-center ${isDark ? "text-gray-200" : "text-gray-900"}`}>{label}</h2>
-            {details && <p className={`text-sm max-w-lg text-center ${isDark ? "text-gray-400" : "text-gray-700"}`}>{details}</p>}
+            <h2 className="text-base font-semibold leading-6 text-gray-100 max-w-lg text-center">{label}</h2>
+            {details && <p className="text-sm text-gray-300 max-w-lg text-center">{details}</p>}
             {children && (<div className="py-2">{children}</div>)}
         </div>
     )

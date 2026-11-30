@@ -23,7 +23,7 @@ const TaskShells = ({ shells }: { shells: Array<ShellEdge> }) => {
                         <CommandLineIcon className="h-5 w-5 mt-1" />
                         <div className="flex flex-col gap-1">
                             <div className="flex flex-row gap-4 items-center">
-                                <div className="text-gray-600">
+                                <div className="text-gray-400">
                                     Shell Id: {shell?.id}
                                 </div>
                             </div>

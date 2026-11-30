@@ -55,8 +55,8 @@ export default function SortingControls({ sortType }: SortingControlsProps) {
     return (
         <ButtonDialogPopover label={`Sort (${activeFieldSortOption.label})`} leftIcon={leftIcon}>
             <div className="flex flex-col gap-1">
-                <div className="flex flex-row justify-between pb-2 border-gray-100 border-b-2">
-                    <h3 className="font-medium text-lg text-gray-700">Sorting</h3>
+                <div className="flex flex-row justify-between pb-2 border-gray-700 border-b-2">
+                    <h3 className="font-medium text-lg text-gray-300">Sorting</h3>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                     <SingleDropdownSelector

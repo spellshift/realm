@@ -4,8 +4,8 @@ import { Hammer, Settings2, Users } from "lucide-react";
 const tabClass = ({ selected }: { selected: boolean }) =>
     `p-3 sm:p-4 flex flex-row gap-1 items-center flex-shrink-0 whitespace-nowrap border-t-2 border-l-2 border-r-2 rounded-t-lg ${
         selected
-            ? "border-t-purple-600 bg-white text-purple-800 hover:bg-gray-100"
-            : "border-transparent hover:bg-white hover:border-t-purple-600"
+            ? "border-t-purple-600 bg-gray-800 text-purple-800 hover:bg-gray-700"
+            : "border-transparent hover:bg-gray-700 hover:border-t-purple-600"
     }`;
 
 export interface AdminTabsProps {
@@ -19,7 +19,7 @@ export const AdminTabs = ({
     profileCount,
     builderCount,
 }: AdminTabsProps) => (
-    <TabList className="flex flex-row gap-2 border-gray-200 w-full min-w-0 overflow-x-auto bg-gray-100">
+    <TabList className="flex flex-row gap-2 border-gray-700 w-full min-w-0 overflow-x-auto bg-gray-800">
         <Tab className={tabClass}>
             <Users className="w-4 h-4" />
             <div>Users</div>

@@ -39,7 +39,7 @@ export const ShellsTable = ({ shellIds, hasMore = false, onLoadMore }: ShellsTab
             ),
             renderSkeleton: () => (
                 <div className="flex items-center min-w-0">
-                    <div className="h-4 bg-gray-200 rounded animate-pulse w-32"></div>
+                    <div className="h-4 bg-gray-700 rounded animate-pulse w-32"></div>
                 </div>
             ),
         },
@@ -58,7 +58,7 @@ export const ShellsTable = ({ shellIds, hasMore = false, onLoadMore }: ShellsTab
                 );
             },
             renderSkeleton: () => (
-                <div className="h-6 bg-gray-200 rounded animate-pulse w-20"></div>
+                <div className="h-6 bg-gray-700 rounded animate-pulse w-20"></div>
             ),
         },
         {
@@ -66,12 +66,12 @@ export const ShellsTable = ({ shellIds, hasMore = false, onLoadMore }: ShellsTab
             label: 'Usage',
             width: 'minmax(100px, 1fr)',
             render: (shell) => (
-                <span className="text-sm text-gray-600">
+                <span className="text-sm text-gray-400">
                     {shell.shellTasks.totalCount} Tasks
                 </span>
             ),
             renderSkeleton: () => (
-                <div className="h-4 bg-gray-200 rounded animate-pulse w-16"></div>
+                <div className="h-4 bg-gray-700 rounded animate-pulse w-16"></div>
             ),
         },
         {
@@ -83,8 +83,8 @@ export const ShellsTable = ({ shellIds, hasMore = false, onLoadMore }: ShellsTab
             ),
             renderSkeleton: () => (
                 <div className="flex items-center gap-2">
-                    <div className="h-8 w-8 bg-gray-200 rounded-full animate-pulse"></div>
-                    <div className="h-4 bg-gray-200 rounded animate-pulse w-24"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded-full animate-pulse"></div>
+                    <div className="h-4 bg-gray-700 rounded animate-pulse w-24"></div>
                 </div>
             ),
         },
@@ -114,8 +114,8 @@ export const ShellsTable = ({ shellIds, hasMore = false, onLoadMore }: ShellsTab
             },
             renderSkeleton: () => (
                 <div className="flex -space-x-2">
-                    <div className="h-8 w-8 bg-gray-200 rounded-full animate-pulse ring-2 ring-white"></div>
-                    <div className="h-8 w-8 bg-gray-200 rounded-full animate-pulse ring-2 ring-white"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded-full animate-pulse ring-2 ring-white"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded-full animate-pulse ring-2 ring-white"></div>
                 </div>
             ),
         },
@@ -145,7 +145,7 @@ export const ShellsTable = ({ shellIds, hasMore = false, onLoadMore }: ShellsTab
             },
             renderSkeleton: () => (
                 <div className="flex justify-end">
-                    <div className="h-8 w-8 bg-gray-200 rounded animate-pulse"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded animate-pulse"></div>
                 </div>
             ),
         },

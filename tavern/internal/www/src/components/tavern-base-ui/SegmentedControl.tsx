@@ -14,7 +14,7 @@ export const SegmentedControl = <T extends string | number>({ label, options, va
         value={value}
         onChange={onChange}
         aria-label={label}
-        className="inline-flex w-fit max-w-full flex-wrap gap-0.5 self-start rounded-md bg-gray-100 p-1"
+        className="inline-flex w-fit max-w-full flex-wrap gap-0.5 self-start rounded-md bg-gray-800 p-1"
     >
         {options.map((option) => (
             <RadioGroup.Option
@@ -23,8 +23,8 @@ export const SegmentedControl = <T extends string | number>({ label, options, va
                 className={({ checked }) =>
                     `cursor-pointer rounded px-3 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
                         checked
-                            ? "bg-white text-purple-700 shadow-sm"
-                            : "text-gray-600 hover:text-gray-900"
+                            ? "bg-gray-800 text-purple-700 shadow-sm"
+                            : "text-gray-400 hover:text-white"
                     }`
                 }
             >

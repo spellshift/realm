@@ -1,5 +1,6 @@
 import { FC } from "react";
 import Select from "react-select"
+import { darkSelectTheme } from "../../utils/selectTheme";
 
 export type Option = {
     label: string;
@@ -34,10 +35,10 @@ const SingleDropdownSelector: FC<SingleDropdownSelectorProps> = ({
             // 10px + the 2px singleValue margin lines the text up with a 12px-padded Input.
             ...(compact && { padding: "0 10px" }),
         }),
-        control: (base: any) => ({
+        control: (base: any, state: any) => ({
             ...base,
             ...(compact && { minHeight: "32px" }),
-            border: "1px solid #cccccc",
+            border: "1px solid #4b5563",
             boxShadow: "none",
             "&:active": {
                 borderColor: '#7429C6'
@@ -49,8 +50,11 @@ const SingleDropdownSelector: FC<SingleDropdownSelectorProps> = ({
                 borderColor: '#7429C6'
             },
             "&:hover": {
-                borderColor: '#7429C6',
                 cursor: "pointer",
+                // Mirror the option hover style while the menu is closed.
+                ...(state.menuIsOpen
+                    ? { borderColor: '#7429C6' }
+                    : { backgroundColor: "#374151", borderColor: "#374151", color: "white" }),
             }
         }),
         dropdownIndicator: (base: any) => ({
@@ -64,11 +68,14 @@ const SingleDropdownSelector: FC<SingleDropdownSelectorProps> = ({
         }),
         option: (base: any, state: any) => ({
             ...base,
-            backgroundColor: state.isSelected ? '#7429C6' : 'inherit',
+            backgroundColor: 'inherit',
+            color: 'inherit',
+            borderRadius: '0.375rem',
+            borderLeft: state.isSelected ? '3px solid #7429C6' : '3px solid transparent',
             "&:hover": {
-                backgroundColor: "#D2D5DA",
-                borderColor: "#D2D5DA",
-                color: "#121826",
+                backgroundColor: "#374151",
+                borderColor: "#374151",
+                color: "white",
                 cursor: "pointer"
             },
             "&:active": {
@@ -84,6 +91,7 @@ const SingleDropdownSelector: FC<SingleDropdownSelectorProps> = ({
             <Select
                 isSearchable={isSearchable}
                 styles={styles}
+                theme={darkSelectTheme}
                 defaultValue={defaultValue || options[0]}
                 onChange={setSelectedOption}
                 name={label}

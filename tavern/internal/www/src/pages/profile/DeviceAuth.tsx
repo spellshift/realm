@@ -100,9 +100,9 @@ const DeviceAuth: React.FC<DeviceAuthProps> = ({ devices, refetch }) => {
     ], [columnHelper, handleRevokeDevice]);
 
     return (
-        <div className="bg-white p-6 shadow-sm rounded-md border border-gray-200">
+        <div className="bg-gray-800 p-6 shadow-sm rounded-md border border-gray-700">
             <p className="text-lg font-bold mb-2">Device Authentication</p>
-            <p className="text-sm text-gray-600 mb-4">Enter the code displayed on your device to approve its sign-in request.</p>
+            <p className="text-sm text-gray-400 mb-4">Enter the code displayed on your device to approve its sign-in request.</p>
             <div className="flex mb-6">
                 <Input
                     type="text"
@@ -116,7 +116,7 @@ const DeviceAuth: React.FC<DeviceAuthProps> = ({ devices, refetch }) => {
                 </Button>
             </div>
 
-            <hr className="my-4 border-gray-200" />
+            <hr className="my-4 border-gray-700" />
             <p className="text-md font-bold mb-2">Approved Devices</p>
             <div className="mt-4">
                 {devices.length === 0 ? (

@@ -35,8 +35,8 @@ const UserTable = ({ userIds, currentUser, hasMore = false, onLoadMore }: UserTa
             ),
             renderSkeleton: () => (
                 <div className="flex items-center gap-2">
-                    <div className="h-8 w-8 bg-gray-200 rounded-full animate-pulse"></div>
-                    <div className="h-4 bg-gray-200 rounded animate-pulse w-24"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded-full animate-pulse"></div>
+                    <div className="h-4 bg-gray-700 rounded animate-pulse w-24"></div>
                 </div>
             ),
         },
@@ -64,7 +64,7 @@ const UserTable = ({ userIds, currentUser, hasMore = false, onLoadMore }: UserTa
             ),
             renderSkeleton: () => (
                 <div className="flex items-center gap-1">
-                    <div className="h-6 bg-gray-200 rounded animate-pulse w-16"></div>
+                    <div className="h-6 bg-gray-700 rounded animate-pulse w-16"></div>
                 </div>
             ),
         },
@@ -133,8 +133,8 @@ const UserTable = ({ userIds, currentUser, hasMore = false, onLoadMore }: UserTa
             },
             renderSkeleton: () => (
                 <div className="flex items-center gap-2">
-                    <div className="h-8 bg-gray-200 rounded animate-pulse w-20"></div>
-                    <div className="h-8 bg-gray-200 rounded animate-pulse w-20"></div>
+                    <div className="h-8 bg-gray-700 rounded animate-pulse w-20"></div>
+                    <div className="h-8 bg-gray-700 rounded animate-pulse w-20"></div>
                 </div>
             ),
         },

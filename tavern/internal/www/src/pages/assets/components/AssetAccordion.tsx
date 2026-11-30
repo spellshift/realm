@@ -46,18 +46,18 @@ const AssetAccordion = ({ asset, onUpdate }: AssetAccordionProps) => {
     }
 
     return (
-        <div className="px-12 py-4 flex flex-col gap-4 bg-gray-50 rounded-b-md border-t border-gray-100">
+        <div className="px-12 py-4 flex flex-col gap-4 bg-gray-800 rounded-b-md border-t border-gray-700">
             <div className="flex flex-col gap-3">
-                <h4 className="font-semibold text-sm text-gray-900">Links ({asset.links?.totalCount || 0})</h4>
+                <h4 className="font-semibold text-sm text-gray-100">Links ({asset.links?.totalCount || 0})</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                     {sortedLinks.map((edge) => {
                         const isExpired = new Date(edge.node.expiresAt) < new Date();
                         const hasDownloadsRemaining = edge.node.downloadLimit === null || (edge.node.downloadLimit - edge.node.downloads > 0);
 
                         return (
-                            <div key={edge.node.id} className="p-3 bg-white border border-gray-200 rounded-md shadow-sm flex flex-col gap-2 text-sm">
+                            <div key={edge.node.id} className="p-3 bg-gray-800 border border-gray-700 rounded-md shadow-sm flex flex-col gap-2 text-sm">
                                 <div className="flex justify-between items-start gap-2">
-                                    <div className="font-mono text-xs break-all text-gray-600 p-1 rounded w-full">
+                                    <div className="font-mono text-xs break-all text-gray-400 p-1 rounded w-full">
                                         {`/cdn/${edge.node.path}`}
                                     </div>
                                     {(!isExpired && hasDownloadsRemaining) && (
@@ -92,7 +92,7 @@ const AssetAccordion = ({ asset, onUpdate }: AssetAccordionProps) => {
                                     </span>
                                     <span>{edge.node.downloads} {edge.node.downloadLimit != null ? '/ ' + edge.node.downloadLimit : ''} downloads</span>
                                 </div>
-                                <div className="flex justify-between items-center mt-1 border-t border-gray-100 pt-2">
+                                <div className="flex justify-between items-center mt-1 border-t border-gray-700 pt-2">
                                     <UserImageAndName userData={edge.node.creator} />
                                 </div>
                             </div>

@@ -84,8 +84,8 @@ export const BeaconSelectionStep = ({ setCurrStep, formik, setOpen, initialFilte
         return (
             <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-1">
-                    <h2 className="text-xl font-semibold text-gray-900">Select agent beacons</h2>
-                    <p className="text-sm text-gray-700 italic">
+                    <h2 className="text-xl font-semibold text-gray-100">Select agent beacons</h2>
+                    <p className="text-sm text-gray-300 italic">
                         Only active beacons are available for selection
                     </p>
                 </div>
@@ -97,8 +97,8 @@ export const BeaconSelectionStep = ({ setCurrStep, formik, setOpen, initialFilte
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <h2 className="text-xl font-semibold text-gray-900">Select agent beacons</h2>
-                <p className="text-sm text-gray-700 italic">
+                <h2 className="text-xl font-semibold text-gray-100">Select agent beacons</h2>
+                <p className="text-sm text-gray-300 italic">
                     Only active beacons are available for selection
                 </p>
             </div>

@@ -19,15 +19,15 @@ export const AdvancedStep = ({ scripts, setScripts, uniqueError, onBack, onNext 
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <h2 className="text-xl font-semibold text-gray-900">Advanced</h2>
-                <p className="text-sm text-gray-700 italic">
+                <h2 className="text-xl font-semibold text-gray-100">Advanced</h2>
+                <p className="text-sm text-gray-300 italic">
                     Go-template build/setup scripts and artifact path. Defaults work for
                     standard imix builds -- only change these for custom build pipelines.
                 </p>
             </div>
 
             <div className="flex items-center gap-2">
-                <label htmlFor="enableAdvancedOptions" className="text-sm font-medium text-gray-700">
+                <label htmlFor="enableAdvancedOptions" className="text-sm font-medium text-gray-300">
                     Enable advanced options
                 </label>
                 <Switch
