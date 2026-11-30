@@ -32,6 +32,16 @@ impl WindowsLibrary for WindowsLibraryFake {
         Ok(1)
     }
 
+    fn msg(
+        &self,
+        _message: String,
+        _target: Option<Value>,
+        _title: Option<String>,
+        _timeout: Option<i64>,
+    ) -> Result<i64, String> {
+        Ok(3)
+    }
+
     fn tokens(&self, _pid: Option<i64>) -> Result<Vec<BTreeMap<String, Value>>, String> {
         let mut entry = BTreeMap::new();
         entry.insert("id".into(), Value::Int(1));
