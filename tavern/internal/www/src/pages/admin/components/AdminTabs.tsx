@@ -12,12 +12,14 @@ export interface AdminTabsProps {
     userCount?: number;
     profileCount?: number;
     builderCount?: number;
+    redirectorCount?: number;
 }
 
 export const AdminTabs = ({
     userCount,
     profileCount,
     builderCount,
+    redirectorCount,
 }: AdminTabsProps) => (
     <TabList className="flex flex-row gap-2 border-gray-200 w-full min-w-0 overflow-x-auto bg-gray-100">
         <Tab className={tabClass}>
@@ -38,6 +40,7 @@ export const AdminTabs = ({
         <Tab className={tabClass}>
             <Network className="w-4 h-4" />
             <div>Redirectors</div>
+            {redirectorCount !== undefined && <div>({redirectorCount})</div>}
         </Tab>
     </TabList>
 );
