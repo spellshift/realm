@@ -759,24 +759,6 @@
     "returnType": "bool",
     "deprecated": false
   },
-  "file.follow": {
-    "signature": "file.follow(path: str, fn: function(str) -> None",
-    "description": "Follows a file (tail -f) and executes a callback function for each new line.\n\nThis is useful for monitoring logs.\n\n**Parameters**\n- `path` (`str`): The file path to follow.\n- `fn` (`function(str)`): A callback function that takes a string (the new line) as an argument.\n\n**Returns**\n- `None` (This function may block indefinitely or until interrupted).\n\n**Errors**\n- Returns an error string if the file cannot be opened.",
-    "kind": "function",
-    "module": "file",
-    "params": [
-      {
-        "name": "path",
-        "type": "str"
-      },
-      {
-        "name": "fn",
-        "type": "function(str"
-      }
-    ],
-    "returnType": "None",
-    "deprecated": false
-  },
   "file.is_dir": {
     "signature": "file.is_dir(path: str) -> bool",
     "description": "Checks if the path exists and is a directory.\n\n**Parameters**\n- `path` (`str`): The path to check.\n\n**Returns**\n- `bool`: `True` if it is a directory, `False` otherwise.",
