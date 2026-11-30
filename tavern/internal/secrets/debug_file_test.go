@@ -21,7 +21,7 @@ func createTestSecrets(t *testing.T) string {
 - key: super_secret_test_data
   value: hello world!
 `)
-	err := os.WriteFile(secretsPath, data, 0644)
+	err := os.WriteFile(secretsPath, data, 0600)
 	if err != nil {
 		log.Fatalf("Failed to write test file %s: %v", secretsPath, err)
 	}
@@ -74,12 +74,12 @@ func TestSetSecretsAddFile(t *testing.T) {
 }
 
 func TestSetSecretsEmptyExistingFile(t *testing.T) {
-	// Regression test: a pre-created but empty secrets file (e.g. from `touch`) reads back as
+	// Regression test: a pre-created but empty secrets file reads back as
 	// (0, io.EOF), which must be treated the same as "no secrets yet" rather than an error -
 	// otherwise SetValue can never write the first secret into such a file.
 	tmpDir := t.TempDir()
 	path := path.Join(tmpDir, "secrets.yaml")
-	if err := os.WriteFile(path, []byte{}, 0644); err != nil {
+	if err := os.WriteFile(path, []byte{}, 0600); err != nil {
 		t.Fatalf("failed to create empty secrets file: %v", err)
 	}
 
@@ -130,7 +130,7 @@ func TestGetSecretsMissingKey(t *testing.T) {
 func TestGetSecretsEmptyFile(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := path.Join(tmpDir, "secrets.yaml")
-	require.NoError(t, os.WriteFile(path, []byte{}, 0644))
+	require.NoError(t, os.WriteFile(path, []byte{}, 0600))
 
 	secretsManager, err := secrets.NewDebugFileSecrets(path)
 	require.NoError(t, err)
