@@ -402,7 +402,8 @@ pub mod report_output_request {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ReportOutputResponse {}
 #[allow(clippy::all)]
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Eq, Hash)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct CreatePortalRequest {
     #[prost(message, optional, tag = "3")]
     pub mote: ::core::option::Option<super::portal::Mote>,
@@ -421,7 +422,8 @@ pub mod create_portal_request {
     }
 }
 #[allow(clippy::all)]
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Eq, Hash)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct CreatePortalResponse {
     #[prost(message, optional, tag = "1")]
     pub mote: ::core::option::Option<super::portal::Mote>,

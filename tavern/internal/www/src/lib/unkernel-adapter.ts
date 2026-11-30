@@ -39,6 +39,7 @@ export interface UnkernelSpawnOptions {
 }
 
 export interface UnkernelInstance {
+    mount(path: string, fs: UnkernelFs, opts: { readOnly: true; requestTimeout?: number }): Promise<UnkernelMountHandle>;
     spawn(
         file?: string,
         args?: readonly string[],
@@ -46,6 +47,17 @@ export interface UnkernelInstance {
     ): Promise<UnkernelPty>;
     stop(res?: { code?: number; reason?: string }): Promise<unknown>;
     readonly exited?: Promise<unknown>;
+}
+
+export interface UnkernelMountHandle {
+    unmount(opts?: { timeout?: number }): Promise<void>;
+}
+
+export interface UnkernelFs {
+    getattr(path: string): Promise<{ type: "file" | "dir" | "symlink"; size: number; mode: number; uid: number; gid: number; ino: bigint; dev: bigint; nlink: bigint; mtimeMs: number; atimeMs: number; ctimeMs: number }>;
+    readdir(path: string): Promise<Array<{ name: string; type: "file" | "dir" | "symlink"; ino: bigint; dev: bigint }>>;
+    readlink(path: string): Promise<string>;
+    open(path: string, opts: { read?: boolean; write?: boolean; truncate?: boolean; append?: boolean }): Promise<{ read(offset: number, count: number): Promise<Uint8Array>; getattr(): ReturnType<UnkernelFs["getattr"]>; close(): Promise<void> }>;
 }
 
 export type GhostBootProgress =

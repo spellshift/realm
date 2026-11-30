@@ -47,6 +47,7 @@ import (
 	"realm.pub/tavern/internal/logging"
 	tavernmcp "realm.pub/tavern/internal/mcp"
 	"realm.pub/tavern/internal/portals"
+	"realm.pub/tavern/internal/portals/fs"
 	"realm.pub/tavern/internal/portals/mux"
 	"realm.pub/tavern/internal/portals/pty"
 	"realm.pub/tavern/internal/portals/ssh"
@@ -641,6 +642,9 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		},
 		"/portals/wisp/ws": tavernhttp.Endpoint{
 			Handler: wisp.NewHandler(client, portalMux),
+		},
+		"/portals/fs/ws": tavernhttp.Endpoint{
+			Handler: fs.NewHandler(client, portalMux),
 		},
 		"/internal/host-check": tavernhttp.Endpoint{
 			Handler:              hostcheck.NewHandler(client, pubKey),

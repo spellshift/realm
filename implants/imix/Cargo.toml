@@ -60,7 +60,7 @@ serde_json = { workspace = true }
 [target.'cfg(not(target_os = "solaris"))'.dependencies]
 portable-pty = { workspace = true }
 
-[target.'cfg(target_os = "solaris")'.dependencies]
+[target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -81,3 +81,4 @@ static_vcruntime = { workspace = true }
 
 [dev-dependencies]
 transport = { workspace = true, features = ["mock", "grpc"] }
+tempfile = { workspace = true }

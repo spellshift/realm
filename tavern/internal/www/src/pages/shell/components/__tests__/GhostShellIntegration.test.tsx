@@ -123,6 +123,16 @@ vi.mock("@xterm/xterm", () => {
     return { Terminal: MockTerminal };
 });
 
+vi.mock("../../../../lib/portal-fs", () => ({
+    FS_NINEP_REQUEST_TIMEOUT_MS: 60_000,
+    PortalFsClient: class {
+        ready = Promise.resolve("42");
+        close() {}
+    },
+    PortalHostFs: class {
+    },
+}));
+
 vi.mock("xterm-addon-fit", () => {
     class MockFitAddon {
         fit = vi.fn();
@@ -419,6 +429,7 @@ describe("Ghost Shell page integration", () => {
                 }));
                 stopSpies.push(stopSpy);
                 return {
+                    mount: async () => ({ unmount: async () => {} }),
                     spawn: vi.fn(async () => pty),
                     stop: stopSpy,
                 };
@@ -507,6 +518,7 @@ describe("Ghost Shell page integration", () => {
             async (_opts: GhostCreateKernelConfig): Promise<UnkernelInstance> => {
                 const { pty } = createMockPty();
                 return {
+                    mount: async () => ({ unmount: async () => {} }),
                     spawn: vi.fn(async () => pty),
                     stop: stopSpy,
                 };

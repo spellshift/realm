@@ -1,15 +1,17 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "xterm-addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import {
     GhostBootProgress,
     UnkernelInstance,
+    UnkernelMountHandle,
     UnkernelPty,
     UnkernelPtyEnd,
     checkGhostSupport,
     createGhostKernel,
 } from "../../../lib/unkernel-adapter";
+import { FS_NINEP_REQUEST_TIMEOUT_MS, PortalFsClient, PortalHostFs } from "../../../lib/portal-fs";
 import { PortalStreamStatus } from "./useStreamingTerminal";
 import {
     getViewportNonEmptyLineCount,
@@ -32,6 +34,8 @@ interface GhostSession {
     vm: UnkernelInstance | null;
     pty: UnkernelPty | null;
     reader: ReadableStreamDefaultReader<Uint8Array> | null;
+    fsClient: PortalFsClient | null;
+    mount: UnkernelMountHandle | null;
     lastSentSize: { cols: number; rows: number };
     hasStarted: boolean;
     cancelled: boolean;
@@ -91,6 +95,7 @@ export function useGhostTerminal({
     onConnectionStatusChange,
 }: UseGhostTerminalOptions) {
     const termRef = useRef<HTMLDivElement>(null);
+    const [sessionVersion, setSessionVersion] = useState(0);
     const termInstance = useRef<Terminal | null>(null);
     const fitAddonRef = useRef<FitAddon | null>(null);
     const fontSizeRef = useRef<number>(fontSize);
@@ -179,6 +184,8 @@ export function useGhostTerminal({
             vm: null,
             pty: null,
             reader: null,
+            fsClient: null,
+            mount: null,
             lastSentSize: { cols: 0, rows: 0 },
             hasStarted: false,
             cancelled: false,
@@ -187,6 +194,12 @@ export function useGhostTerminal({
         };
 
         const releaseResources = (reason: string) => {
+            const fsClient = session.fsClient;
+            session.fsClient = null;
+            fsClient?.close();
+            const mount = session.mount;
+            session.mount = null;
+            if (mount) void Promise.resolve(mount.unmount()).catch(() => {});
             const reader = session.reader;
             session.reader = null;
             if (reader) {
@@ -302,6 +315,46 @@ export function useGhostTerminal({
                 }
 
                 session.vm = vm;
+                if (vm.exited) {
+                    void vm.exited.then(() => {
+                        if (!session.cancelled && session.vm === vm) {
+                            session.teardown("guest_exited");
+                            term.options.cursorBlink = false;
+                            reportStatusRef.current("disconnected");
+                        }
+                    }).catch(() => {
+                        if (!session.cancelled && session.vm === vm) session.teardown("guest_exited");
+                    });
+                }
+
+                // The /host mount is a convenience, not a shell dependency: a
+                // non-Unix imix agent answers every FS request with ENOTSUP,
+                // and an older agent built before the FS protocol existed
+                // never answers at all (vm.mount's initial probe eventually
+                // times out). Either way that must not abort the whole boot
+                // — warn and continue so /bin/sh still starts without /host.
+                let actualPortalId: number | string = initialPortalId;
+                term.write("\x1b[90m[*] Mounting live host filesystem at /host...\x1b[0m\r\n");
+                try {
+                    const fsClient = new PortalFsClient(initialPortalId, { signal: abortController.signal });
+                    session.fsClient = fsClient;
+                    actualPortalId = await fsClient.ready;
+                    if (session.cancelled) return;
+                    const mount = await vm.mount("/host", new PortalHostFs(fsClient), { readOnly: true, requestTimeout: FS_NINEP_REQUEST_TIMEOUT_MS });
+                    if (session.cancelled) {
+                        void Promise.resolve(mount.unmount()).catch(() => {});
+                        return;
+                    }
+                    session.mount = mount;
+                    term.write(`\x1b[90m[*] /host mounted via Portal #${actualPortalId}\x1b[0m\r\n`);
+                } catch (err) {
+                    if (session.cancelled) return;
+                    const fsClient = session.fsClient;
+                    session.fsClient = null;
+                    fsClient?.close();
+                    const message = err instanceof Error ? err.message : String(err);
+                    term.write(`\x1b[33m[*] Host filesystem bridge unavailable, continuing without /host: ${message}\x1b[0m\r\n`);
+                }
 
                 if (!announcedRootfs) {
                     announcedRootfs = true;
@@ -327,7 +380,7 @@ export function useGhostTerminal({
                 session.pty = pty;
                 session.lastSentSize = { cols, rows };
 
-                term.write(`\x1b[90m[*] Ghost Shell ready (Portal #${initialPortalId})\x1b[0m\r\n\r\n`);
+                term.write(`\x1b[90m[*] Ghost Shell ready (Portal #${actualPortalId})\x1b[0m\r\n\r\n`);
 
                 if (!portalIdRef.current || portalIdRef.current <= 0) {
                     session.teardown("portal_closed");
@@ -390,6 +443,7 @@ export function useGhostTerminal({
                             `\r\n\x1b[33m[*] Ghost Shell exited (${formatPtyEndDetail(end)})\x1b[0m\r\n`
                         );
                         reportStatusRef.current("disconnected");
+                        releaseResources("guest_exited");
                     })
                     .catch((err) => {
                         if (session.cancelled) return;
@@ -400,6 +454,7 @@ export function useGhostTerminal({
                         const message = err instanceof Error ? err.message : String(err);
                         term.write(`\r\n\x1b[31m[-] Ghost Shell error: ${message}\x1b[0m\r\n`);
                         reportStatusRef.current("disconnected");
+                        releaseResources("guest_exited");
                     });
             } catch (err) {
                 const wasCancelled = session.cancelled;
@@ -462,26 +517,43 @@ export function useGhostTerminal({
             }
             term.dispose();
         };
-    }, []);
+    }, [sessionVersion]);
 
     useEffect(() => {
         const prevPortalId = prevPortalIdRef.current;
         prevPortalIdRef.current = portalId;
         if (prevPortalId <= 0 && portalId > 0) {
-            activeSessionRef.current?.scheduleStart(portalId);
+            const session = activeSessionRef.current;
+            // A session that already started and was torn down (the N -> 0
+            // -> M case: the portal closed, which cancels the session below
+            // without bumping sessionVersion since there was nothing to
+            // restart yet, and then a new portal opens) can never be
+            // restarted via scheduleStart — it permanently no-ops once
+            // cancelled or started. Only the genuine "still waiting for the
+            // first positive portalId" case (never started, never
+            // cancelled) can reuse it; anything else needs a fresh session,
+            // the same way a direct N -> M change gets one below.
+            if (session && !session.cancelled && !session.hasStarted) {
+                session.scheduleStart(portalId);
+            } else {
+                setSessionVersion(version => version + 1);
+            }
             return;
         }
-        if (prevPortalId > 0 && (!portalId || portalId <= 0)) {
-            activeSessionRef.current?.teardown("portal_closed");
+        if (prevPortalId > 0 && portalId !== prevPortalId) {
+            activeSessionRef.current?.teardown(portalId > 0 ? "portal_changed" : "portal_closed");
             const term = termInstance.current;
             if (term) {
                 term.options.cursorBlink = false;
                 if (!portalClosedNotifiedRef.current) {
                     portalClosedNotifiedRef.current = true;
-                    term.write("\r\n\x1b[33m[*] Active portal closed — network disconnected\x1b[0m\r\n");
+                    term.write(`\r\n\x1b[33m[*] ${portalId > 0 ? "Active portal changed" : "Active portal closed"} — network disconnected\x1b[0m\r\n`);
                 }
             }
             reportStatusRef.current("disconnected");
+        }
+        if (prevPortalId > 0 && portalId > 0 && portalId !== prevPortalId) {
+            setSessionVersion(version => version + 1);
         }
     }, [portalId]);
 
