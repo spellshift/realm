@@ -463,56 +463,56 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		ClosePivot                   func(childComplexity int, pivotID int) int
-		ClosePortal                  func(childComplexity int, portalID int) int
-		CloseShell                   func(childComplexity int, shellID int) int
-		CreateBuildProfile           func(childComplexity int, input models.CreateBuildProfileInput) int
-		CreateBuildTask              func(childComplexity int, input models.CreateBuildTaskInput) int
-		CreateBuilderEnrollmentToken func(childComplexity int) int
-		CreateCredential             func(childComplexity int, input ent.CreateHostCredentialInput) int
-		CreateLink                   func(childComplexity int, input ent.CreateLinkInput) int
-		CreateNetwork                func(childComplexity int, input ent.CreateNetworkInput) int
-		CreateNetworkHost            func(childComplexity int, input ent.CreateNetworkHostInput) int
-		CreateOperatorNote           func(childComplexity int, input ent.CreateOperatorNoteInput) int
-		CreateQuest                  func(childComplexity int, beaconIDs []int, input ent.CreateQuestInput, prevNodeID *int) int
+		ClosePivot                      func(childComplexity int, pivotID int) int
+		ClosePortal                     func(childComplexity int, portalID int) int
+		CloseShell                      func(childComplexity int, shellID int) int
+		CreateBuildProfile              func(childComplexity int, input models.CreateBuildProfileInput) int
+		CreateBuildTask                 func(childComplexity int, input models.CreateBuildTaskInput) int
+		CreateBuilderEnrollmentToken    func(childComplexity int) int
+		CreateCredential                func(childComplexity int, input ent.CreateHostCredentialInput) int
+		CreateLink                      func(childComplexity int, input ent.CreateLinkInput) int
+		CreateNetwork                   func(childComplexity int, input ent.CreateNetworkInput) int
+		CreateNetworkHost               func(childComplexity int, input ent.CreateNetworkHostInput) int
+		CreateOperatorNote              func(childComplexity int, input ent.CreateOperatorNoteInput) int
+		CreateQuest                     func(childComplexity int, beaconIDs []int, input ent.CreateQuestInput, prevNodeID *int) int
 		CreateRedirectorEnrollmentToken func(childComplexity int) int
-		CreateRepository             func(childComplexity int, input ent.CreateRepositoryInput) int
-		CreateScheduledTask          func(childComplexity int, input ent.CreateScheduledTaskInput) int
-		CreateShell                  func(childComplexity int, input ent.CreateShellInput) int
-		CreateTag                    func(childComplexity int, input ent.CreateTagInput) int
-		CreateTome                   func(childComplexity int, input ent.CreateTomeInput) int
-		DeleteAllNotifications       func(childComplexity int) int
-		DeleteAsset                  func(childComplexity int, assetID int) int
-		DeleteBuildProfile           func(childComplexity int, profileID int) int
-		DeleteBuilder                func(childComplexity int, builderID int) int
-		DeleteNetwork                func(childComplexity int, networkID int) int
-		DeleteNetworkHost            func(childComplexity int, networkHostID int) int
-		DeleteOperatorNote           func(childComplexity int, operatorNoteID int) int
-		DeleteTome                   func(childComplexity int, tomeID int) int
-		DisableLink                  func(childComplexity int, linkID int) int
-		DisableScheduledTask         func(childComplexity int, scheduledTaskID int) int
-		DropAllData                  func(childComplexity int) int
-		FavoriteHost                 func(childComplexity int, hostID int) int
-		GroupHostsBySubnet           func(childComplexity int) int
-		ImportRepository             func(childComplexity int, repoID int, input *models.ImportRepositoryInput) int
-		MarkNotificationsAsArchived  func(childComplexity int, notificationIDs []int) int
-		MarkNotificationsAsRead      func(childComplexity int, notificationIDs []int) int
-		ResetUserAPIKey              func(childComplexity int) int
-		RunHostAutogroup             func(childComplexity int, k *int) int
-		SetRedirectorEnabled func(childComplexity int, redirectorID int, enabled bool) int
-		SubscribeToHost              func(childComplexity int, hostID int) int
-		UnfavoriteHost               func(childComplexity int, hostID int) int
-		UnsubscribeFromHost          func(childComplexity int, hostID int) int
-		UpdateBeacon                 func(childComplexity int, beaconID int, input ent.UpdateBeaconInput) int
-		UpdateBuildProfile           func(childComplexity int, profileID int, input models.UpdateBuildProfileInput) int
-		UpdateHost                   func(childComplexity int, hostID int, input ent.UpdateHostInput) int
-		UpdateLink                   func(childComplexity int, linkID int, input ent.UpdateLinkInput) int
-		UpdateNetwork                func(childComplexity int, networkID int, input ent.UpdateNetworkInput) int
-		UpdateNetworkHost            func(childComplexity int, networkHostID int, input ent.UpdateNetworkHostInput) int
-		UpdateOperatorNote           func(childComplexity int, operatorNoteID int, input ent.UpdateOperatorNoteInput) int
-		UpdateTag                    func(childComplexity int, tagID int, input ent.UpdateTagInput) int
-		UpdateTome                   func(childComplexity int, tomeID int, input ent.UpdateTomeInput) int
-		UpdateUser                   func(childComplexity int, userID int, input ent.UpdateUserInput) int
+		CreateRepository                func(childComplexity int, input ent.CreateRepositoryInput) int
+		CreateScheduledTask             func(childComplexity int, input ent.CreateScheduledTaskInput) int
+		CreateShell                     func(childComplexity int, input ent.CreateShellInput) int
+		CreateTag                       func(childComplexity int, input ent.CreateTagInput) int
+		CreateTome                      func(childComplexity int, input ent.CreateTomeInput) int
+		DeleteAllNotifications          func(childComplexity int) int
+		DeleteAsset                     func(childComplexity int, assetID int) int
+		DeleteBuildProfile              func(childComplexity int, profileID int) int
+		DeleteBuilder                   func(childComplexity int, builderID int) int
+		DeleteNetwork                   func(childComplexity int, networkID int) int
+		DeleteNetworkHost               func(childComplexity int, networkHostID int) int
+		DeleteOperatorNote              func(childComplexity int, operatorNoteID int) int
+		DeleteTome                      func(childComplexity int, tomeID int) int
+		DisableLink                     func(childComplexity int, linkID int) int
+		DisableScheduledTask            func(childComplexity int, scheduledTaskID int) int
+		DropAllData                     func(childComplexity int) int
+		FavoriteHost                    func(childComplexity int, hostID int) int
+		GroupHostsBySubnet              func(childComplexity int) int
+		ImportRepository                func(childComplexity int, repoID int, input *models.ImportRepositoryInput) int
+		MarkNotificationsAsArchived     func(childComplexity int, notificationIDs []int) int
+		MarkNotificationsAsRead         func(childComplexity int, notificationIDs []int) int
+		ResetUserAPIKey                 func(childComplexity int) int
+		RunHostAutogroup                func(childComplexity int, k *int) int
+		SetRedirectorEnabled            func(childComplexity int, redirectorID int, enabled bool) int
+		SubscribeToHost                 func(childComplexity int, hostID int) int
+		UnfavoriteHost                  func(childComplexity int, hostID int) int
+		UnsubscribeFromHost             func(childComplexity int, hostID int) int
+		UpdateBeacon                    func(childComplexity int, beaconID int, input ent.UpdateBeaconInput) int
+		UpdateBuildProfile              func(childComplexity int, profileID int, input models.UpdateBuildProfileInput) int
+		UpdateHost                      func(childComplexity int, hostID int, input ent.UpdateHostInput) int
+		UpdateLink                      func(childComplexity int, linkID int, input ent.UpdateLinkInput) int
+		UpdateNetwork                   func(childComplexity int, networkID int, input ent.UpdateNetworkInput) int
+		UpdateNetworkHost               func(childComplexity int, networkHostID int, input ent.UpdateNetworkHostInput) int
+		UpdateOperatorNote              func(childComplexity int, operatorNoteID int, input ent.UpdateOperatorNoteInput) int
+		UpdateTag                       func(childComplexity int, tagID int, input ent.UpdateTagInput) int
+		UpdateTome                      func(childComplexity int, tomeID int, input ent.UpdateTomeInput) int
+		UpdateUser                      func(childComplexity int, userID int, input ent.UpdateUserInput) int
 	}
 
 	Network struct {
