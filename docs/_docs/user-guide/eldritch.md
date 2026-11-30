@@ -2012,6 +2012,39 @@ $> sys.shell('whoami')
 nt authority\system
 ```
 
+### windows.msg
+
+`windows.msg(message: str, target: Option<str|int>, title: Option<str>, timeout: Option<int>) -> int`
+
+The **windows.msg** method sends a message box to active Windows sessions.
+
+It returns the number of sessions the message was successfully sent to.
+
+When **windows.msg** is called with no optional arguments, it sends the message box to all sessions, sets the title to "Message", and does not set a timeout by default.
+
+```python
+$> windows.msg("Hello World!")
+1
+
+$> windows.msg("Hello World!", target="*")
+1
+
+$> windows.msg("Hello World!", target=-1)
+RuntimeError: invalid session id: -1
+
+$> windows.msg("Hello World!", title="Test Message", timeout=30)
+1
+
+$> sys.shell("qwinsta")["stdout"]
+
+ SESSIONNAME               USERNAME                 ID  STATE   TYPE        DEVICE
+>services                                            0  Disc
+ console                   Administrator             1  Active
+
+$> windows.msg("Hello Administrator!", target=1, title="Test Message", timeout=30)
+1
+```
+
 ### windows.tokens
 
 `windows.tokens(pid: Option<int>) -> List<Dict>`
