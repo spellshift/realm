@@ -32,6 +32,9 @@ export interface VirtualizedTableWrapperProps {
 
     /** Optional action to display in the empty state */
     emptyStateAction?: ReactNode;
+
+    /** Color theme for wrapper and filtering header */
+    theme?: "light" | "dark";
 }
 
 /**
@@ -111,6 +114,9 @@ export interface VirtualizedTableProps<TData, TResponse = unknown> {
 
     /** When true, container grows with content up to max height (uses maxHeight instead of fixed height) */
     growWithContent?: boolean;
+
+    /** Color theme for table surface, rows, and borders */
+    theme?: "light" | "dark";
 }
 
 /**
@@ -143,4 +149,6 @@ export interface VirtualizedTableRowInternalProps<TData, TResponse> {
     onToggleExpand: (id: string) => void;
     /** Configuration for expandable row behavior */
     expandable?: ExpandableConfig<TData>;
+    /** Color theme for row surface and borders */
+    theme?: "light" | "dark";
 }

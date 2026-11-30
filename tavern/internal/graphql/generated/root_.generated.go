@@ -458,6 +458,7 @@ type ComplexityRoot struct {
 	Mutation struct {
 		ClosePivot                   func(childComplexity int, pivotID int) int
 		ClosePortal                  func(childComplexity int, portalID int) int
+		CloseShell                   func(childComplexity int, shellID int) int
 		CreateBuildProfile           func(childComplexity int, input models.CreateBuildProfileInput) int
 		CreateBuildTask              func(childComplexity int, input models.CreateBuildTaskInput) int
 		CreateBuilderEnrollmentToken func(childComplexity int) int
@@ -3000,6 +3001,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ClosePortal(childComplexity, args["portalID"].(int)), true
+
+	case "Mutation.closeShell":
+		if e.ComplexityRoot.Mutation.CloseShell == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_closeShell_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CloseShell(childComplexity, args["shellID"].(int)), true
 
 	case "Mutation.createBuildProfile":
 		if e.ComplexityRoot.Mutation.CreateBuildProfile == nil {
@@ -15394,6 +15407,7 @@ scalar Uint64
     # Shell
     ###
     createShell(input: CreateShellInput!): Shell! @requireRole(role: USER)
+    closeShell(shellID: ID!): Shell! @requireRole(role: USER)
 
     ###
     # Host

@@ -9,6 +9,7 @@ import HistoryTaskCard, {
     NormalizedTaskStatus,
     summarizeText,
 } from "./HistoryTaskCard";
+import ShellTooltip from "./ShellTooltip";
 
 export { summarizeText };
 
@@ -202,29 +203,35 @@ const ShellHistoryDrawer: React.FC<ShellHistoryDrawerProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                    <button
-                        type="button"
-                        data-testid="history-session-scope-toggle"
-                        aria-pressed={currentSessionOnly}
-                        onClick={() => setCurrentSessionOnly((prev) => !prev)}
-                        title={
+                    <ShellTooltip
+                        label={
                             currentSessionOnly
                                 ? "Showing current session only (click for cross-session history)"
                                 : "Showing cross-session history (click to limit to current session)"
                         }
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${scopeButtonClass}`}
+                        placement="bottom"
                     >
-                        <span>{currentSessionOnly ? "Current Session" : "All Sessions"}</span>
-                    </button>
+                        <button
+                            type="button"
+                            data-testid="history-session-scope-toggle"
+                            aria-pressed={currentSessionOnly}
+                            onClick={() => setCurrentSessionOnly((prev) => !prev)}
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium transition-colors ${scopeButtonClass}`}
+                        >
+                            <span>{currentSessionOnly ? "Current Session" : "All Sessions"}</span>
+                        </button>
+                    </ShellTooltip>
 
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="Close history drawer"
-                        className="p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                    >
-                        <XMarkIcon className="w-4 h-4" />
-                    </button>
+                    <ShellTooltip label="Close history drawer" placement="bottom">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label="Close history drawer"
+                            className="p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        >
+                            <XMarkIcon className="w-4 h-4" />
+                        </button>
+                    </ShellTooltip>
                 </div>
             </div>
 

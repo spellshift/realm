@@ -27,15 +27,15 @@ describe("PivotTabRename - TabContextMenu & Inline Rename", () => {
 
         expect(screen.getByRole("menu")).toBeInTheDocument();
         expect(screen.getByRole("menuitem", { name: /rename/i })).toBeInTheDocument();
-        expect(screen.getByRole("menuitem", { name: /minimize/i })).toBeInTheDocument();
-        expect(screen.queryByRole("menuitem", { name: /close tab/i })).not.toBeInTheDocument();
+        expect(screen.getByRole("menuitem", { name: /^close$/i })).toBeInTheDocument();
+        expect(screen.queryByRole("menuitem", { name: /minimize/i })).not.toBeInTheDocument();
         expect(screen.queryByRole("menuitem", { name: /reset name/i })).not.toBeInTheDocument();
 
         fireEvent.click(screen.getByRole("menuitem", { name: /rename/i }));
         expect(onClose).toHaveBeenCalled();
         expect(onRename).toHaveBeenCalled();
 
-        fireEvent.click(screen.getByRole("menuitem", { name: /minimize/i }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /^close$/i }));
         expect(onMinimize).toHaveBeenCalled();
     });
 

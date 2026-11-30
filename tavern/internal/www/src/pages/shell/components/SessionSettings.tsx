@@ -13,6 +13,7 @@ import { ShellTomeItem } from "../hooks/useShellData";
 import EldritchCodeEditor, {
     useResizableEditorHeight,
 } from "./EldritchCodeEditor";
+import ShellTooltip from "./ShellTooltip";
 import {
     DEFAULT_RC_ALIASES_SCRIPT,
     DEFAULT_SHELL_FONT_SIZE,
@@ -91,32 +92,36 @@ const SessionGeneralSettingsPanel: React.FC<SessionGeneralSettingsPanelProps> = 
         >
             <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-gray-400">Enable RC</span>
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={rcEnabled}
-                    aria-label="Auto-run RC script on new shells"
-                    data-testid="session-settings-rc-toggle"
-                    onClick={onToggleRcEnabled}
-                    title={
+                <ShellTooltip
+                    label={
                         rcEnabled
                             ? "RC enabled (click to disable)"
                             : "RC disabled (click to enable)"
                     }
-                    className={`relative inline-flex h-4 w-7 shrink-0 cursor-pointer rounded-full border transition-colors ${
-                        rcEnabled
-                            ? "bg-purple-600 border-purple-500"
-                            : "bg-gray-800 border-gray-700"
-                    }`}
+                    placement="left"
                 >
-                    <span
-                        className={`pointer-events-none inline-block h-3 w-3 transform rounded-full transition-transform mt-0.25 ${
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={rcEnabled}
+                        aria-label="Auto-run RC script on new shells"
+                        data-testid="session-settings-rc-toggle"
+                        onClick={onToggleRcEnabled}
+                        className={`relative inline-flex h-4 w-7 shrink-0 cursor-pointer rounded-full border transition-colors ${
                             rcEnabled
-                                ? "translate-x-3 bg-white"
-                                : "translate-x-0.5 bg-gray-400"
+                                ? "bg-purple-600 border-purple-500"
+                                : "bg-gray-800 border-gray-700"
                         }`}
-                    />
-                </button>
+                    >
+                        <span
+                            className={`pointer-events-none inline-block h-3 w-3 transform rounded-full transition-transform mt-0.25 ${
+                                rcEnabled
+                                    ? "translate-x-3 bg-white"
+                                    : "translate-x-0.5 bg-gray-400"
+                            }`}
+                        />
+                    </button>
+                </ShellTooltip>
             </div>
 
             <div className="flex items-center justify-between gap-2">
@@ -173,28 +178,34 @@ const SessionGeneralSettingsPanel: React.FC<SessionGeneralSettingsPanelProps> = 
                     </div>
 
                     <div className="flex flex-col border-l border-gray-700 w-5">
-                        <button
-                            type="button"
-                            data-testid="session-settings-font-increase"
-                            aria-label="Increase font size"
-                            title={`Increase font size (${fontSize}px)`}
-                            disabled={fontSize >= MAX_SHELL_FONT_SIZE}
-                            onClick={onIncreaseFontSize}
-                            className="flex-1 flex items-center justify-center bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors border-b border-gray-700 py-0.5"
-                        >
-                            <Plus className="w-2.5 h-2.5" />
-                        </button>
-                        <button
-                            type="button"
-                            data-testid="session-settings-font-decrease"
-                            aria-label="Decrease font size"
-                            title={`Decrease font size (${fontSize}px)`}
-                            disabled={fontSize <= MIN_SHELL_FONT_SIZE}
-                            onClick={onDecreaseFontSize}
-                            className="flex-1 flex items-center justify-center bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors py-0.5"
-                        >
-                            <Minus className="w-2.5 h-2.5" />
-                        </button>
+                        <ShellTooltip label={`Increase font size (${fontSize}px)`} placement="left">
+                            <span className="flex flex-1">
+                                <button
+                                    type="button"
+                                    data-testid="session-settings-font-increase"
+                                    aria-label="Increase font size"
+                                    disabled={fontSize >= MAX_SHELL_FONT_SIZE}
+                                    onClick={onIncreaseFontSize}
+                                    className="flex-1 flex items-center justify-center bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors border-b border-gray-700 py-0.5"
+                                >
+                                    <Plus className="w-2.5 h-2.5" />
+                                </button>
+                            </span>
+                        </ShellTooltip>
+                        <ShellTooltip label={`Decrease font size (${fontSize}px)`} placement="left">
+                            <span className="flex flex-1">
+                                <button
+                                    type="button"
+                                    data-testid="session-settings-font-decrease"
+                                    aria-label="Decrease font size"
+                                    disabled={fontSize <= MIN_SHELL_FONT_SIZE}
+                                    onClick={onDecreaseFontSize}
+                                    className="flex-1 flex items-center justify-center bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors py-0.5"
+                                >
+                                    <Minus className="w-2.5 h-2.5" />
+                                </button>
+                            </span>
+                        </ShellTooltip>
                     </div>
                 </div>
             </div>
@@ -462,43 +473,44 @@ const SessionSettings: React.FC<SessionSettingsProps> = ({
             className="flex flex-col border-t border-gray-800 bg-gray-900 relative"
         >
             {/* Top Vertical Resize Drag Handle (Overlaid on Top Border for Compact Header) */}
-            <div
-                data-testid="session-settings-resize-handle"
-                role="separator"
-                aria-orientation="horizontal"
-                aria-label="Resize session settings"
-                tabIndex={0}
-                onMouseDown={handleResizeMouseDown}
-                onKeyDown={handleResizeKeyDown}
-                title="Drag to resize height"
-                className="absolute inset-x-0 top-0 h-1 bg-transparent hover:bg-purple-500/50 cursor-ns-resize z-20 transition-colors"
-            />
+            <ShellTooltip label="Drag to resize height" placement="top">
+                <div
+                    data-testid="session-settings-resize-handle"
+                    role="separator"
+                    aria-orientation="horizontal"
+                    aria-label="Resize session settings"
+                    tabIndex={0}
+                    onMouseDown={handleResizeMouseDown}
+                    onKeyDown={handleResizeKeyDown}
+                    className="absolute inset-x-0 top-0 h-1 bg-transparent hover:bg-purple-500/50 cursor-ns-resize z-20 transition-colors"
+                />
+            </ShellTooltip>
 
             {/* SessionSettings Toolbar Header */}
             <div className="flex items-center justify-between gap-2 px-3 py-1 bg-gray-900 border-b border-gray-800 text-xs text-gray-400 select-none">
                 <div className="flex items-center gap-1.5">
-                    <span
-                        className="inline-flex items-center justify-center p-1 text-gray-400"
-                        title="Session Settings (RC)"
-                    >
-                        <Settings className="w-4 h-4" />
-                    </span>
+                    <ShellTooltip label="Session Settings (RC)" placement="top">
+                        <span className="inline-flex items-center justify-center p-1 text-gray-400">
+                            <Settings className="w-4 h-4" />
+                        </span>
+                    </ShellTooltip>
                     <span className="font-medium text-gray-300">Settings</span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
                     <div ref={tomePickerRef} className="relative flex items-center">
-                        <button
-                            type="button"
-                            data-testid="session-settings-tome-picker-button"
-                            aria-label="Load RC tome"
-                            aria-expanded={tomePickerOpen}
-                            title="Load RC Tome"
-                            onClick={() => setTomePickerOpen((prev) => !prev)}
-                            className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                        >
-                            <BookOpenIcon className="w-4 h-4" />
-                        </button>
+                        <ShellTooltip label="Load RC Tome" placement="top">
+                            <button
+                                type="button"
+                                data-testid="session-settings-tome-picker-button"
+                                aria-label="Load RC tome"
+                                aria-expanded={tomePickerOpen}
+                                onClick={() => setTomePickerOpen((prev) => !prev)}
+                                className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                            >
+                                <BookOpenIcon className="w-4 h-4" />
+                            </button>
+                        </ShellTooltip>
 
                         {tomePickerOpen && (
                             <div
@@ -559,15 +571,16 @@ const SessionSettings: React.FC<SessionSettingsProps> = ({
                         )}
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={onClose ?? onToggle}
-                        aria-label="Close session settings"
-                        title="Close session settings"
-                        className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
+                    <ShellTooltip label="Close session settings" placement="top">
+                        <button
+                            type="button"
+                            onClick={onClose ?? onToggle}
+                            aria-label="Close session settings"
+                            className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        >
+                            <X className="w-4 h-4" />
+                        </button>
+                    </ShellTooltip>
                 </div>
             </div>
 

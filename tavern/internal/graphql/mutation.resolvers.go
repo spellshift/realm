@@ -353,6 +353,40 @@ func (r *mutationResolver) CreateShell(ctx context.Context, input ent.CreateShel
 	return sh, nil
 }
 
+// CloseShell is the resolver for the closeShell field.
+func (r *mutationResolver) CloseShell(ctx context.Context, shellID int) (*ent.Shell, error) {
+	sh, err := r.client.Shell.Query().
+		Where(shell.ID(shellID)).
+		WithBeacon(func(q *ent.BeaconQuery) {
+			q.WithHost()
+		}).
+		Only(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query shell %d: %w", shellID, err)
+	}
+	if !sh.ClosedAt.IsZero() {
+		return sh, nil
+	}
+
+	saved, err := r.client.Shell.UpdateOneID(shellID).
+		SetClosedAt(time.Now()).
+		Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to close shell %d: %w", shellID, err)
+	}
+	saved.Edges.Beacon = sh.Edges.Beacon
+
+	var beaconID, hostID int
+	if sh.Edges.Beacon != nil {
+		beaconID = sh.Edges.Beacon.ID
+		if sh.Edges.Beacon.Edges.Host != nil {
+			hostID = sh.Edges.Beacon.Edges.Host.ID
+		}
+	}
+	logging.Audit(auditCtx(ctx), "shell", "shell.closed", "shell closed", logging.ShellAttrs(saved.ID, beaconID, hostID)...)
+	return saved, nil
+}
+
 // UpdateHost is the resolver for the updateHost field.
 func (r *mutationResolver) UpdateHost(ctx context.Context, hostID int, input ent.UpdateHostInput) (*ent.Host, error) {
 	h, err := r.client.Host.UpdateOneID(hostID).SetInput(input).Save(ctx)

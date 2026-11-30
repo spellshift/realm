@@ -82,19 +82,23 @@ const router = createBrowserRouter([
         path: "builder/new",
         element: <Navigate to="/assets" replace />,
       },
+      {
+        path: "shells",
+        element: <Shell />,
+      },
+      {
+        path: "shells/:shellId",
+        element: <Shell />,
+      },
+      {
+        path: "shell/:shellId",
+        element: <Shell />,
+      },
+      {
+        path: "shellv2/:shellId",
+        element: <Shell />,
+      },
     ]
-  },
-  {
-    path: "shells/:shellId",
-    element: <Shell />,
-  },
-  {
-    path: "shell/:shellId",
-    element: <Shell />,
-  },
-  {
-    path: "shellv2/:shellId",
-    element: <Shell />,
   },
 ]);
 
