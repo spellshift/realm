@@ -2,6 +2,8 @@ import type { UnkernelFs } from "./unkernel-adapter";
 
 const MAX_UINT64 = (BigInt(1) << BigInt(64)) - BigInt(1);
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Budget for the initial GETATTR "/" probe before mounting /host. */
+export const FS_PROBE_TIMEOUT_MS = 10_000;
 /** Total budget for one guest-visible FS operation (all pages/chunks). */
 export const FS_OPERATION_DEADLINE_MS = 30_000;
 /** 9p request timeout; must stay comfortably above FS_OPERATION_DEADLINE_MS. */
@@ -237,8 +239,46 @@ export class PortalFsClient {
 }
 
 export class PortalHostFs implements UnkernelFs {
+    lastError: Error | null = null;
     constructor(private readonly client: PortalFsClient) {}
-    async getattr(path: string) { return convertMetadata((await this.client.request("GETATTR", path)).metadata); }
+    private async track<T>(op: () => Promise<T>): Promise<T> {
+        try {
+            const result = await op();
+            this.lastError = null;
+            return result;
+        } catch (err) {
+            this.lastError = err instanceof Error ? err : new Error(String(err));
+            throw err;
+        }
+    }
+    /**
+     * Probes the remote agent's host root before invoking vm.mount("/host").
+     * Tavern sends its WebSocket hello before contacting imix, so without an
+     * explicit probe an older or non-Unix agent only fails inside 9P Tattach,
+     * where Linux collapses the error to an opaque "I/O error" and leaves an
+     * empty /host mountpoint directory behind.
+     */
+    async probe(timeoutMs = FS_PROBE_TIMEOUT_MS) {
+        const deadline = Date.now() + timeoutMs;
+        let meta: ReturnType<typeof convertMetadata>;
+        try {
+            meta = convertMetadata((await this.client.request("GETATTR", "/", BigInt(0), undefined, deadline)).metadata);
+        } catch (err) {
+            const e = err as Partial<PortalFsError>;
+            if (e?.code === "ENOTSUP") {
+                throw new PortalFsError("ENOTSUP", "remote agent does not support host filesystem mounting");
+            }
+            if (e?.code === "EIO" && typeof e.message === "string" && /timed out|deadline/i.test(e.message)) {
+                throw new PortalFsError("ETIMEDOUT", "remote agent did not respond to host filesystem probe (agent may predate portal FS support)");
+            }
+            throw err;
+        }
+        if (meta.type !== "dir") {
+            throw new PortalFsError("ENOTDIR", "remote host root is not a directory");
+        }
+        return meta;
+    }
+    async getattr(path: string) { return this.track(async () => convertMetadata((await this.client.request("GETATTR", path)).metadata)); }
     /**
      * Lists a host directory. Entries the SDK cannot represent are omitted
      * rather than misreported: non-UTF-8 names and special files (devices,

@@ -121,6 +121,8 @@ vi.mock("@xterm/xterm", () => {
 const fsMock = vi.hoisted(() => ({
     clients: [] as Array<{ close: ReturnType<typeof vi.fn> }>,
     readyFactory: null as null | (() => Promise<string>),
+    probeFactory: null as null | (() => Promise<unknown>),
+    lastError: null as Error | null,
 }));
 
 vi.mock("../../../../lib/portal-fs", () => ({
@@ -131,6 +133,8 @@ vi.mock("../../../../lib/portal-fs", () => ({
         constructor() { fsMock.clients.push(this); }
     },
     PortalHostFs: class {
+        get lastError() { return fsMock.lastError; }
+        probe = vi.fn(() => (fsMock.probeFactory ? fsMock.probeFactory() : Promise.resolve({ type: "dir" })));
     },
 }));
 
@@ -234,6 +238,8 @@ describe("GhostTerminal integration", () => {
     beforeEach(() => {
         fsMock.clients.length = 0;
         fsMock.readyFactory = null;
+        fsMock.probeFactory = null;
+        fsMock.lastError = null;
         terminalRecords.length = 0;
         setUnkernelModuleLoader(null);
         fetchSpy = mockKernelFetch();
@@ -429,6 +435,47 @@ describe("GhostTerminal integration", () => {
         expect(stopSpy).not.toHaveBeenCalled();
         expect(terminalRecords[0].writes.join("")).toContain("FS hello timed out");
         expect(terminalRecords[0].writes.join("")).toContain("continuing without /host");
+        expect(fsMock.clients[0].close).toHaveBeenCalled();
+    });
+
+    it("skips vm.mount and reports the probe error when the remote agent does not answer GETATTR /", async () => {
+        fsMock.probeFactory = () =>
+            Promise.reject(new Error("ETIMEDOUT: remote agent did not respond to host filesystem probe (agent may predate portal FS support)"));
+        const ptyFixture = createMockPtyFixture();
+        const spawnSpy = vi.fn(async () => ptyFixture.pty);
+        const mountSpy = vi.fn();
+        const stopSpy = vi.fn(async () => ({}));
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({ ok: true, wasm: true, bigint: true, jspi: true, problems: [] }),
+            createKernel: async () => ({ mount: mountSpy, spawn: spawnSpy, stop: stopSpy }),
+        }));
+        const statuses: string[] = [];
+        render(<GhostTerminal portalId={42} onStatusChange={s => statuses.push(s)} />);
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        await waitFor(() => expect(statuses).toContain("connected"));
+        expect(mountSpy).not.toHaveBeenCalled();
+        expect(stopSpy).not.toHaveBeenCalled();
+        expect(terminalRecords[0].writes.join("")).toContain("predate portal FS support");
+        expect(terminalRecords[0].writes.join("")).toContain("continuing without /host");
+        expect(fsMock.clients[0].close).toHaveBeenCalled();
+    });
+
+    it("appends hostFs.lastError when vm.mount fails with an opaque 9P I/O error", async () => {
+        fsMock.lastError = new Error("EIO: FS socket closed");
+        const ptyFixture = createMockPtyFixture();
+        const spawnSpy = vi.fn(async () => ptyFixture.pty);
+        const stopSpy = vi.fn(async () => ({}));
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({ ok: true, wasm: true, bigint: true, jspi: true, problems: [] }),
+            createKernel: async () => ({
+                mount: async () => { throw new Error("mount /host: mount fs1: I/O error"); },
+                spawn: spawnSpy,
+                stop: stopSpy,
+            }),
+        }));
+        render(<GhostTerminal portalId={42} />);
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        expect(terminalRecords[0].writes.join("")).toContain("mount /host: mount fs1: I/O error (EIO: FS socket closed)");
         expect(fsMock.clients[0].close).toHaveBeenCalled();
     });
 

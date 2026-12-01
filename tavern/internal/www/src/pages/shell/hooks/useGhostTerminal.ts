@@ -330,17 +330,24 @@ export function useGhostTerminal({
                 // The /host mount is a convenience, not a shell dependency: a
                 // non-Unix imix agent answers every FS request with ENOTSUP,
                 // and an older agent built before the FS protocol existed
-                // never answers at all (vm.mount's initial probe eventually
-                // times out). Either way that must not abort the whole boot
-                // — warn and continue so /bin/sh still starts without /host.
+                // never answers at all. Probe "/" before calling vm.mount so
+                // unsupported/older agents report the real reason (instead of
+                // 9P collapsing it into an opaque "I/O error") and do not
+                // leave an empty /host directory behind in the guest.
                 let actualPortalId: number | string = initialPortalId;
                 term.write("\x1b[90m[*] Mounting live host filesystem at /host...\x1b[0m\r\n");
+                let hostFs: PortalHostFs | null = null;
                 try {
                     const fsClient = new PortalFsClient(initialPortalId, { signal: abortController.signal });
                     session.fsClient = fsClient;
                     actualPortalId = await fsClient.ready;
                     if (session.cancelled) return;
-                    const mount = await vm.mount("/host", new PortalHostFs(fsClient), { readOnly: true, requestTimeout: FS_NINEP_REQUEST_TIMEOUT_MS });
+                    hostFs = new PortalHostFs(fsClient);
+                    if (typeof hostFs.probe === "function") {
+                        await hostFs.probe();
+                    }
+                    if (session.cancelled) return;
+                    const mount = await vm.mount("/host", hostFs, { readOnly: true, requestTimeout: FS_NINEP_REQUEST_TIMEOUT_MS });
                     if (session.cancelled) {
                         void Promise.resolve(mount.unmount()).catch(() => {});
                         return;
@@ -352,7 +359,12 @@ export function useGhostTerminal({
                     const fsClient = session.fsClient;
                     session.fsClient = null;
                     fsClient?.close();
-                    const message = err instanceof Error ? err.message : String(err);
+                    const baseMessage = err instanceof Error ? err.message : String(err);
+                    const causeMessage = hostFs?.lastError?.message;
+                    const message =
+                        causeMessage && !baseMessage.includes(causeMessage)
+                            ? `${baseMessage} (${causeMessage})`
+                            : baseMessage;
                     term.write(`\x1b[33m[*] Host filesystem bridge unavailable, continuing without /host: ${message}\x1b[0m\r\n`);
                 }
 

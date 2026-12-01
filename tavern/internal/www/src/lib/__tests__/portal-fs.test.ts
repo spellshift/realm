@@ -274,4 +274,58 @@ describe("portal FS bridge contract", () => {
             client.close();
         } finally { vi.useRealTimers(); }
     });
+    it("probes host root and surfaces clear errors on ENOTSUP, timeout, or non-directory root", async () => {
+        const ok = setup();
+        const probeOk = ok.fs.probe();
+        await vi.waitFor(() => expect(ok.socket.sent).toHaveLength(1));
+        expect(ok.socket.sent[0]).toMatchObject({ operation: "GETATTR", path: "Lw==", offset: "0" });
+        ok.socket.message(success("1", { metadata: meta("DIRECTORY") }));
+        await expect(probeOk).resolves.toMatchObject({ type: "dir" });
+        ok.client.close();
+
+        const unsupported = setup();
+        const probeUnsupported = unsupported.fs.probe();
+        await vi.waitFor(() => expect(unsupported.socket.sent).toHaveLength(1));
+        unsupported.socket.message({ requestId: "1", error: "ENOTSUP", nextOffset: "0", eof: false });
+        await expect(probeUnsupported).rejects.toMatchObject({
+            code: "ENOTSUP",
+            message: expect.stringContaining("does not support host filesystem mounting"),
+        });
+        unsupported.client.close();
+
+        const notDir = setup();
+        const probeNotDir = notDir.fs.probe();
+        await vi.waitFor(() => expect(notDir.socket.sent).toHaveLength(1));
+        notDir.socket.message(success("1", { metadata: meta("REGULAR") }));
+        await expect(probeNotDir).rejects.toMatchObject({ code: "ENOTDIR" });
+        notDir.client.close();
+
+        vi.useFakeTimers();
+        try {
+            const stale = setup(15_000);
+            const probeStale = stale.fs.probe(50);
+            const outcome = expect(probeStale).rejects.toMatchObject({
+                code: "ETIMEDOUT",
+                message: expect.stringContaining("predate portal FS support"),
+            });
+            await Promise.resolve();
+            await vi.advanceTimersByTimeAsync(51);
+            await outcome;
+            stale.client.close();
+        } finally { vi.useRealTimers(); }
+    });
+    it("records and clears lastError across getattr calls", async () => {
+        const { socket, fs, client } = setup();
+        const failing = fs.getattr("/");
+        await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
+        socket.message({ type: "error", requestId: "1", error: "EIO", message: "bridge error" });
+        await expect(failing).rejects.toMatchObject({ code: "EIO" });
+        expect(fs.lastError?.message).toContain("bridge error");
+        const recovering = fs.getattr("/");
+        await vi.waitFor(() => expect(socket.sent).toHaveLength(2));
+        socket.message(success("2", { metadata: meta("DIRECTORY") }));
+        await recovering;
+        expect(fs.lastError).toBeNull();
+        client.close();
+    });
 });
