@@ -74,7 +74,7 @@ export const BeaconTable = ({
 
     if (beaconIds.length === 0) {
         return (
-            <div className="flex items-center justify-center py-8 text-gray-500 h-[400px]">
+            <div className="flex items-center justify-center py-8 text-gray-300 h-[400px]">
                 {emptyMessage}
             </div>
         );

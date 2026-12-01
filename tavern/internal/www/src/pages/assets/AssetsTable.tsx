@@ -141,13 +141,13 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
                         ) : hasTomes ? (
                             <Tooltip label={`${asset.tomes.totalCount} associated tome(s)`}>
                                 <div className="shrink-0">
-                                    <BookOpen className="w-4 h-4 text-gray-500" />
+                                    <BookOpen className="w-4 h-4 text-gray-300" />
                                 </div>
                             </Tooltip>
                         ) : (
                             <Tooltip label="Asset is not referenced by any tomes">
                                 <div className="shrink-0">
-                                    <FilePlus className="w-4 h-4 text-gray-400" />
+                                    <FilePlus className="w-4 h-4 text-gray-300" />
                                 </div>
                             </Tooltip>
                         )}
@@ -158,7 +158,7 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
                             <Tooltip label={asset.name}>
                                 <span>{truncatedName}</span>
                             </Tooltip>
-                            <Copy className="w-3 h-3 text-gray-400 hover:text-purple-600" data-testid="asset-copy-icon" />
+                            <Copy className="w-3 h-3 text-gray-300 hover:text-purple-600" data-testid="asset-copy-icon" />
                         </div>
                         {buildStatus && buildStatus.status !== "Built" && (
                             <Tooltip label={buildStatusLabel(buildStatus)}>

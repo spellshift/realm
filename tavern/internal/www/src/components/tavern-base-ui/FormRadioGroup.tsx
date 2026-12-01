@@ -58,7 +58,7 @@ export const FormRadioGroup = (props: Props) => {
                     </RadioGroup.Label>
                     <RadioGroup.Description
                         as="span"
-                        className={classNames(checked ? 'text-purple-700' : 'text-gray-500', 'block text-sm')}
+                        className={classNames(checked ? 'text-purple-700' : 'text-gray-300', 'block text-sm')}
                     >
                         {item.description}
                     </RadioGroup.Description>

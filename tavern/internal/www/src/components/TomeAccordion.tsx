@@ -25,7 +25,7 @@ const ParamValuesDisplay = ({ params }: ParamDisplayProps) => (
             const displayValue = toDisplayString(paramDef.value);
             if (!displayValue) return null;
             return (
-                <div className="flex flex-row gap-1 text-sm text-gray-400" key={paramDef.name}>
+                <div className="flex flex-row gap-1 text-sm text-gray-300" key={paramDef.name}>
                     <div className="capitalize">{paramDef.name}:</div>
                     <div className="break-all">{displayValue}</div>
                 </div>
@@ -50,7 +50,7 @@ const ParamCodeBlock = ({ params }: ParamDisplayProps) => (
 );
 
 const ParamLabelsDisplay = ({ params }: ParamDisplayProps) => (
-    <div className="flex flex-row flex-wrap gap-1 text-sm text-gray-400">
+    <div className="flex flex-row flex-wrap gap-1 text-sm text-gray-300">
         Parameters:
         {params.map((element: FieldInputParams, index: number) => (
             <div key={`${index}_${element.name}`}>
@@ -89,13 +89,13 @@ const TomeAccordion = (props: Props) => {
                         <div className="flex flex-row gap-4 w-full justify-between items-center">
                             {leftContent}
                             <div className="flex-1 text-left flex flex-col w-full gap-1">
-                                <div className="text-gray-400 break-all">
+                                <div className="text-gray-300 break-all">
                                     {tome.name}
                                 </div>
                                 {showParamValues && hasParams && <ParamValuesDisplay params={params} />}
                                 {!showParamValues && hasParams && <ParamLabelsDisplay params={params} />}
                                 {hasTactic && (
-                                    <div className="text-sm text-gray-400 gap-2">
+                                    <div className="text-sm text-gray-300 gap-2">
                                         Tactic: <span className="lowercase">{tome.tactic}</span>
                                     </div>
                                 )}

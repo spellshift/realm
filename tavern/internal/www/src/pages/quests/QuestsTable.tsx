@@ -64,7 +64,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             render: (quest) => (
                 <div className="flex flex-col min-w-0">
                     <div className="truncate" title={quest.name ?? 'N/A'}>{quest.name ?? 'N/A'}</div>
-                    <div className="text-sm flex flex-row gap-1 items-center text-gray-400 truncate" title={quest.tome?.name ?? 'N/A'}>
+                    <div className="text-sm flex flex-row gap-1 items-center text-gray-300 truncate" title={quest.tome?.name ?? 'N/A'}>
                         {quest.tome?.name ?? 'N/A'}
                     </div>
                 </div>

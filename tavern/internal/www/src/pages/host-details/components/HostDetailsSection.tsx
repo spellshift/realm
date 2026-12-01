@@ -25,7 +25,7 @@ const HostDetailsSection = () => {
                                 IP Addresses
                             </h4>
                         </div>
-                        <div className="text-gray-400 text-sm ml-6 min-h-[38px] flex flex-col justify-center gap-1">
+                        <div className="text-gray-300 text-sm ml-6 min-h-[38px] flex flex-col justify-center gap-1">
                             {host?.primaryIP && (
                                 <Badge leftIcon={<Network className="h-3 w-3" />}>{host?.primaryIP}</Badge>
                             )}
@@ -41,7 +41,7 @@ const HostDetailsSection = () => {
                                 Platform
                             </h4>
                         </div>
-                        <div className="text-gray-400 text-sm ml-6  min-h-[38px] flex flex-col justify-center">
+                        <div className="text-gray-300 text-sm ml-6  min-h-[38px] flex flex-col justify-center">
                             {host?.platform && (
                                 <Badge>{getEnumKey(SupportedPlatforms, host?.platform)}</Badge>
                             )}

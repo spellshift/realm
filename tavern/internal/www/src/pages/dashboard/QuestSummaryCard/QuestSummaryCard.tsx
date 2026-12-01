@@ -29,7 +29,7 @@ export const QuestSummaryCard: FC = () => {
                                 className={({ selected }) =>
                                     `px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600 ${selected
                                         ? "bg-gray-900 text-purple-500 semi-bold shadow-sm"
-                                        : "text-gray-400 hover:text-white hover:bg-gray-700"
+                                        : "text-gray-300 hover:text-white hover:bg-gray-700"
                                     }`
                                 }
                             >

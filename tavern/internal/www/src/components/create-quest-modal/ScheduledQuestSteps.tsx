@@ -54,7 +54,7 @@ export const ScheduledQuestTriggerStep = ({ trigger, setTrigger, schedule, setSc
                     onChange={(event) => { setSchedule(event.target.value); clearScheduleError(); }}
                     placeholder="0 * * * *"
                 />
-                <div className="text-sm text-gray-400">
+                <div className="text-sm text-gray-300">
                     <p>Minute, hour, day of month, month, day of week.</p>
                     <p className="mt-2 font-medium text-gray-300">Examples</p>
                     <ul className="mt-1 space-y-1">
@@ -102,15 +102,15 @@ export const ScheduledQuestConfirmStep = ({ formik, trigger, schedule, scheduled
             <div className="flex flex-col gap-3">
                 <Heading size="sm">Trigger</Heading>
                 <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-3 text-sm">
-                    <dt className="font-medium text-gray-400">Type</dt>
+                    <dt className="font-medium text-gray-300">Type</dt>
                     <dd className="text-gray-100">{triggerLabel}</dd>
                     {trigger === "schedule" && (
                         <>
-                            <dt className="font-medium text-gray-400">Schedule</dt>
+                            <dt className="font-medium text-gray-300">Schedule</dt>
                             <dd className="font-mono text-gray-100">{schedule.trim()}</dd>
                         </>
                     )}
-                    <dt className="font-medium text-gray-400">Hosts</dt>
+                    <dt className="font-medium text-gray-300">Hosts</dt>
                     <dd className="text-gray-100">{scheduledHost ? scheduledHost.name : "All hosts"}</dd>
                 </dl>
             </div>

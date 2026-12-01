@@ -65,7 +65,7 @@ const UploadAssetModal: FC<UploadAssetModalProps> = ({ isOpen, setOpen, onUpload
                     <h3 className="text-lg font-semibold leading-6 text-gray-100">
                         Upload Assets
                     </h3>
-                    <p className="mt-1 text-sm text-gray-500">
+                    <p className="mt-1 text-sm text-gray-300">
                         Upload files or folders.
                     </p>
                 </div>
@@ -80,7 +80,7 @@ const UploadAssetModal: FC<UploadAssetModalProps> = ({ isOpen, setOpen, onUpload
                                 <button
                                     type="button"
                                     onClick={handleClearAll}
-                                    className="text-sm text-gray-500 hover:text-gray-200 underline"
+                                    className="text-sm text-gray-300 hover:text-gray-200 underline"
                                 >
                                     Clear All
                                 </button>

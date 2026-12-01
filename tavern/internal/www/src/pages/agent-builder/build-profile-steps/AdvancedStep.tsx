@@ -50,7 +50,7 @@ export const AdvancedStep = ({ scripts, setScripts, uniqueError, onBack, onNext 
                                 value={scripts[index]}
                                 onChange={(event) => setScripts((current) => current.map((value, i) => i === index ? event.target.value : value))}
                             />
-                            {field.description && <p className="text-xs text-gray-500">{field.description}</p>}
+                            {field.description && <p className="text-xs text-gray-300">{field.description}</p>}
                             {index === UNIQUE_FIELD_INDEX && uniqueError && <p role="alert" className="text-xs text-red-600">{uniqueError}</p>}
                         </div>
                     ))}

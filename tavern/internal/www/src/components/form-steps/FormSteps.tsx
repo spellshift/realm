@@ -40,8 +40,8 @@ export const FormSteps = (props: Props) => {
                       </span>
                     </span>
                     <span className="ml-4 flex min-w-0 flex-col">
-                      <span className="text-sm font-medium text-gray-100">{step.name}</span>
-                      <span className="text-sm text-gray-400">{step.description}</span>
+                      <span className="text-sm font-medium text-gray-200">{step.name}</span>
+                      <span className="text-sm text-gray-200">{step.description}</span>
                     </span>
                   </div>
                 </>
@@ -58,7 +58,7 @@ export const FormSteps = (props: Props) => {
                     </span>
                     <span className="ml-4 flex min-w-0 flex-col">
                       <span className="text-sm font-medium text-purple-600">{step.name}</span>
-                      <span className="text-sm text-gray-400">{step.description}</span>
+                      <span className="text-sm text-gray-200">{step.description}</span>
                     </span>
                   </div>
                 </>
@@ -74,8 +74,8 @@ export const FormSteps = (props: Props) => {
                       </span>
                     </span>
                     <span className="ml-4 flex min-w-0 flex-col">
-                      <span className="text-sm font-medium text-gray-400">{step.name}</span>
-                      <span className="text-sm text-gray-400">{step.description}</span>
+                      <span className="text-sm font-medium text-gray-200">{step.name}</span>
+                      <span className="text-sm text-gray-200">{step.description}</span>
                     </span>
                   </div>
                 </>

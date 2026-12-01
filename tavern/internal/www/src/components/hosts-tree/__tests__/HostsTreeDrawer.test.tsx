@@ -1266,7 +1266,7 @@ describe("HostsTreeDrawer & HostsTreeView", () => {
         );
         const lightDisabledBtn = screen.getByTestId("hosts-tree-open-pty-button");
         expect(lightDisabledBtn).toBeDisabled();
-        expect(lightDisabledBtn).toHaveClass("text-gray-400", "opacity-50", "cursor-not-allowed");
+        expect(lightDisabledBtn).toHaveClass("text-gray-300", "opacity-50", "cursor-not-allowed");
     });
 
     it("keeps newly created cross-subnet NetworkHosts visible in Discovered Hosts before and after reload", () => {

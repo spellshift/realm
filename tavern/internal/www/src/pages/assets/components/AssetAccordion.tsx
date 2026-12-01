@@ -57,7 +57,7 @@ const AssetAccordion = ({ asset, onUpdate }: AssetAccordionProps) => {
                         return (
                             <div key={edge.node.id} className="p-3 bg-gray-800 border border-gray-700 rounded-md shadow-sm flex flex-col gap-2 text-sm">
                                 <div className="flex justify-between items-start gap-2">
-                                    <div className="font-mono text-xs break-all text-gray-400 p-1 rounded w-full">
+                                    <div className="font-mono text-xs break-all text-gray-300 p-1 rounded w-full">
                                         {`/cdn/${edge.node.path}`}
                                     </div>
                                     {(!isExpired && hasDownloadsRemaining) && (
@@ -83,7 +83,7 @@ const AssetAccordion = ({ asset, onUpdate }: AssetAccordionProps) => {
                                         </div>
                                     )}
                                 </div>
-                                <div className="flex justify-between items-center text-xs text-gray-500 mt-1">
+                                <div className="flex justify-between items-center text-xs text-gray-300 mt-1">
                                     <span>
                                         {isExpired
                                             ? "Expired"

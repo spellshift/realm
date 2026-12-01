@@ -55,7 +55,7 @@ export const TagSummaryCard: FC = () => {
                                 className={({ selected }) =>
                                     `px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600 ${selected
                                         ? "bg-gray-900 text-purple-500 semi-bold shadow-sm"
-                                        : "text-gray-400 hover:text-white hover:bg-gray-700"
+                                        : "text-gray-300 hover:text-white hover:bg-gray-700"
                                     }`
                                 }
                             >
@@ -99,7 +99,7 @@ export const TagSummaryCard: FC = () => {
                     <div className="flex h-full flex-col gap-6">
                         <div>
                             <h2 className="text-lg font-semibold text-gray-300">Auto tagging options</h2>
-                            <p className="mt-1 text-sm text-gray-400">Choose which tags to apply to your hosts.</p>
+                            <p className="mt-1 text-sm text-gray-300">Choose which tags to apply to your hosts.</p>
                         </div>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <button
@@ -115,7 +115,7 @@ export const TagSummaryCard: FC = () => {
                                         : <span className="w-5 h-5 rounded-full border-2 border-black border-opacity-10" />}
                                 </span>
                                 <span className="flex h-16 items-center justify-center">
-                                    <svg viewBox="0 0 120 45" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-10 w-28 text-gray-500" aria-hidden="true">
+                                    <svg viewBox="0 0 120 45" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-10 w-28 text-gray-300" aria-hidden="true">
                                         <path d="M15 22h28m13 0h26m12 0h12" />
                                         <circle cx="12" cy="22" r="7" fill="white" />
                                         <circle cx="50" cy="22" r="7" fill="white" />
@@ -124,7 +124,7 @@ export const TagSummaryCard: FC = () => {
                                     </svg>
                                 </span>
                                 <span className="text-sm font-medium text-gray-300">Group by subnet</span>
-                                <span className="text-xs text-gray-500">Hosts on the same reported subnet get one group tag.</span>
+                                <span className="text-xs text-gray-300">Hosts on the same reported subnet get one group tag.</span>
                             </button>
                             <button
                                 type="button"
@@ -139,7 +139,7 @@ export const TagSummaryCard: FC = () => {
                                         : <span className="w-5 h-5 rounded-full border-2 border-black border-opacity-10" />}
                                 </span>
                                 <span className="flex h-16 items-center justify-center">
-                                    <svg viewBox="0 0 120 45" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-10 w-28 text-gray-500" aria-hidden="true">
+                                    <svg viewBox="0 0 120 45" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-10 w-28 text-gray-300" aria-hidden="true">
                                         <rect x="5" y="8" width="29" height="29" rx="5" fill="white" />
                                         <rect x="45" y="8" width="29" height="29" rx="5" fill="white" />
                                         <rect x="85" y="8" width="29" height="29" rx="5" fill="white" />
@@ -147,7 +147,7 @@ export const TagSummaryCard: FC = () => {
                                     </svg>
                                 </span>
                                 <span className="text-sm font-medium text-gray-300">Cluster by processes</span>
-                                <span className="text-xs text-gray-500">Process list data creates service tags for similar hosts.</span>
+                                <span className="text-xs text-gray-300">Process list data creates service tags for similar hosts.</span>
                             </button>
                         </div>
                         <div>
@@ -162,7 +162,7 @@ export const TagSummaryCard: FC = () => {
                                         placeholder="Leave blank for automatic"
                                         value={serviceCountInput}
                                         onChange={(event) => setServiceCountInput(event.target.value)}
-                                        className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-gray-300 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                        className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-gray-300 placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-600"
                                     />
                                 </Field>
                             )}

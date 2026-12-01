@@ -66,7 +66,7 @@ export const ShellsTable = ({ shellIds, hasMore = false, onLoadMore }: ShellsTab
             label: 'Usage',
             width: 'minmax(100px, 1fr)',
             render: (shell) => (
-                <span className="text-sm text-gray-400">
+                <span className="text-sm text-gray-300">
                     {shell.shellTasks.totalCount} Tasks
                 </span>
             ),
@@ -94,7 +94,7 @@ export const ShellsTable = ({ shellIds, hasMore = false, onLoadMore }: ShellsTab
             width: 'minmax(150px, 1.5fr)',
             render: (shell) => {
                 const users = shell.activeUsers?.edges?.map(edge => edge.node) || [];
-                if (users.length === 0) return <span className="text-gray-400 text-sm">-</span>;
+                if (users.length === 0) return <span className="text-gray-300 text-sm">-</span>;
 
                 return (
                     <div className="flex -space-x-2 overflow-hidden">

@@ -34,7 +34,7 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                 >
                     <button
                         aria-label="Expand"
-                        className="flex items-center justify-center p-2 mb-3 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        className="flex items-center justify-center p-2 mb-3 rounded-md text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
                         onClick={() => handleSidebarMinimized(false)}
                     >
                         <ArrowRightOnRectangleIcon className="h-5 w-5" />
@@ -46,7 +46,7 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                             const itemClasses = classNames(
                                 item.name === currNavItem
                                     ? 'bg-gray-800 text-white'
-                                    : 'text-gray-400 hover:text-white hover:bg-gray-800',
+                                    : 'text-gray-300 hover:text-white hover:bg-gray-800',
                                 'group flex items-center justify-center rounded-md p-2 text-sm font-semibold transition-colors'
                             );
 
@@ -101,7 +101,7 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                         hasArrow
                     >
                         <Link to="/profile" aria-label="Profile" className={classNames(
-                            currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
+                            currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white',
                             'group flex items-center justify-center rounded-md p-1.5 text-sm leading-6 font-semibold transition-colors'
                         )}>
                             <UserAvatar name={user?.name} src={user?.photoURL} />

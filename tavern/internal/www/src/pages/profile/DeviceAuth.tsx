@@ -102,7 +102,7 @@ const DeviceAuth: React.FC<DeviceAuthProps> = ({ devices, refetch }) => {
     return (
         <div className="bg-gray-800 p-6 shadow-sm rounded-md border border-gray-700">
             <p className="text-lg font-bold mb-2">Device Authentication</p>
-            <p className="text-sm text-gray-400 mb-4">Enter the code displayed on your device to approve its sign-in request.</p>
+            <p className="text-sm text-gray-300 mb-4">Enter the code displayed on your device to approve its sign-in request.</p>
             <div className="flex mb-6">
                 <Input
                     type="text"

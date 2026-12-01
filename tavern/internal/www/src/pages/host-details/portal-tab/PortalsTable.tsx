@@ -136,7 +136,7 @@ export const PortalsTable = ({ portalIds, hasMore = false, onLoadMore }: Portals
                             onClick={handleCopy}
                             aria-label="Copy proxy command"
                         >
-                            <Copy className="w-3 h-3 text-gray-500 hover:text-white" />
+                            <Copy className="w-3 h-3 text-gray-300 hover:text-white" />
                         </Button>
                     </div>
                 );
@@ -185,7 +185,7 @@ export const PortalsTable = ({ portalIds, hasMore = false, onLoadMore }: Portals
             width: "150px",
             render: (portal: PortalNode) => {
                 const isActive = !portal.closedAt;
-                if (!isActive) return <div className="text-sm text-gray-500">-</div>;
+                if (!isActive) return <div className="text-sm text-gray-300">-</div>;
 
                 return (
                     <div className="flex flex-row">

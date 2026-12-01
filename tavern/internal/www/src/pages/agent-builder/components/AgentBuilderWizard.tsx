@@ -394,28 +394,28 @@ export const AgentBuilderWizard = ({
                                     <Heading size="sm">Build configuration</Heading>
                                     <div className="rounded-md border border-gray-700 divide-y divide-gray-700 text-sm">
                                     <div className="p-3 flex justify-between">
-                                        <span className="text-gray-500">Profile</span>
+                                        <span className="text-gray-300">Profile</span>
                                         <span className="font-medium text-gray-100">{selectedProfile.name}</span>
                                     </div>
                                     <div className="p-3 flex justify-between">
-                                        <span className="text-gray-500">Target</span>
+                                        <span className="text-gray-300">Target</span>
                                         <span className="font-medium text-gray-100">
                                             {selectedTarget.platformLabel} ({selectedTarget.formatLabel})
                                         </span>
                                     </div>
                                     <div className="p-3 flex justify-between">
-                                        <span className="text-gray-500">Build image</span>
+                                        <span className="text-gray-300">Build image</span>
                                         <code className="text-xs font-mono text-gray-100">{selectedProfile.buildImage}</code>
                                     </div>
                                     <div className="p-3 flex flex-col gap-2">
                                         <div className="flex justify-between items-center">
-                                            <span className="text-gray-500">Transports</span>
-                                            <span className="text-xs text-gray-500">
+                                            <span className="text-gray-300">Transports</span>
+                                            <span className="text-xs text-gray-300">
                                                 {selectedProfile.transports.length} configured
                                             </span>
                                         </div>
                                         {selectedProfile.transports.length === 0 ? (
-                                            <span className="text-gray-400 text-xs italic">None</span>
+                                            <span className="text-gray-300 text-xs italic">None</span>
                                         ) : (
                                             <div className="max-h-48 overflow-y-auto flex flex-col gap-2 pr-1">
                                                 {selectedProfile.transports.map((transport, idx) => {
@@ -430,13 +430,13 @@ export const AgentBuilderWizard = ({
                                                             <div className="flex items-center justify-between gap-2">
                                                                 <div className="flex items-center gap-2 min-w-0">
                                                                     <span className="font-semibold text-gray-100">{typeLabel}</span>
-                                                                    <span className="text-gray-500 font-mono break-all">{transport.uri}</span>
+                                                                    <span className="text-gray-300 font-mono break-all">{transport.uri}</span>
                                                                 </div>
-                                                                <span className="text-gray-500 flex-shrink-0 ml-2">
+                                                                <span className="text-gray-300 flex-shrink-0 ml-2">
                                                                     {transport.interval}s interval{transport.jitter ? ` (±${Math.round(transport.jitter * 100)}% jitter)` : ""}
                                                                 </span>
                                                             </div>
-                                                            {transport.extra && <div className="flex gap-2 text-gray-500">
+                                                            {transport.extra && <div className="flex gap-2 text-gray-300">
                                                                 <span className="flex-shrink-0">Extra:</span>
                                                                 <span className="font-mono text-gray-100 break-all">{transport.extra}</span>
                                                             </div>}
@@ -447,10 +447,10 @@ export const AgentBuilderWizard = ({
                                         )}
                                     </div>
                                     <div className="p-3 flex justify-between">
-                                        <span className="text-gray-500">Embedded tomes</span>
+                                        <span className="text-gray-300">Embedded tomes</span>
                                         <div className="flex flex-col gap-1 items-end">
                                             {selectedProfile.tomes.length === 0 ? (
-                                                <span className="text-gray-400">None</span>
+                                                <span className="text-gray-300">None</span>
                                             ) : (
                                                 selectedProfile.tomes.map((tome) => (
                                                     <span key={tome.tomeId} className="font-medium text-gray-100">

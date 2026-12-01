@@ -59,19 +59,19 @@ const AccountSettings: React.FC<AccountSettingsProps> = ({ user, refetch }) => {
                 {user?.photoURL ? (
                     <img src={user.photoURL} alt={user.name} className="h-16 w-16 rounded-full mr-4" />
                 ) : (
-                    <div className="h-16 w-16 bg-gray-700 rounded-full mr-4 flex items-center justify-center text-gray-500 font-bold text-xl">
+                    <div className="h-16 w-16 bg-gray-700 rounded-full mr-4 flex items-center justify-center text-gray-300 font-bold text-xl">
                         {user?.name?.charAt(0) || 'U'}
                     </div>
                 )}
                 <div>
                     <p className="text-xl font-bold">{user?.name}</p>
-                    <p className="text-gray-500">ID: {user?.id}</p>
+                    <p className="text-gray-300">ID: {user?.id}</p>
                 </div>
             </div>
             <hr className="my-4 border-gray-700" />
 
             <p className="text-lg font-bold mb-2">API Key</p>
-            <p className="text-sm text-gray-400 mb-4">Use this key to authenticate Tavern CLI and API requests.</p>
+            <p className="text-sm text-gray-300 mb-4">Use this key to authenticate Tavern CLI and API requests.</p>
             <div className="flex items-center">
                 <code className="p-2 bg-gray-800 rounded-md w-64 mr-4 overflow-hidden text-ellipsis whitespace-nowrap">
                     {user?.apiKey ? "••••••••••••••••••••••••••••••••" : "No API Key"}

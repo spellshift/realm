@@ -3,10 +3,10 @@ import { Tooltip as ChakraTooltip, TooltipProps as ChakraTooltipProps } from "@c
 const Tooltip = ({ label, ...props }: ChakraTooltipProps) => {
     return <ChakraTooltip
         label={label}
-        bg="white"
-        color="gray.600"
+        bg="gray.800"
+        color="gray.100"
         borderWidth="1px"
-        borderColor="gray.100"
+        borderColor="gray.700"
         {...props}>
         {props.children}
     </ChakraTooltip>;

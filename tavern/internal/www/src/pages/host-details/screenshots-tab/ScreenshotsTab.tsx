@@ -63,11 +63,11 @@ const ScreenshotsTab = () => {
                     <img src={thumbnailURL(screenshot.id)} alt="" loading="lazy" className="w-16 h-11 object-contain bg-gray-800 rounded-sm shrink-0" />
                     <span className="min-w-0 flex-1">
                         <span className="block truncate text-xs text-gray-100" title={screenshot.name}>{screenshot.name}</span>
-                        <span className="block truncate text-xs text-gray-400">{capturedAt(screenshot.createdAt)} · {formatBytes(screenshot.size)}</span>
+                        <span className="block truncate text-xs text-gray-300">{capturedAt(screenshot.createdAt)} · {formatBytes(screenshot.size)}</span>
                     </span>
                 </button>
                 <Tooltip label={`Download ${screenshot.name}`}>
-                    <a href={imageURL(screenshot.id)} download={screenshot.name} aria-label={`Download ${screenshot.name}`} className="p-1 rounded text-gray-400 hover:bg-gray-700 hover:text-purple-700">
+                    <a href={imageURL(screenshot.id)} download={screenshot.name} aria-label={`Download ${screenshot.name}`} className="p-1 rounded text-gray-300 hover:bg-gray-700 hover:text-purple-700">
                         <ArrowDownToLine className="w-4 h-4" />
                     </a>
                 </Tooltip>
@@ -80,7 +80,7 @@ const ScreenshotsTab = () => {
             <div className="flex flex-wrap justify-between items-center gap-3 border-b border-gray-700 py-2">
                 <div className="flex items-center gap-2">
                     <h3 className="text-lg font-semibold leading-6 text-gray-100">Screenshots</h3>
-                    {totalCount !== undefined && <span className="text-gray-400">({totalCount})</span>}
+                    {totalCount !== undefined && <span className="text-gray-300">({totalCount})</span>}
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                     <Button
@@ -142,11 +142,11 @@ const ScreenshotsTab = () => {
                         <div className="flex items-center justify-between gap-2 px-4 py-2 border-b border-gray-700 text-sm">
                             <span className="truncate font-medium text-gray-100" title={selected.name}>{selected.name}</span>
                             <div className="flex items-center gap-1 shrink-0">
-                                <span className="text-xs text-gray-400 mr-2">{selectedIndex + 1} of {totalCount}</span>
+                                <span className="text-xs text-gray-300 mr-2">{selectedIndex + 1} of {totalCount}</span>
                                 <Button buttonVariant="ghost" buttonStyle={{ color: "gray", size: "square_sm" }} leftIcon={<ChevronLeft className="w-4 h-4" />} aria-label="Previous screenshot" disabled={!canSelectPrevious} onClick={selectPrevious} />
                                 <Button buttonVariant="ghost" buttonStyle={{ color: "gray", size: "square_sm" }} leftIcon={<ChevronRight className="w-4 h-4" />} aria-label="Next screenshot" disabled={!canSelectNext} onClick={selectNext} />
                                 <Tooltip label={`Download ${selected.name}`}>
-                                    <a href={imageURL(selected.id)} download={selected.name} aria-label={`Download ${selected.name}`} className="p-1 rounded text-gray-400 hover:bg-gray-700 hover:text-purple-700">
+                                    <a href={imageURL(selected.id)} download={selected.name} aria-label={`Download ${selected.name}`} className="p-1 rounded text-gray-300 hover:bg-gray-700 hover:text-purple-700">
                                         <ArrowDownToLine className="w-4 h-4" />
                                     </a>
                                 </Tooltip>
@@ -155,7 +155,7 @@ const ScreenshotsTab = () => {
                         <div className="flex-1 min-h-0 overflow-hidden bg-gray-800 flex items-center justify-center p-4">
                             <img src={imageURL(selected.id)} alt={selected.name} className="max-w-full max-h-full object-contain shadow-sm" />
                         </div>
-                        <div className="flex flex-wrap gap-x-6 gap-y-1 px-4 py-3 border-t border-gray-700 text-xs text-gray-400">
+                        <div className="flex flex-wrap gap-x-6 gap-y-1 px-4 py-3 border-t border-gray-700 text-xs text-gray-300">
                             <span>Captured <b className="text-gray-100 font-medium">{capturedAt(selected.createdAt)}</b></span>
                             <span>Source <b className="text-gray-100 font-medium">{sourceLabel(selected)}</b></span>
                             <span>Size <b className="text-gray-100 font-medium">{formatBytes(selected.size)}</b></span>

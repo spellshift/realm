@@ -55,8 +55,8 @@ export const Table = ({
 
   return (
     <div className="inline-block min-w-full align-middle">
-      <table className="w-full divide-y divide-gray-700 table-fixed">
-        <thead className="bg-gray-800 sticky top-0 z-10">
+      <table className="w-full divide-y divide-gray-700 table-fixed rounded rounded border-b-2 border-gray-700">
+        <thead className="bg-gray-800 border-b-2 border-gray-700 sticky top-0 z-10">
           {table.getHeaderGroups().map(headerGroup => (
             <tr key={headerGroup.id}>
               {headerGroup.headers.map(header => {
@@ -65,7 +65,7 @@ export const Table = ({
                     key={header.id}
                     colSpan={header.colSpan}
                     scope="col"
-                    className={`px-4 sm:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider ${header.column.getCanSort() && "cursor-pointer"}`}
+                    className={`px-4 sm:px-6 py-3 text-left text-xs font-medium text-gray-200 uppercase tracking-wider ${header.column.getCanSort() && "cursor-pointer"}`}
                     onClick={header.column.getToggleSortingHandler()}
                     style={{
                       width: header.getSize() !== 0 ? header.getSize() : undefined,
@@ -96,7 +96,7 @@ export const Table = ({
             </tr>
           ))}
         </thead>
-        <tbody className="bg-gray-800 divide-y divide-gray-700 text-gray-400" ref={tbodyRef}>
+        <tbody className="divide-y divide-gray-700 text-gray-300" ref={tbodyRef}>
           {table.getRowModel().rows.map(row => {
             return (
               <Fragment key={row.id}>

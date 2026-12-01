@@ -138,7 +138,7 @@ export function VirtualizedTable<TData, TResponse = unknown>({
             {/* Header */}
             {headerVisible && 
                 <div
-                    className="bg-gray-800 sticky top-0 grid gap-2 px-4 py-3 border-b border-gray-700 z-10"
+                    className="bg-gray-800 sticky top-0 grid gap-2 px-4 py-3 border-b-2 border-gray-800 rounded z-10"
                     style={{
                         gridTemplateColumns: headerGridTemplateColumns,
                         minWidth,
@@ -148,7 +148,7 @@ export function VirtualizedTable<TData, TResponse = unknown>({
                     {columns.map((column) => (
                         <div
                             key={column.key}
-                            className="text-left text-xs font-medium text-gray-400 uppercase tracking-wider"
+                            className="text-left text-xs font-medium text-gray-200 uppercase tracking-wider"
                         >
                             {column.label}
                         </div>

@@ -77,7 +77,7 @@ export const QuestTimelineChart: FC<QuestTimelineChartProps> = ({
                     axisLine={{ stroke: "#374151" }}
                     allowDecimals={false}
                 />
-                <Tooltip content={<CustomTooltip />} cursor={{ fill: "#111827", opacity: 0.6 }} />
+                <Tooltip content={<CustomTooltip />} cursor={{ fill: "#374151", opacity: 0.6 }} />
                 <Legend content={<CustomLegend />} />
 
                 {activeTactics.map((tactic, index) => (

@@ -30,9 +30,9 @@ export const EmptyState: FC<EmptyStateProps> = (props) => {
     function getEmptyStateIcon(type: EmptyStateType) {
         switch (type) {
             case EmptyStateType.error:
-                return <ExclamationTriangleIcon width={24} className={isDark ? "text-gray-400" : undefined} />
+                return <ExclamationTriangleIcon width={24} className={isDark ? "text-gray-300" : undefined} />
             case EmptyStateType.noMatches:
-                return <AdjustmentsHorizontalIcon width={24} className={isDark ? "text-gray-400" : undefined} />
+                return <AdjustmentsHorizontalIcon width={24} className={isDark ? "text-gray-300" : undefined} />
             case EmptyStateType.loading:
                 return (<Ring
                     size={24}
@@ -41,7 +41,7 @@ export const EmptyState: FC<EmptyStateProps> = (props) => {
                     color={isDark ? "#9ca3af" : "black"}
                 />);
             case EmptyStateType.noData:
-                return <NoSymbolIcon width={24} className={isDark ? "text-gray-400" : undefined} />
+                return <NoSymbolIcon width={24} className={isDark ? "text-gray-300" : undefined} />
             case EmptyStateType.noIcon:
             default:
                 return null;

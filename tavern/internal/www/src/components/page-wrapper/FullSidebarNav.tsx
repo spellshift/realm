@@ -34,7 +34,7 @@ const FullSidebarNav = ({ currNavItem, handleSidebarMinimized }: FullSidebarNavP
                     </a>
                     <button
                         aria-label="Minimize"
-                        className="flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        className="flex items-center justify-center p-2 rounded-md text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
                         onClick={() => handleSidebarMinimized(true)}
                     >
                         <ArrowLeftOnRectangleIcon className="h-5 w-5" />
@@ -52,7 +52,7 @@ const FullSidebarNav = ({ currNavItem, handleSidebarMinimized }: FullSidebarNavP
                                                 className={classNames(
                                                     item.name === currNavItem
                                                         ? 'bg-gray-800 text-white'
-                                                        : 'text-gray-400 hover:text-white hover:bg-gray-800',
+                                                        : 'text-gray-300 hover:text-white hover:bg-gray-800',
                                                     'group flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors'
                                                 )}
                                             >
@@ -66,7 +66,7 @@ const FullSidebarNav = ({ currNavItem, handleSidebarMinimized }: FullSidebarNavP
                                                 className={classNames(
                                                     item.name === currNavItem
                                                         ? 'bg-gray-800 text-white'
-                                                        : 'text-gray-400 hover:text-white hover:bg-gray-800',
+                                                        : 'text-gray-300 hover:text-white hover:bg-gray-800',
                                                     'group flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors'
                                                 )}
                                             >
@@ -83,7 +83,7 @@ const FullSidebarNav = ({ currNavItem, handleSidebarMinimized }: FullSidebarNavP
                 <div className="mt-auto">
                     <div className="flex items-center justify-between">
                         <Link to="/profile" className={classNames(
-                            currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
+                            currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white',
                             'group flex items-center gap-x-3 rounded-md p-1.5 text-sm font-semibold transition-colors flex-1'
                         )}>
                             <UserAvatar name={user?.name} src={user?.photoURL} />

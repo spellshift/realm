@@ -24,7 +24,7 @@ export const SegmentedControl = <T extends string | number>({ label, options, va
                     `cursor-pointer px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 ${
                         checked
                             ? "bg-gray-900 text-purple-600 semi-bold shadow-sm"
-                            : "text-gray-400 hover:text-white hover:bg-gray-700"
+                            : "text-gray-300 hover:text-white hover:bg-gray-700"
                     }`
                 }
             >

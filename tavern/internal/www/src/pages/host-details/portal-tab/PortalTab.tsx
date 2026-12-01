@@ -21,8 +21,8 @@ export const PortalsHeader = () => {
     return (
         <div className="flex flex-col flex-1 bg-gray-800">
             <div className="px-4 py-3 flex justify-between items-center shadow-sm border-b border-gray-700">
-                <div className="flex items-center text-sm text-gray-400 gap-2">
-                    <PlugIcon className="w-5 h-5 text-gray-400" />
+                <div className="flex items-center text-sm text-gray-300 gap-2">
+                    <PlugIcon className="w-5 h-5 text-gray-300" />
                     <span>Download the SOCKS5 proxy client for your platform</span>
                 </div>
                 <Menu as="div" className="relative">

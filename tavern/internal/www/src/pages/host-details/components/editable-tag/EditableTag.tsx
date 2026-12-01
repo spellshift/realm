@@ -49,7 +49,7 @@ export default function EditableTag({ kind, tagSaved, hostId }: { kind: KindOfTa
     }
 
     return (
-        <div className="text-gray-400 text-sm ml-6 min-h-[38px] flex flex-col justify-center">
+        <div className="text-gray-300 text-sm ml-6 min-h-[38px] flex flex-col justify-center">
             <div>
                 {canEdit ?
                     <Button

@@ -175,7 +175,7 @@ const TaskProcesses: FC<TaskProcessesProps> = ({ taskId, hostId }) => {
             width: 'minmax(120px,1.5fr)',
             render: (process: ProcessNode) => (
                 <Tooltip label={process.cmd || process.name} isDisabled={!process.cmd && !process.name}>
-                    <div className="truncate text-sm text-gray-400">
+                    <div className="truncate text-sm text-gray-300">
                         {process.cmd || process.name || '-'}
                     </div>
                 </Tooltip>

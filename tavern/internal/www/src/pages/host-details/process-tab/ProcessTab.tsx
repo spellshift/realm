@@ -83,7 +83,7 @@ const ProcessTab = () => {
                         <h3 className="text-lg font-semibold leading-6 text-gray-100">
                             Processes
                         </h3>
-                        <p className='text-md text-gray-400'>{totalCount !== undefined && `(${totalCount})`}</p>
+                        <p className='text-md text-gray-300'>{totalCount !== undefined && `(${totalCount})`}</p>
                     </div>
                     <div className="flex flex-row justify-end gap-2 w-full">
                         <RefetchProcessQuestButton />

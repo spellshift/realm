@@ -86,7 +86,7 @@ export const ProcessesTable = ({ hostId, processIds, }: ProcessesTableProps) => 
             width: 'minmax(200px,4fr)',
             render: (process: ProcessNode) => (
                 <Tooltip label={process.cmd || process.name} isDisabled={!process.cmd && !process.name}>
-                    <div className="truncate text-sm text-gray-400">
+                    <div className="truncate text-sm text-gray-300">
                         {process.cmd || process.name || '-'}
                     </div>
                 </Tooltip>

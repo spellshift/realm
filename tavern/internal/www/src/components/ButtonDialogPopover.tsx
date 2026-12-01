@@ -156,7 +156,7 @@ export const ButtonDialogPopover = ({
                                         </Dialog.Title>
                                         <button
                                             onClick={closeDialog}
-                                            className="text-gray-400 hover:text-gray-500"
+                                            className="text-gray-300 hover:text-gray-300"
                                         >
                                             <XMarkIcon className="h-6 w-6" />
                                         </button>

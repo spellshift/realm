@@ -8,7 +8,7 @@ export default function Breadcrumbs({ pages }: { pages: Array<{ label: string | 
             <ol className="flex items-center space-x-2 py-2">
                 <li className="flex">
                     <div className="flex items-center">
-                        <Link to="/" className="flex items-center rounded-md p-1 text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+                        <Link to="/" className="flex items-center rounded-md p-1 text-gray-300 hover:text-white hover:bg-gray-800 transition-colors">
                             <HomeIcon aria-hidden="true" className="h-4 w-4 flex-shrink-0" />
                             <span className="sr-only">Home</span>
                         </Link>
@@ -22,7 +22,7 @@ export default function Breadcrumbs({ pages }: { pages: Array<{ label: string | 
                                 viewBox="0 0 24 44"
                                 preserveAspectRatio="none"
                                 aria-hidden="true"
-                                className="h-4 w-1.5 flex-shrink-0 text-gray-400"
+                                className="h-4 w-1.5 flex-shrink-0 text-gray-300"
                             >
                                 <path d="M.293 0l22 22-22 22h1.414l22-22-22-22H.293z" />
                             </svg>
@@ -33,7 +33,7 @@ export default function Breadcrumbs({ pages }: { pages: Array<{ label: string | 
                                     'ml-2 rounded-md px-1.5 py-0.5 text-xs font-semibold transition-colors',
                                     pages.length - 1 === index
                                         ? 'bg-gray-800 text-white'
-                                        : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                                        : 'text-gray-300 hover:text-white hover:bg-gray-800'
                                 )}
                             >{page.label}
                             </Link>

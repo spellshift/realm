@@ -51,9 +51,9 @@ const FreeTextSearch = (props: Props) => {
                     onChange={handleChange}
                     disabled={isDisabled}
                     // Match SingleDropdownSelector: gray border, purple on focus, gray-700 on hover.
-                    borderColor="#4b5563"
+                    borderColor="gray.600"
                     boxShadow="none"
-                    _hover={{ borderColor: "#374151"}}
+                    _hover={{ borderColor: "gray.700"}}
                     _focusVisible={{ borderColor: "#7429C6", boxShadow: "none" }}
                 />
             </InputGroup>

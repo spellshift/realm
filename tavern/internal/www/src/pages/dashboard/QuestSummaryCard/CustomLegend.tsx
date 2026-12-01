@@ -16,7 +16,7 @@ export const CustomLegend: FC<CustomLegendProps> = ({ payload }) => {
                         className="w-2.5 h-2.5 rounded-sm"
                         style={{ backgroundColor: entry.color }}
                     />
-                    <span className="text-gray-400">
+                    <span className="text-gray-300">
                         {TomeTactic[entry.value as keyof typeof TomeTactic] || entry.value}
                     </span>
                 </div>

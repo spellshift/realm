@@ -25,7 +25,7 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
     return (
         <>
             <div className="sticky top-0 z-40 flex items-center gap-x-6 bg-gray-900 p-2 shadow-sm lg:hidden">
-                <button type="button" className="-m-2 p-2 text-gray-400 lg:hidden" onClick={() => handleSidebarOpen(true)}>
+                <button type="button" className="-m-2 p-2 text-gray-300 lg:hidden" onClick={() => handleSidebarOpen(true)}>
                     <span className="sr-only">Open sidebar</span>
                     <Bars3Icon className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -86,7 +86,7 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
                                                                     className={classNames(
                                                                         item.name === currNavItem
                                                                             ? 'bg-gray-800 text-white'
-                                                                            : 'text-gray-400 hover:text-white hover:bg-gray-800',
+                                                                            : 'text-gray-300 hover:text-white hover:bg-gray-800',
                                                                         'group flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors'
                                                                     )}
                                                                 >
@@ -100,7 +100,7 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
                                                                     className={classNames(
                                                                         item.name === currNavItem
                                                                             ? 'bg-gray-800 text-white'
-                                                                            : 'text-gray-400 hover:text-white hover:bg-gray-800',
+                                                                            : 'text-gray-300 hover:text-white hover:bg-gray-800',
                                                                         'group flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors'
                                                                     )}
                                                                 >
@@ -117,7 +117,7 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
                                     <div className="mt-auto">
                                         <div className="flex items-center justify-between">
                                             <Link to="/profile" className={classNames(
-                                                currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
+                                                currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white',
                                                 'group flex items-center gap-x-3 rounded-md p-1.5 text-sm font-semibold transition-colors flex-1'
                                             )}>
                                                 <UserAvatar name={user?.name} src={user?.photoURL} />

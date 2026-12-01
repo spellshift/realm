@@ -181,7 +181,7 @@ export const HostsTable = ({ hostIds, hasMore = false, onLoadMore }: HostsTableP
             render: (host) => (
                 <div className="flex flex-col">
                     <span className="font-medium">{host.name}</span>
-                    <span className="text-sm text-gray-500">{host.primaryIP}</span>
+                    <span className="text-sm text-gray-300">{host.primaryIP}</span>
                 </div>
             ),
             renderSkeleton: () => (

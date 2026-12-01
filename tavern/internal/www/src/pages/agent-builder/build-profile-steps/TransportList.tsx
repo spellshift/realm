@@ -21,7 +21,7 @@ export const TransportList = ({ transports, editingId, onEdit, onRemove, showDet
 
     if (transports.length === 0) {
         return (
-            <div className="flex items-center justify-center rounded-lg border border-dashed border-gray-600 bg-gray-800 py-8 text-sm text-gray-500">
+            <div className="flex items-center justify-center rounded-lg border border-dashed border-gray-600 bg-gray-800 py-8 text-sm text-gray-300">
                 No transports configured.
             </div>
         );
@@ -31,7 +31,7 @@ export const TransportList = ({ transports, editingId, onEdit, onRemove, showDet
         <div className="min-w-0 overflow-x-auto rounded-lg border border-gray-700 bg-gray-800">
             <table className={`w-full table-fixed text-sm ${isSummary ? "min-w-[360px]" : "min-w-[620px]"}`}>
                 <colgroup><col className="w-[30%]" /><col /><col className="w-28" /><col className="w-20" />{showActions && <col className="w-28" />}</colgroup>
-                <thead className="border-b border-gray-700 bg-gray-800 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                <thead className="border-b border-gray-700 bg-gray-800 text-left text-xs font-medium uppercase tracking-wide text-gray-300">
                     <tr>
                         <th scope="col" className={cellClass}>Type</th>
                         <th scope="col" className={cellClass}>URI</th>
@@ -49,13 +49,13 @@ export const TransportList = ({ transports, editingId, onEdit, onRemove, showDet
                             <td className={`break-all text-gray-100 ${cellClass}`}>
                                 <div>{transport.uri}</div>
                                 {showDetails && transportExtraSummary(transport).map((detail) => (
-                                    <div key={detail} className="text-xs text-gray-500">{detail}</div>
+                                    <div key={detail} className="text-xs text-gray-300">{detail}</div>
                                 ))}
                             </td>
                             <td className={`text-gray-100 ${cellClass}`}>{transport.interval}s</td>
                             <td className={`text-gray-100 ${cellClass}`}>{Math.round((transport.jitter ?? 0) * 100)}%</td>
                             {showActions && <td className={cellClass}><div className="flex items-center justify-end gap-2">
-                                <button type="button" className="rounded p-1 text-gray-400 hover:text-gray-200" aria-label={`Edit ${label} transport`}
+                                <button type="button" className="rounded p-1 text-gray-300 hover:text-gray-200" aria-label={`Edit ${label} transport`}
                                     onClick={() => onEdit(transport)}><Pencil className="h-4 w-4" /></button>
                                 <button type="button" className="rounded p-1 text-red-700 hover:text-red-800" aria-label={`Remove ${label} transport`}
                                     onClick={() => onRemove(transport)}><Trash2 className="h-4 w-4" /></button>

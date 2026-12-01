@@ -21,7 +21,7 @@ interface TaskCardType {
 }
 
 const taskTabClassName = ({ selected }: { selected: boolean }) =>
-    `flex flex-row gap-1 items-center py-2 px-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-400 bg-gray-800 ${selected ? 'bg-gray-900 rounded border-t-2 border-gray-700' : ''}`;
+    `flex flex-row gap-1 items-center py-2 px-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-400 bg-gray-800 ${selected ? 'text-gray-100 bg-gray-900 rounded border-t-2 border-gray-400' : ''}`;
 
 const TaskCard: FC<TaskCardType> = ({ task }) => {
     const defaultOpenTabIndex = task?.error || task?.screenshots?.totalCount > 0 ? 3 : 2;
@@ -45,7 +45,7 @@ const TaskCard: FC<TaskCardType> = ({ task }) => {
                 </div>
             </div>
             <TabGroup className="rounded flex flex-col gap-1 lg:col-span-3" defaultIndex={defaultOpenTabIndex}>
-                <TabList className="flex flex-row text-gray-400 text-sm">
+                <TabList className="flex flex-row text-gray-200 text-sm">
                     <Tab className={taskTabClassName}>
                         <FileCog className="w-4" /> Attributes
                     </Tab>

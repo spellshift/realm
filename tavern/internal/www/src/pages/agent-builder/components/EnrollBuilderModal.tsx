@@ -53,7 +53,7 @@ const EnrollBuilder = ({ onClose }: { onClose: () => void }) => {
         <div className="flex flex-col gap-4 w-full min-w-0 pb-6 text-gray-200" data-testid="enroll-builder-modal">
             <div className="flex flex-col gap-1">
                 <Heading size="sm">Enroll builder</Heading>
-                <p className="text-sm text-gray-500">Generate a one-time token to enroll a builder.</p>
+                <p className="text-sm text-gray-300">Generate a one-time token to enroll a builder.</p>
             </div>
             {error && <AlertError label="Unable to generate enrollment token" details={error} />}
             <div className="flex flex-row gap-6">

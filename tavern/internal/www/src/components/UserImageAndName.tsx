@@ -15,7 +15,7 @@ const UserImageAndName: FC<{ userData: UserNode | null | undefined }> = ({ userD
                 src={creatorImage}
                 alt={`Profile of ${userData?.name}`}
             />
-            <div className="text-gray-400 text-sm">
+            <div className="text-gray-300 text-sm">
                 {userData?.name ? userData.name : 'Not found'}
             </div>
         </div>

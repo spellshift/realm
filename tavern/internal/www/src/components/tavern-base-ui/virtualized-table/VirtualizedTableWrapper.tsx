@@ -76,7 +76,7 @@ export const VirtualizedTableWrapper: React.FC<VirtualizedTableWrapperProps> = (
                     <h3 className="text-lg font-semibold leading-6 text-gray-100 py-1">
                         {title}
                     </h3>
-                    <p className='text-md text-gray-400'>{totalItems !== undefined && `(${totalItems})`}</p>
+                    <p className='text-md text-gray-300'>{totalItems !== undefined && `(${totalItems})`}</p>
                 </div>
                 <div className="flex flex-row justify-end gap-2 w-full md:w-auto">
                     {actions}

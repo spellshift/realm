@@ -28,7 +28,7 @@ export const FilesTable = ({ hostId, fileIds }: FilesTableProps) => {
             width: 'minmax(200px,2fr)',
             render: (file: FileNode) => (
                 <Tooltip label={file.path} isDisabled={!file.path}>
-                    <div className="truncate text-sm text-gray-400">
+                    <div className="truncate text-sm text-gray-300">
                         {file.path || '-'}
                     </div>
                 </Tooltip>

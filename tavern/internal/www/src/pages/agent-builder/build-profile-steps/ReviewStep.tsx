@@ -61,7 +61,7 @@ export const ReviewStep = ({
             <div className="flex flex-col gap-3">
                 <Heading size="sm" color="gray.200">Bundled tomes ({tomes.length})</Heading>
                 {tomes.length === 0
-                    ? <span className="text-sm text-gray-400">None</span>
+                    ? <span className="text-sm text-gray-300">None</span>
                     : <TomeTable tomeIds={tomes.map((t) => t.tomeId)} />}
             </div>
             {!hasPersistenceTome && (

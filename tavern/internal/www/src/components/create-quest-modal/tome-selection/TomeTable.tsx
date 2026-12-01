@@ -41,7 +41,7 @@ export const TomeTable = ({
             render: (tome) => (
                 <div className="p-4">
                     {tome.description && (
-                        <div className="line-clamp-2 break-all text-sm text-gray-400 mx-3">{tome.description}</div>
+                        <div className="line-clamp-2 break-all text-sm text-gray-300 mx-3">{tome.description}</div>
                     )}
                     <CodeBlock code={tome.eldritch} language="python" />
                 </div>
@@ -78,8 +78,8 @@ export const TomeTable = ({
                             ? TomeTactic[tome.tactic as keyof typeof TomeTactic]
                             : null;
                     return (
-                        <div className="text-gray-400">
-                            {tacticLabel || <span className="text-gray-400">-</span>}
+                        <div className="text-gray-300">
+                            {tacticLabel || <span className="text-gray-300">-</span>}
                         </div>
                     );
                 },

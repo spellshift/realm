@@ -11,9 +11,9 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaProps>((props, r
         ref={ref}
         color="gray.200"
         _placeholder={{ color: "gray.500" }}
-        borderColor="#4b5563"
+        borderColor="gray.600"
         boxShadow="none"
-        _hover={{ borderColor: "#374151", backgroundColor: "#374151" }}
+        _hover={{ borderColor: "gray.700", backgroundColor: "gray.700" }}
         _focusVisible={{ borderColor: "#7429C6", boxShadow: "none", backgroundColor: "transparent" }}
         {...props}
     />

@@ -1,13 +1,13 @@
 import type { PrismTheme } from "prism-react-renderer";
 
 /**
- * Tailwind gray-900 (#111827), used as the code block background.
+ * gray-900, mapped to the Radix mauveDark mauve1 (#121113), used as the code block background.
  */
-const TAILWIND_GRAY_900 = "#111827";
+const TAILWIND_GRAY_900 = "#121113";
 
 /**
  * A theme based on Night Owl (https://github.com/sdras/night-owl-vscode-theme)
- * that swaps the navy background for Tailwind's gray-900.
+ * that swaps the navy background for the app's gray-900 (mauve1) surface color.
  */
 export const nightOwlGray: PrismTheme = {
     plain: {

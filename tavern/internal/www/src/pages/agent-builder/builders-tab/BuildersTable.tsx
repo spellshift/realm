@@ -37,7 +37,7 @@ export const builderColumns: ColumnDef<Builder>[] = [
                         <span className="text-sm font-semibold text-gray-100 truncate" title={hostname}>
                             {hostname}
                         </span>
-                        <span className="font-mono text-xs text-gray-500 truncate" title={row.original.identifier}>
+                        <span className="font-mono text-xs text-gray-300 truncate" title={row.original.identifier}>
                             {row.original.identifier}
                         </span>
                     </div>
@@ -51,6 +51,6 @@ export const builderColumns: ColumnDef<Builder>[] = [
         accessorFn: (builder) => lastSeenTimestamp(builder.lastSeenAtRaw),
         sortingFn: "basic",
         header: "Last seen",
-        cell: ({ row }) => <span className="text-sm text-gray-400">{row.original.lastSeenAt ?? "Never"}</span>,
+        cell: ({ row }) => <span className="text-sm text-gray-300">{row.original.lastSeenAt ?? "Never"}</span>,
     },
 ];

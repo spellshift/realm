@@ -45,8 +45,8 @@ const FileCard = ({ item, index, formik, onRemove }: FileCardProps) => {
     };
 
     return (
-        <div className={`border rounded-md p-3 flex flex-col gap-2 ${isSuccess ? 'border-green-500 bg-green-50' :
-            isError ? 'border-red-500 bg-red-50' :
+        <div className={`border rounded-md p-3 flex flex-col gap-2 ${isSuccess ? 'border-green-500/30 bg-green-500/10' :
+            isError ? 'border-red-500/30 bg-red-500/10' :
                 'bg-gray-800 border-gray-600'
             }`}>
             <div className="flex justify-between items-center gap-2">
@@ -59,7 +59,7 @@ const FileCard = ({ item, index, formik, onRemove }: FileCardProps) => {
                             onChange={(e) => setEditingName(e.target.value)}
                             onBlur={saveEditing}
                             onKeyDown={handleKeyDown}
-                            className="block w-full rounded-md border-gray-600 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-1 border"
+                            className="block w-full rounded-md bg-gray-900 text-gray-100 placeholder-gray-500 border-gray-600 shadow-sm focus:border-purple-500 focus:ring-purple-500 sm:text-sm p-1 border"
                         />
                     ) : (
                         <div className="flex items-center gap-2">
@@ -70,14 +70,14 @@ const FileCard = ({ item, index, formik, onRemove }: FileCardProps) => {
                                 <button
                                     type="button"
                                     onClick={() => setEditingName(item.name)}
-                                    className="text-gray-400 hover:text-gray-200 focus:outline-none"
+                                    className="text-gray-300 hover:text-gray-200 focus:outline-none"
                                     title="Edit name"
                                 >
                                     <Pencil className="w-3.5 h-3.5" />
                                 </button>
                             )}
                             {isError && (
-                                <div className="flex items-center gap-1 text-xs text-red-700 p-1 rounded">
+                                <div className="flex items-center gap-1 text-xs text-red-400 p-1 rounded">
                                     <AlertTriangle className="w-4 h-4 shrink-0" />
                                     <span>{item.error || "Upload failed"}</span>
                                 </div>
@@ -95,7 +95,7 @@ const FileCard = ({ item, index, formik, onRemove }: FileCardProps) => {
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-xs text-gray-500">{formatBytes(item.file.size)}</span>
+                    <span className="text-xs text-gray-300">{formatBytes(item.file.size)}</span>
 
                     {isSuccess && <CheckCircle className="w-5 h-5 text-green-500" />}
                     {isUploading && (
@@ -107,7 +107,7 @@ const FileCard = ({ item, index, formik, onRemove }: FileCardProps) => {
                     {!isSuccess && !isUploading && (<button
                         type="button"
                         onClick={onRemove}
-                        className={`text-gray-400 p-1 rounded-full hover:bg-gray-600 hover:text-gray-200 ${isUploading ? 'invisible' : ''}`}
+                        className={`text-gray-300 p-1 rounded-full hover:bg-gray-600 hover:text-gray-200 ${isUploading ? 'invisible' : ''}`}
                         title="Remove"
                     >
                         <X className="w-4 h-4" />

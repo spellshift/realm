@@ -149,12 +149,12 @@ export const TomesStep = ({ catalog, tomes, setTomes, hasPersistenceTome, onErro
                         <div key={t.id} className="flex flex-row items-center justify-between">
                             <div className={`flex flex-col ${editingId === t.id ? "border-l-[3px] border-purple-600 pl-[9px]" : ""}`}>
                                 <span className="text-sm font-medium text-gray-100">{t.tomeName}</span>
-                                <span className="text-xs text-gray-500">{t.paramSummary}</span>
+                                <span className="text-xs text-gray-300">{t.paramSummary}</span>
                             </div>
                             <div className="flex items-center gap-2">
                                 <button
                                     type="button"
-                                    className="rounded p-1 text-gray-400 hover:text-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
+                                    className="rounded p-1 text-gray-300 hover:text-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
                                     aria-label={`Edit ${t.tomeName} tome`}
                                     disabled={panelOpen}
                                     onClick={() => openEdit(t)}
@@ -181,7 +181,7 @@ export const TomesStep = ({ catalog, tomes, setTomes, hasPersistenceTome, onErro
                     <section className="flex flex-col gap-4 rounded-lg border border-gray-700 bg-gray-800 p-5 shadow-sm" aria-label={editingId ? "Edit tome" : "Add tome"}>
                         <h3 className="text-base font-semibold text-gray-100">{editingId ? "Edit tome" : "Add tome"}</h3>
                         {catalog.length === 0
-                            ? <p className="text-sm text-gray-500">No tomes available. Import a tome before adding it to this profile.</p>
+                            ? <p className="text-sm text-gray-300">No tomes available. Import a tome before adding it to this profile.</p>
                             : <TomePicker selectedTomeId={tomeToAdd?.id} onSelectTome={selectTome} />}
                         {tomeToAdd && keepStored === null && <ConfigureParams formik={formik} />}
                         {tomeToAdd && keepStored !== null && (
@@ -205,7 +205,7 @@ export const TomesStep = ({ catalog, tomes, setTomes, hasPersistenceTome, onErro
                 )}
             </div>
             {tomes.length === 0 ? (
-                <p className="text-sm text-gray-500">No tomes bundled yet.</p>
+                <p className="text-sm text-gray-300">No tomes bundled yet.</p>
             ) : !hasPersistenceTome && (
                 <div className="flex flex-row gap-2">
                     <TriangleAlert className="h-5 w-5 text-amber-400 flex-shrink-0" aria-hidden="true" />

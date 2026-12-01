@@ -14,13 +14,13 @@ interface MetricCardProps {
 const TREND_ICON: Record<TrendDirection, ReactNode> = {
     up: <TrendingUp className="w-4 h-4 text-green-600" />,
     down: <TrendingDown className="w-4 h-4 text-red-600" />,
-    same: <MoveRight className="w-4 h-4 text-gray-400" />,
+    same: <MoveRight className="w-4 h-4 text-gray-300" />,
 };
 
 export const MetricCard: FC<MetricCardProps> = ({ label, count, timeframe, trend, trendValue }) => {
     return (
         <div className="flex flex-col gap-1">
-            <div className='text-xs uppercase text-gray-400 h-3'>
+            <div className='text-xs uppercase text-gray-300 h-3'>
                 {label}
             </div>
             <div className="flex flex-row gap-2 items-end">
@@ -33,7 +33,7 @@ export const MetricCard: FC<MetricCardProps> = ({ label, count, timeframe, trend
                                 {trendValue}
                             </div>
                         </div>
-                        <div className="-mt-1 text-xs text-gray-400">{timeframe}</div>
+                        <div className="-mt-1 text-xs text-gray-300">{timeframe}</div>
                     </div>
                 )}
             </div>
