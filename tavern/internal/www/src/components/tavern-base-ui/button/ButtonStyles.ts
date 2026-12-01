@@ -96,7 +96,7 @@ export const ghostButton = tv({
     color: {
       purple: 'text-purple-600 hover:bg-gray-700',
       gray: 'text-gray-100  hover:bg-gray-800',
-      red: 'text-red-700 hover:bg-red-100',
+      red: 'text-red-700 hover:bg-gray-800',
     },
   },
 });

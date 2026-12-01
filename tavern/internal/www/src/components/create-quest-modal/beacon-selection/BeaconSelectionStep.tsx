@@ -115,7 +115,7 @@ export const BeaconSelectionStep = ({ setCurrStep, formik, setOpen, initialFilte
                     <div className="flex-1 flex md:flex-col gap-2 flex-row">
                         <div className="flex flex-row-reverse md:flex-row gap-1 justify-end">
                             <FormLabel htmlFor="isSelected" className="mt-1">
-                                <Heading size="sm">Only selected</Heading>
+                                <Heading color="gray.400" size="sm">Only selected</Heading>
                             </FormLabel>
                             <Switch
                                 id="isSelected"
@@ -135,7 +135,7 @@ export const BeaconSelectionStep = ({ setCurrStep, formik, setOpen, initialFilte
                         >
                             <div className="flex flex-row-reverse md:flex-row gap-1 justify-end">
                                 <FormLabel htmlFor="onePerHost" className="mt-1">
-                                    <Heading size="sm">One per host</Heading>
+                                    <Heading color="gray.400" size="sm">One per host</Heading>
                                 </FormLabel>
                                 <Switch
                                     id="onePerHost"

@@ -88,6 +88,7 @@ export const BeaconTable = ({
             getVariables={getVariables}
             extractData={extractData}
             estimateRowSize={rowSize}
+            dynamicRowHeight
             height={calculatedHeight}
             minHeight={calculatedHeight}
             minWidth="200px"

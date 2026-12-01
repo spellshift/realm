@@ -36,7 +36,7 @@ const TaskAttributes: FC<TaskAttributesProps> = ({ task }) => {
     }));
 
     return (
-        <div className="grid grid-cols-2 gap-4 py-4">
+        <div className="grid grid-cols-2 gap-4 p-4">
             {timeFields.length > 0 && (
                 <CopyableKeyValues params={timeFields} heading="Status details" />
             )}

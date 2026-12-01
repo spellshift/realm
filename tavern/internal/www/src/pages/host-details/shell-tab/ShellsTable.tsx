@@ -131,7 +131,7 @@ export const ShellsTable = ({ shellIds, hasMore = false, onLoadMore }: ShellsTab
                     <div className="flex justify-end items-center gap-2">
                         {isTerminated && <Badge badgeStyle={{ color: "gray" }}>Terminated</Badge>}
                         <Button
-                            buttonStyle={{ color: "purple", size: 'sm' }}
+                            buttonStyle={{ color: "gray", size: 'sm' }}
                             buttonVariant="ghost"
                             onClick={(e) => {
                                 e.stopPropagation();

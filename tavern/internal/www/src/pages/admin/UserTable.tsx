@@ -149,6 +149,7 @@ const UserTable = ({ userIds, currentUser, hasMore = false, onLoadMore }: UserTa
             extractData={extractData}
             hasMore={hasMore}
             onLoadMore={onLoadMore}
+            estimateRowSize={61}
         />
     );
 };

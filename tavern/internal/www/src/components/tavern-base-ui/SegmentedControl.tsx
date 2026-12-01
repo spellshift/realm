@@ -14,17 +14,17 @@ export const SegmentedControl = <T extends string | number>({ label, options, va
         value={value}
         onChange={onChange}
         aria-label={label}
-        className="inline-flex w-fit max-w-full flex-wrap gap-0.5 self-start rounded-md bg-gray-800 p-1"
+        className="inline-flex w-fit max-w-full flex-wrap self-start rounded-lg bg-gray-700 p-1"
     >
         {options.map((option) => (
             <RadioGroup.Option
                 key={option.value}
                 value={option.value}
                 className={({ checked }) =>
-                    `cursor-pointer rounded px-3 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
+                    `cursor-pointer px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 ${
                         checked
-                            ? "bg-gray-800 text-purple-700 shadow-sm"
-                            : "text-gray-400 hover:text-white"
+                            ? "bg-gray-900 text-purple-600 semi-bold shadow-sm"
+                            : "text-gray-400 hover:text-white hover:bg-gray-700"
                     }`
                 }
             >

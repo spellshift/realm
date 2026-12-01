@@ -1,7 +1,8 @@
 import { Dispatch, SetStateAction, useState } from "react";
-import { Heading, Switch, Textarea } from "@chakra-ui/react";
+import { Heading, Switch } from "@chakra-ui/react";
 import Button from "../../../components/tavern-base-ui/button/Button";
-import { advancedScriptFields, textareaClass } from "./constants";
+import { TextArea } from "../../../components/tavern-base-ui/TextArea";
+import { advancedScriptFields } from "./constants";
 import { UNIQUE_FIELD_INDEX } from "./validation";
 
 type AdvancedStepProps = {
@@ -43,8 +44,8 @@ export const AdvancedStep = ({ scripts, setScripts, uniqueError, onBack, onNext 
                     {advancedScriptFields.map((field, index) => (
                         <div key={field.label} className="flex flex-col gap-1">
                             <Heading size="sm">{field.label}</Heading>
-                            <Textarea
-                                className={textareaClass}
+                            <TextArea
+                                className="font-mono text-xs"
                                 rows={field.rows}
                                 value={scripts[index]}
                                 onChange={(event) => setScripts((current) => current.map((value, i) => i === index ? event.target.value : value))}

@@ -34,32 +34,32 @@ export const ReviewStep = ({
 }: ReviewStepProps) => {
     return (
         <div className="flex flex-col gap-6">
-            <h2 className="text-xl font-semibold text-gray-100">Review &amp; save</h2>
+            <h2 className="text-xl font-semibold text-gray-200">Review &amp; save</h2>
 
             <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
-                    <Heading size="sm">Name</Heading>
+                    <Heading size="sm" color="gray.200">Name</Heading>
                     <span className="text-sm text-gray-100">{name}</span>
                 </div>
                 {description && (
                     <div className="flex flex-col gap-1">
-                        <Heading size="sm">Description</Heading>
+                        <Heading size="sm" color="gray.200">Description</Heading>
                         <span className="text-sm text-gray-100">{description}</span>
                     </div>
                 )}
                 <div className="flex flex-col gap-1">
-                    <Heading size="sm">Build image</Heading>
+                    <Heading size="sm" color="gray.200">Build image</Heading>
                     <span className="break-all text-sm text-gray-100">{buildImage}</span>
                 </div>
             </div>
 
             <div className="flex flex-col gap-3">
-                <Heading size="sm">Transports ({transports.length})</Heading>
+                <Heading size="sm" color="gray.200">Transports ({transports.length})</Heading>
                 <TransportList transports={transports} showDetails variant="summary" />
             </div>
 
             <div className="flex flex-col gap-3">
-                <Heading size="sm">Bundled tomes ({tomes.length})</Heading>
+                <Heading size="sm" color="gray.200">Bundled tomes ({tomes.length})</Heading>
                 {tomes.length === 0
                     ? <span className="text-sm text-gray-400">None</span>
                     : <TomeTable tomeIds={tomes.map((t) => t.tomeId)} />}

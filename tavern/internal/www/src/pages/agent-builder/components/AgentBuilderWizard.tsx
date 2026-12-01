@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { darkSelectTheme } from "../../../utils/selectTheme";
 import { useNavigate } from "react-router-dom";
 import { Heading, useToast } from "@chakra-ui/react";
-import Select, { createFilter, MultiValue } from "react-select";
+import { createFilter, MultiValue } from "react-select";
+import { Select } from "../../../components/tavern-base-ui/Select";
 import Breadcrumbs from "../../../components/Breadcrumbs";
 import Button from "../../../components/tavern-base-ui/button/Button";
 import AlertError from "../../../components/tavern-base-ui/AlertError";
@@ -241,7 +241,6 @@ export const AgentBuilderWizard = ({
                                                 )}
                                             </div>
                                             <Select<ProfileFilter, true>
-                                                theme={darkSelectTheme}
                                 styles={FILTER_SELECT_STYLES}
                                                 isSearchable
                                                 isMulti
@@ -338,7 +337,6 @@ export const AgentBuilderWizard = ({
                                                 )}
                                             </div>
                                             <Select<ProfileFilter, true>
-                                                theme={darkSelectTheme}
                                 styles={FILTER_SELECT_STYLES}
                                                 isSearchable
                                                 isMulti

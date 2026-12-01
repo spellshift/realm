@@ -45,7 +45,7 @@ const ImportRepositoryModal: FC<ImportRepositoryModalProps> = ({ isOpen, setOpen
         <Modal setOpen={setOpen} isOpen={isOpen} size="lg">
             <div className="flex flex-col gap-12">
                 <div>
-                    <h3 className="text-xl font-semibold leading-6 text-gray-100">Import tome repository</h3>
+                    <h3 className="text-lg font-semibold leading-6 text-gray-100">Import tome repository</h3>
                 </div>
                 <div className="grid grid-cols-12">
                     <div className="hidden md:flex col-span-3">

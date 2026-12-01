@@ -190,6 +190,7 @@ export const BeaconsTable = ({ beaconIds, hasMore = false, onLoadMore }: Beacons
             hasMore={hasMore}
             onLoadMore={onLoadMore}
             estimateRowSize={73}
+            dynamicRowHeight
             overscan={5}
             height= "60vh"
         />

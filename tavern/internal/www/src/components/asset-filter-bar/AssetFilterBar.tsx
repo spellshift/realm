@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
-import { darkSelectTheme } from "../../utils/selectTheme";
-import Select, { createFilter, MultiValue } from "react-select";
+import { createFilter, MultiValue } from "react-select";
+import { Select } from "../tavern-base-ui/Select";
 import { FilterBarOption } from "../../utils/interfacesUI";
 import { useAssetFilterBar } from "./useAssetFilterBar";
 import { AssetFilterBarProps } from "./types";
@@ -36,7 +36,6 @@ export function AssetFilterBar({ userId, agentOnly, onChange, isDisabled }: Asse
         <div className="flex flex-col gap-1">
             <label className="font-medium text-gray-300">Asset fields</label>
             <Select
-                theme={darkSelectTheme}
                 isDisabled={isDisabled}
                 isLoading={isLoading}
                 isSearchable

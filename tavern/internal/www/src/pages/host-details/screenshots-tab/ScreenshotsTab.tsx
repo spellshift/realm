@@ -77,9 +77,9 @@ const ScreenshotsTab = () => {
 
     return (
         <div className="flex flex-col w-full gap-4 mt-2">
-            <div className="flex flex-wrap justify-between items-center gap-3 border-b border-gray-700 bg-gray-800 py-2">
+            <div className="flex flex-wrap justify-between items-center gap-3 border-b border-gray-700 py-2">
                 <div className="flex items-center gap-2">
-                    <h3 className="text-xl font-semibold leading-6 text-gray-100">Screenshots</h3>
+                    <h3 className="text-lg font-semibold leading-6 text-gray-100">Screenshots</h3>
                     {totalCount !== undefined && <span className="text-gray-400">({totalCount})</span>}
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">

@@ -3,7 +3,7 @@ import { classNames } from '../../utils/utils';
 import logo from '../../assets/eldrich.png';
 import { ArrowLeftOnRectangleIcon } from '@heroicons/react/24/outline';
 import { usePageNavigation } from './usePageNavigation';
-import { Avatar, HStack } from '@chakra-ui/react';
+import UserAvatar from './UserAvatar';
 import { useAuthorization } from '../../context/AuthorizationContext';
 import NotificationBell from '../notifications/NotificationBell';
 
@@ -81,16 +81,16 @@ const FullSidebarNav = ({ currNavItem, handleSidebarMinimized }: FullSidebarNavP
                     </ul>
                 </nav>
                 <div className="mt-auto">
-                    <HStack justify="space-between">
+                    <div className="flex items-center justify-between">
                         <Link to="/profile" className={classNames(
                             currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
                             'group flex items-center gap-x-3 rounded-md p-1.5 text-sm font-semibold transition-colors flex-1'
                         )}>
-                            <Avatar size="xs" name={user?.name || ''} src={user?.photoURL || undefined} />
+                            <UserAvatar name={user?.name} src={user?.photoURL} />
                             <span aria-hidden="true">{user?.name}</span>
                         </Link>
                         <NotificationBell />
-                    </HStack>
+                    </div>
                 </div>
             </div>
         </div>

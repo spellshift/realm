@@ -100,7 +100,7 @@ export const VirtualizedCardListWrapper: React.FC<VirtualizedCardListWrapperProp
         <div className={`flex flex-col w-full ${className} gap-2`}>
             <div className="flex flex-row justify-between items-center border-b border-gray-700 gap-2 py-2 sticky top-0 z-5 shadow-sm">
                 <div className='flex flex-row gap-2 items-center'>
-                    <h3 className="text-xl font-semibold leading-6 text-gray-100 md:visible invisible">
+                    <h3 className="text-lg font-semibold leading-6 text-gray-100 md:visible invisible">
                         {title}
                     </h3>
                     <p className='text-md text-gray-400'>{totalItems !== undefined && `(${totalItems})`}</p>

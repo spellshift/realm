@@ -71,6 +71,7 @@ const HostsTable = ({ hostIds }) => (
 | `expandable` | `ExpandableConfig<TData>` | No | - | Configuration for expandable rows |
 | `minWidth` | `string` | No | `"800px"` | Minimum table width |
 | `estimateRowSize` | `number` | No | `73` | Estimated row height (px) |
+| `dynamicRowHeight` | `boolean` | No | `false` | Measure real row heights (for variable-height rows); always on with `expandable` |
 | `overscan` | `number` | No | `5` | Extra rows to render outside viewport |
 | `height` | `string` | No | `"calc(100vh - 180px)"` | Container height |
 | `minHeight` | `string` | No | `"400px"` | Minimum container height |

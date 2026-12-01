@@ -37,7 +37,7 @@ const FreeTextSearch = (props: Props) => {
     }, [defaultValue]);
 
     return (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 text-gray-200">
             {labelVisible && <label className="text-gray-300 font-medium"> {placeholder}</label>}
             <InputGroup className=" border-gray-600">
                 <InputLeftElement pointerEvents='none'>

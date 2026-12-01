@@ -1,10 +1,10 @@
 import { useCallback } from "react";
 import {
-    Textarea,
     FormControl,
     FormLabel,
     FormErrorMessage,
 } from "@chakra-ui/react";
+import { TextArea } from "../../tavern-base-ui/TextArea";
 import { FieldInputParams } from "../../../utils/interfacesUI";
 import { ModalQuestFormikProps } from "../types";
 
@@ -78,10 +78,10 @@ export const ConfigureParams = ({ formik }: {
                 return (
                     <FormControl key={field.name} isInvalid={Boolean(showError)}>
                         <FormLabel htmlFor={field.name}>
-                            {field.label || field.name}
+                            <span className="text-gray-200">{field.label || field.name}</span>
                             <span className="text-red-500 ml-1">*</span>
                         </FormLabel>
-                        <Textarea
+                        <TextArea
                             id={field.name}
                             name={`params.${index}.value`}
                             rows={3}
@@ -91,8 +91,6 @@ export const ConfigureParams = ({ formik }: {
                             value={field.value || ""}
                             onChange={(e) => handleParamChange(index, e.target.value)}
                             onBlur={() => handleParamBlur(index)}
-                            className="block w-full p-2 placeholder-gray-500 rounded-md border-0 text-gray-100 shadow-sm ring-1 ring-inset ring-gray-600 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-purple-600 sm:py-1.5 sm:text-sm sm:leading-6"
-                            bg="white"
                         />
                         {showError && <FormErrorMessage>{error}</FormErrorMessage>}
                     </FormControl>

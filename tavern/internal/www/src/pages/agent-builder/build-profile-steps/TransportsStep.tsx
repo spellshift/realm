@@ -56,6 +56,13 @@ const TransportField = ({ id, label, value, onChange, onBlur, error, placeholder
                 name={id}
                 size="sm"
                 colorScheme="purple"
+                // Match FormTextField: gray border, purple on focus, darker gray on hover.
+                color="gray.100"
+                _placeholder={{ color: "gray.500" }}
+                borderColor="#4b5563"
+                boxShadow="none"
+                _hover={{ borderColor: "#374151" }}
+                _focusVisible={{ borderColor: "#7429C6", boxShadow: "none" }}
                 value={value}
                 placeholder={placeholder}
                 type={type}

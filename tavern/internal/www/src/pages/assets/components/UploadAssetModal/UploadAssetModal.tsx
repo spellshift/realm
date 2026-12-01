@@ -62,7 +62,7 @@ const UploadAssetModal: FC<UploadAssetModalProps> = ({ isOpen, setOpen, onUpload
         <Modal setOpen={setOpen} isOpen={isOpen} size="lg">
             <div className="flex flex-col gap-6">
                 <div>
-                    <h3 className="text-xl font-semibold leading-6 text-gray-100">
+                    <h3 className="text-lg font-semibold leading-6 text-gray-100">
                         Upload Assets
                     </h3>
                     <p className="mt-1 text-sm text-gray-500">

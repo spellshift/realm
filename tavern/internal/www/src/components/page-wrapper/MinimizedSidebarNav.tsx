@@ -3,7 +3,8 @@ import { classNames } from '../../utils/utils';
 import { ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline';
 import logo from '../../assets/eldrich.png';
 import { usePageNavigation } from './usePageNavigation';
-import { Avatar, Tooltip, VStack } from '@chakra-ui/react';
+import { Tooltip } from '@chakra-ui/react';
+import UserAvatar from './UserAvatar';
 import { useAuthorization } from '../../context/AuthorizationContext';
 import NotificationBell from '../notifications/NotificationBell';
 
@@ -87,7 +88,7 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                 </nav>
             </div>
             <div className="mt-auto pt-3 flex flex-col items-center gap-3 w-full px-1.5">
-                <VStack spacing={3}>
+                <div className="flex flex-col items-center gap-3">
                     <NotificationBell />
                     <Tooltip
                         label={user?.name ? `Profile (${user.name})` : 'Profile'}
@@ -103,10 +104,10 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                             currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
                             'group flex items-center justify-center rounded-md p-1.5 text-sm leading-6 font-semibold transition-colors'
                         )}>
-                            <Avatar size="xs" name={user?.name || ''} src={user?.photoURL || undefined} />
+                            <UserAvatar name={user?.name} src={user?.photoURL} />
                         </Link>
                     </Tooltip>
-                </VStack>
+                </div>
                 <Tooltip
                     label="Realm"
                     placement="right"

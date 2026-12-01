@@ -7,7 +7,7 @@ import {
 import { Link } from 'react-router-dom';
 import { classNames } from '../../utils/utils';
 import { usePageNavigation } from './usePageNavigation';
-import { Avatar, HStack } from '@chakra-ui/react';
+import UserAvatar from './UserAvatar';
 import { useAuthorization } from '../../context/AuthorizationContext';
 import NotificationBell from '../notifications/NotificationBell';
 
@@ -24,10 +24,10 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
 
     return (
         <>
-            <div className="sticky top-0 z-40 flex items-center gap-x-6 bg-gray-900 py-4 px-4 shadow-sm sm:px-6 lg:hidden">
-                <button type="button" className="-m-2.5 p-2.5 text-gray-400 lg:hidden" onClick={() => handleSidebarOpen(true)}>
+            <div className="sticky top-0 z-40 flex items-center gap-x-6 bg-gray-900 p-2 shadow-sm lg:hidden">
+                <button type="button" className="-m-2 p-2 text-gray-400 lg:hidden" onClick={() => handleSidebarOpen(true)}>
                     <span className="sr-only">Open sidebar</span>
-                    <Bars3Icon className="h-6 w-6" aria-hidden="true" />
+                    <Bars3Icon className="h-5 w-5" aria-hidden="true" />
                 </button>
                 <div className="flex-1 text-sm font-semibold leading-6 text-white">Realm</div>
             </div>
@@ -66,34 +66,31 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
                                     leaveTo="opacity-0"
                                 >
                                     <div className="absolute top-0 left-full flex w-16 justify-center pt-5">
-                                        <button type="button" className="-m-2.5 p-2.5" onClick={() => handleSidebarOpen(false)}>
+                                        <button type="button" className="-p-2" onClick={() => handleSidebarOpen(false)}>
                                             <span className="sr-only">Close sidebar</span>
-                                            <XMarkIcon className="h-6 w-6 text-white" aria-hidden="true" />
+                                            <XMarkIcon className="h-5 w-5 text-white" aria-hidden="true" />
                                         </button>
                                     </div>
                                 </Transition.Child>
                                 {/* Sidebar component*/}
-                                <div className="flex grow flex-col gap-y-5 overflow-y-auto bg-gray-900 px-6 pb-2 ring-1 ring-white/10">
-                                    <div className="flex h-16 shrink-0 items-center">
-                                    </div>
-                                    <nav className="flex flex-1 flex-col">
+                                <div className="flex grow flex-col gap-y-5 overflow-y-auto bg-gray-900 px-1.5 py-3 ring-1 border-r border-gray-800 ring-white/10">
+                                                                        <nav className="flex flex-1 flex-col">
                                         <ul className="flex flex-1 flex-col gap-y-7">
                                             <li>
-                                                <ul className="-mx-2 space-y-1">
+                                                <ul className="space-y-1.5">
                                                     {navigation.map((item) => (
                                                         <li key={item.name}>
                                                             {item.internal ? (
                                                                 <Link
                                                                     to={item.href}
-                                                                    onClick={() => handleSidebarOpen(false)}
                                                                     className={classNames(
                                                                         item.name === currNavItem
                                                                             ? 'bg-gray-800 text-white'
                                                                             : 'text-gray-400 hover:text-white hover:bg-gray-800',
-                                                                        'group flex gap-x-3 rounded-md p-2 text-sm leading-6 font-semibold'
+                                                                        'group flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors'
                                                                     )}
                                                                 >
-                                                                    <item.icon className="h-6 w-6 shrink-0" aria-hidden="true" />
+                                                                    <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                                                                     {item.name}
                                                                 </Link>
                                                             ) : (
@@ -104,10 +101,10 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
                                                                         item.name === currNavItem
                                                                             ? 'bg-gray-800 text-white'
                                                                             : 'text-gray-400 hover:text-white hover:bg-gray-800',
-                                                                        'group flex gap-x-3 rounded-md p-2 text-sm leading-6 font-semibold'
+                                                                        'group flex items-center gap-x-3 rounded-md p-2 text-sm font-semibold transition-colors'
                                                                     )}
                                                                 >
-                                                                    <item.icon className="h-6 w-6 shrink-0" aria-hidden="true" />
+                                                                    <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                                                                     {item.name}
                                                                 </a>
                                                             )}
@@ -117,17 +114,17 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
                                             </li>
                                         </ul>
                                     </nav>
-                                    <div className="mt-auto pb-4">
-                                        <HStack justify="space-between">
-                                            <Link to="/profile" onClick={() => handleSidebarOpen(false)} className={classNames(
+                                    <div className="mt-auto">
+                                        <div className="flex items-center justify-between">
+                                            <Link to="/profile" className={classNames(
                                                 currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
-                                                'group flex items-center gap-x-4 rounded-md p-2 text-sm leading-6 font-semibold flex-1'
+                                                'group flex items-center gap-x-3 rounded-md p-1.5 text-sm font-semibold transition-colors flex-1'
                                             )}>
-                                                <Avatar size="sm" name={user?.name || ''} src={user?.photoURL || undefined} />
+                                                <UserAvatar name={user?.name} src={user?.photoURL} />
                                                 <span aria-hidden="true">{user?.name}</span>
                                             </Link>
                                             <NotificationBell />
-                                        </HStack>
+                                        </div>
                                     </div>
                                 </div>
                             </Dialog.Panel>

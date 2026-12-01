@@ -94,7 +94,7 @@ export const TomeTable = ({
                 render: (tome) => {
                     if (selectedTomeId === tome.id) {
                         return (
-                            <div className="flex items-center justify-center h-full items-center text-purple-800">
+                            <div className="flex items-center justify-center h-full items-center text-purple-600">
                                 <CheckCircleIcon className="w-6 h-6" />
                             </div>
                         );

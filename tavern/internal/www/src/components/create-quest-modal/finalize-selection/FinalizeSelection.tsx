@@ -30,7 +30,7 @@ export const FinalizeSelection = ({
     const tomeIds = selectedTomeId ? [selectedTomeId] : [];
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-6 text-gray-200">
             <h2 className="text-xl font-semibold text-gray-100">
                 Confirm quest details
             </h2>

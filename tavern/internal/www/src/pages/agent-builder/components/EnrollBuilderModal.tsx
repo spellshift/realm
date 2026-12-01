@@ -50,7 +50,7 @@ const EnrollBuilder = ({ onClose }: { onClose: () => void }) => {
     const quotedToken = token?.replace(/'/g, "'\\''");
 
     return (
-        <div className="flex flex-col gap-4 w-full min-w-0 pb-6" data-testid="enroll-builder-modal">
+        <div className="flex flex-col gap-4 w-full min-w-0 pb-6 text-gray-200" data-testid="enroll-builder-modal">
             <div className="flex flex-col gap-1">
                 <Heading size="sm">Enroll builder</Heading>
                 <p className="text-sm text-gray-500">Generate a one-time token to enroll a builder.</p>

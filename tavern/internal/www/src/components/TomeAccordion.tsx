@@ -109,7 +109,7 @@ const TomeAccordion = (props: Props) => {
                     </AccordionButton>
                 </h2>
                 {tome.eldritch && (
-                    <AccordionPanel pb={2} pl={10} pr={4}>
+                    <AccordionPanel pb={2} pl={10} pr={4} className="bg-gray-900">
                         <>
                             {showParamValues && hasParams && <ParamCodeBlock params={params} />}
                             <CodeBlock code={tome.eldritch} language="python" />

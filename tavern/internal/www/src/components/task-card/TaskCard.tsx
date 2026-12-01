@@ -21,7 +21,7 @@ interface TaskCardType {
 }
 
 const taskTabClassName = ({ selected }: { selected: boolean }) =>
-    `flex flex-row gap-1 items-center py-2 px-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-400 ${selected ? 'bg-gray-800 rounded border-t-2 border-gray-700' : ''}`;
+    `flex flex-row gap-1 items-center py-2 px-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-400 bg-gray-800 ${selected ? 'bg-gray-900 rounded border-t-2 border-gray-700' : ''}`;
 
 const TaskCard: FC<TaskCardType> = ({ task }) => {
     const defaultOpenTabIndex = task?.error || task?.screenshots?.totalCount > 0 ? 3 : 2;
@@ -44,8 +44,8 @@ const TaskCard: FC<TaskCardType> = ({ task }) => {
                     <BeaconFields beacon={task.beacon} />
                 </div>
             </div>
-            <TabGroup className="border-t-4 border-l-4 border-gray-700 rounded flex flex-col gap-1 lg:col-span-3" defaultIndex={defaultOpenTabIndex}>
-                <TabList className="flex flex-row gap-2 text-gray-400 bg-gray-800 text-sm">
+            <TabGroup className="rounded flex flex-col gap-1 lg:col-span-3" defaultIndex={defaultOpenTabIndex}>
+                <TabList className="flex flex-row text-gray-400 text-sm">
                     <Tab className={taskTabClassName}>
                         <FileCog className="w-4" /> Attributes
                     </Tab>
@@ -81,7 +81,7 @@ const TaskCard: FC<TaskCardType> = ({ task }) => {
                         </Tab>
                     )}
                 </TabList>
-                <TabPanels className="px-4">
+                <TabPanels>
                      <TabPanel aria-label="attributes panel">
                         <TaskAttributes task={task} />
                     </TabPanel>

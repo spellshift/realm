@@ -79,7 +79,7 @@ const CodeBlock = ({ code, language = 'markdown', showCopyButton = false, inline
     };
 
     return (
-        <div className="relative">
+        <div className="relative bg-gray-900">
             {showCopyButton && (
                 <Button
                     onClick={handleCopy}

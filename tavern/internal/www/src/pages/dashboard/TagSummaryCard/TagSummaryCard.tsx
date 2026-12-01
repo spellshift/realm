@@ -48,13 +48,13 @@ export const TagSummaryCard: FC = () => {
                 <h3 className="text-lg font-semibold text-gray-100">Access by Tag</h3>
 
                 <TabGroup selectedIndex={selectedIndex} onChange={setSelectedIndex}>
-                    <TabList className="flex rounded-lg bg-gray-800 p-1">
+                    <TabList className="flex rounded-lg bg-gray-700 p-1">
                         {TAB_LABELS.map((label) => (
                             <Tab
                                 key={label}
                                 className={({ selected }) =>
-                                    `px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600 focus:ring-offset-2 ${selected
-                                        ? "bg-gray-800 text-purple-600 semi-bold shadow-sm"
+                                    `px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600 ${selected
+                                        ? "bg-gray-900 text-purple-500 semi-bold shadow-sm"
                                         : "text-gray-400 hover:text-white hover:bg-gray-700"
                                     }`
                                 }
