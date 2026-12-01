@@ -57,6 +57,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .out_dir("./src/generated/")
         .codec_path("crate::xchacha::ChachaCodec")
         .build_server(false)
+        .message_attribute(".portal.FSResponse", "#[derive(Eq, Hash)]")
+        .message_attribute(".portal.FSPayload", "#[derive(Eq, Hash)]")
+        .enum_attribute(".portal.FSPayload.body", "#[derive(Eq, Hash)]")
+        .message_attribute(".portal.Mote", "#[derive(Eq, Hash)]")
+        .enum_attribute(".portal.Mote.payload", "#[derive(Eq, Hash)]")
+        .message_attribute(".portal.OpenPortalRequest", "#[derive(Eq, Hash)]")
+        .message_attribute(".portal.OpenPortalResponse", "#[derive(Eq, Hash)]")
         .compile_protos(
             &["portal.proto"],
             &[
@@ -89,6 +96,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .out_dir("./src/generated")
         .codec_path("crate::xchacha::ChachaCodec")
         .build_server(false)
+        .message_attribute(".c2.CreatePortalRequest", "#[derive(Eq, Hash)]")
+        .message_attribute(".c2.CreatePortalResponse", "#[derive(Eq, Hash)]")
+        .message_attribute(".portal.FSResponse", "#[derive(Eq, Hash)]")
+        .message_attribute(".portal.FSPayload", "#[derive(Eq, Hash)]")
+        .enum_attribute(".portal.FSPayload.body", "#[derive(Eq, Hash)]")
+        .message_attribute(".portal.Mote", "#[derive(Eq, Hash)]")
+        .enum_attribute(".portal.Mote.payload", "#[derive(Eq, Hash)]")
+        .message_attribute(".portal.OpenPortalRequest", "#[derive(Eq, Hash)]")
+        .message_attribute(".portal.OpenPortalResponse", "#[derive(Eq, Hash)]")
         .extern_path(".eldritch", "crate::eldritch")
         .compile_protos(
             &["c2.proto"],

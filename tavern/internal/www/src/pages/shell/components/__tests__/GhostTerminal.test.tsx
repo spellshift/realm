@@ -118,6 +118,26 @@ vi.mock("@xterm/xterm", () => {
     return { Terminal: MockTerminal };
 });
 
+const fsMock = vi.hoisted(() => ({
+    clients: [] as Array<{ close: ReturnType<typeof vi.fn> }>,
+    readyFactory: null as null | (() => Promise<string>),
+    probeFactory: null as null | (() => Promise<unknown>),
+    lastError: null as Error | null,
+}));
+
+vi.mock("../../../../lib/portal-fs", () => ({
+    FS_NINEP_REQUEST_TIMEOUT_MS: 60_000,
+    PortalFsClient: class {
+        ready = fsMock.readyFactory ? fsMock.readyFactory() : Promise.resolve("42");
+        close = vi.fn();
+        constructor() { fsMock.clients.push(this); }
+    },
+    PortalHostFs: class {
+        get lastError() { return fsMock.lastError; }
+        probe = vi.fn(() => (fsMock.probeFactory ? fsMock.probeFactory() : Promise.resolve({ type: "dir" })));
+    },
+}));
+
 vi.mock("xterm-addon-fit", () => {
     class MockFitAddon {
         private record: MockTerminalRecord | null = null;
@@ -216,6 +236,10 @@ describe("GhostTerminal integration", () => {
     let fetchSpy: ReturnType<typeof mockKernelFetch>;
 
     beforeEach(() => {
+        fsMock.clients.length = 0;
+        fsMock.readyFactory = null;
+        fsMock.probeFactory = null;
+        fsMock.lastError = null;
         terminalRecords.length = 0;
         setUnkernelModuleLoader(null);
         fetchSpy = mockKernelFetch();
@@ -230,6 +254,7 @@ describe("GhostTerminal integration", () => {
         const ptyFixture = createMockPtyFixture();
         const createKernelSpy = vi.fn(
             async (_opts: GhostCreateKernelConfig): Promise<UnkernelInstance> => ({
+                mount: async () => ({ unmount: async () => {} }),
                 spawn: vi.fn(async () => ptyFixture.pty),
                 stop: vi.fn(async () => ({ code: 0, kind: "stopped", reason: "unmounted" })),
             })
@@ -289,6 +314,8 @@ describe("GhostTerminal integration", () => {
     it("spawns /bin/sh -l PTY, pipes I/O and resize events, transitions status, and stops VM on unmount", async () => {
         const ptyFixture = createMockPtyFixture();
         const spawnSpy = vi.fn(async () => ptyFixture.pty);
+        const unmountSpy = vi.fn(async () => {});
+        const mountSpy = vi.fn(async () => ({ unmount: unmountSpy }));
         const stopSpy = vi.fn(async () => ({ code: 0, kind: "stopped", reason: "unmounted" }));
 
         setUnkernelModuleLoader(async () => ({
@@ -302,6 +329,7 @@ describe("GhostTerminal integration", () => {
             createKernel: async (opts) => {
                 opts.onProgress?.({ stage: "start", cmdline: "console=hvc0" });
                 return {
+                    mount: mountSpy,
                     spawn: spawnSpy,
                     stop: stopSpy,
                 };
@@ -320,6 +348,8 @@ describe("GhostTerminal integration", () => {
         await waitFor(() => {
             expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 });
         });
+        expect(mountSpy).toHaveBeenCalledWith("/host", expect.anything(), { readOnly: true, requestTimeout: 60_000 });
+        expect(mountSpy.mock.invocationCallOrder[0]).toBeLessThan(spawnSpy.mock.invocationCallOrder[0]);
 
         await waitFor(() => {
             expect(statuses).toEqual(["connecting", "connected"]);
@@ -350,7 +380,103 @@ describe("GhostTerminal integration", () => {
 
         expect(ptyFixture.killSpy).toHaveBeenCalled();
         expect(stopSpy).toHaveBeenCalledTimes(1);
+        expect(unmountSpy).toHaveBeenCalledTimes(1);
+        expect(fsMock.clients).toHaveLength(1);
+        expect(fsMock.clients[0].close).toHaveBeenCalled();
         expect(term.disposed).toBe(true);
+    });
+
+    it("still spawns a shell and reaches connected when /host mount fails", async () => {
+        // A non-Unix imix agent answers every FS request with ENOTSUP, which
+        // surfaces as a vm.mount rejection. The /host mount is a convenience,
+        // not a shell dependency, so this must warn and continue rather than
+        // abort the whole boot.
+        const ptyFixture = createMockPtyFixture();
+        const spawnSpy = vi.fn(async () => ptyFixture.pty);
+        const stopSpy = vi.fn(async () => ({}));
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({ ok: true, wasm: true, bigint: true, jspi: true, problems: [] }),
+            createKernel: async () => ({
+                mount: async () => { throw new Error("mount unavailable"); },
+                spawn: spawnSpy,
+                stop: stopSpy,
+            }),
+        }));
+        const statuses: string[] = [];
+        render(<GhostTerminal portalId={42} onStatusChange={s => statuses.push(s)} />);
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        await waitFor(() => expect(statuses).toContain("connected"));
+        expect(stopSpy).not.toHaveBeenCalled();
+        expect(terminalRecords[0].writes.join("")).toContain("mount unavailable");
+        expect(terminalRecords[0].writes.join("")).toContain("continuing without /host");
+        // The broken FS client must still be released even though the shell continues.
+        expect(fsMock.clients[0].close).toHaveBeenCalled();
+    });
+
+    it("still spawns a shell and reaches connected when the FS hello is rejected", async () => {
+        // An older imix agent built before the FS protocol existed never
+        // answers an FS request at all; the browser-side symptom is the
+        // bridge's own hello/ready wait timing out. That must not abort the
+        // whole boot either.
+        fsMock.readyFactory = () => Promise.reject(new Error("FS hello timed out"));
+        const ptyFixture = createMockPtyFixture();
+        const spawnSpy = vi.fn(async () => ptyFixture.pty);
+        const mountSpy = vi.fn();
+        const stopSpy = vi.fn(async () => ({}));
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({ ok: true, wasm: true, bigint: true, jspi: true, problems: [] }),
+            createKernel: async () => ({ mount: mountSpy, spawn: spawnSpy, stop: stopSpy }),
+        }));
+        const statuses: string[] = [];
+        render(<GhostTerminal portalId={42} onStatusChange={s => statuses.push(s)} />);
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        await waitFor(() => expect(statuses).toContain("connected"));
+        expect(mountSpy).not.toHaveBeenCalled();
+        expect(stopSpy).not.toHaveBeenCalled();
+        expect(terminalRecords[0].writes.join("")).toContain("FS hello timed out");
+        expect(terminalRecords[0].writes.join("")).toContain("continuing without /host");
+        expect(fsMock.clients[0].close).toHaveBeenCalled();
+    });
+
+    it("skips vm.mount and reports the probe error when the remote agent does not answer GETATTR /", async () => {
+        fsMock.probeFactory = () =>
+            Promise.reject(new Error("ETIMEDOUT: remote agent did not respond to host filesystem probe (agent may predate portal FS support)"));
+        const ptyFixture = createMockPtyFixture();
+        const spawnSpy = vi.fn(async () => ptyFixture.pty);
+        const mountSpy = vi.fn();
+        const stopSpy = vi.fn(async () => ({}));
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({ ok: true, wasm: true, bigint: true, jspi: true, problems: [] }),
+            createKernel: async () => ({ mount: mountSpy, spawn: spawnSpy, stop: stopSpy }),
+        }));
+        const statuses: string[] = [];
+        render(<GhostTerminal portalId={42} onStatusChange={s => statuses.push(s)} />);
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        await waitFor(() => expect(statuses).toContain("connected"));
+        expect(mountSpy).not.toHaveBeenCalled();
+        expect(stopSpy).not.toHaveBeenCalled();
+        expect(terminalRecords[0].writes.join("")).toContain("predate portal FS support");
+        expect(terminalRecords[0].writes.join("")).toContain("continuing without /host");
+        expect(fsMock.clients[0].close).toHaveBeenCalled();
+    });
+
+    it("appends hostFs.lastError when vm.mount fails with an opaque 9P I/O error", async () => {
+        fsMock.lastError = new Error("EIO: FS socket closed");
+        const ptyFixture = createMockPtyFixture();
+        const spawnSpy = vi.fn(async () => ptyFixture.pty);
+        const stopSpy = vi.fn(async () => ({}));
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({ ok: true, wasm: true, bigint: true, jspi: true, problems: [] }),
+            createKernel: async () => ({
+                mount: async () => { throw new Error("mount /host: mount fs1: I/O error"); },
+                spawn: spawnSpy,
+                stop: stopSpy,
+            }),
+        }));
+        render(<GhostTerminal portalId={42} />);
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        expect(terminalRecords[0].writes.join("")).toContain("mount /host: mount fs1: I/O error (EIO: FS socket closed)");
+        expect(fsMock.clients[0].close).toHaveBeenCalled();
     });
 
     it("renders JSPI compatibility guidance and reports disconnected when checkSupport fails", async () => {
@@ -401,6 +527,7 @@ describe("GhostTerminal integration", () => {
                 problems: [],
             }),
             createKernel: async () => ({
+                mount: async () => ({ unmount: async () => {} }),
                 spawn: async () => ptyFixture.pty,
                 stop: stopSpy,
             }),
@@ -444,6 +571,43 @@ describe("GhostTerminal integration", () => {
         expect(stopSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("boots a new shell when portalId goes N -> 0 -> M, not just on the first positive transition", async () => {
+        // Closing the portal (N -> 0) tears down the session but has
+        // nothing new to start yet, so it must not consume the one-shot
+        // scheduleStart. Reopening on a different portal (0 -> M) must still
+        // boot a fresh shell rather than silently no-op because the torn
+        // down session object is cancelled/already-started.
+        const firstPty = createMockPtyFixture();
+        const secondPty = createMockPtyFixture();
+        const spawnSpy = vi.fn(async () => firstPty.pty);
+        const stopSpy = vi.fn(async () => ({}));
+
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({ ok: true, wasm: true, bigint: true, jspi: true, problems: [] }),
+            createKernel: async () => ({
+                mount: async () => ({ unmount: async () => {} }),
+                spawn: spawnSpy,
+                stop: stopSpy,
+            }),
+        }));
+
+        const statuses: string[] = [];
+        const { rerender } = render(
+            <GhostTerminal portalId={42} isActive={true} onStatusChange={(s) => statuses.push(s)} />
+        );
+        await waitFor(() => expect(statuses).toEqual(["connecting", "connected"]));
+        expect(spawnSpy).toHaveBeenCalledTimes(1);
+
+        rerender(<GhostTerminal portalId={0} isActive={true} onStatusChange={(s) => statuses.push(s)} />);
+        await waitFor(() => expect(statuses).toEqual(["connecting", "connected", "disconnected"]));
+
+        spawnSpy.mockImplementation(async () => secondPty.pty);
+        rerender(<GhostTerminal portalId={99} isActive={true} onStatusChange={(s) => statuses.push(s)} />);
+
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(statuses).toEqual(["connecting", "connected", "disconnected", "connecting", "connected"]));
+    });
+
     it("stops the VM without leaking when vm.spawn fails", async () => {
         const stopSpy = vi.fn(async () => ({ code: 0, kind: "stopped", reason: "boot_failed" }));
         const spawnSpy = vi.fn(async () => {
@@ -459,6 +623,7 @@ describe("GhostTerminal integration", () => {
                 problems: [],
             }),
             createKernel: async () => ({
+                mount: async () => ({ unmount: async () => {} }),
                 spawn: spawnSpy,
                 stop: stopSpy,
             }),
@@ -489,6 +654,7 @@ describe("GhostTerminal integration", () => {
         const stopSpy = vi.fn(async () => ({ code: 0, kind: "stopped", reason: "unmounted" }));
         const createKernelSpy = vi.fn(
             async (): Promise<UnkernelInstance> => ({
+                mount: async () => ({ unmount: async () => {} }),
                 spawn: vi.fn(async () => ptyFixture.pty),
                 stop: stopSpy,
             })
@@ -528,14 +694,20 @@ describe("GhostTerminal integration", () => {
         expect(stopSpy).toHaveBeenCalledTimes(1);
     });
 
-    it("boots cleanly when portalId starts at 0 then becomes positive, and stays read-only after portal closure", async () => {
+    it("boots cleanly when portalId starts at 0 then becomes positive, and boots again after N -> 0 -> M", async () => {
         const ptyFixture = createMockPtyFixture();
+        const secondPtyFixture = createMockPtyFixture();
         const stopSpy = vi.fn(async () => ({ code: 0, kind: "stopped", reason: "portal_closed" }));
+        let bootCount = 0;
         const createKernelSpy = vi.fn(
-            async (_opts: GhostCreateKernelConfig): Promise<UnkernelInstance> => ({
-                spawn: vi.fn(async () => ptyFixture.pty),
-                stop: stopSpy,
-            })
+            async (_opts: GhostCreateKernelConfig): Promise<UnkernelInstance> => {
+                bootCount++;
+                return {
+                    mount: async () => ({ unmount: async () => {} }),
+                    spawn: vi.fn(async () => (bootCount === 1 ? ptyFixture.pty : secondPtyFixture.pty)),
+                    stop: stopSpy,
+                };
+            }
         );
 
         setUnkernelModuleLoader(async () => ({
@@ -598,10 +770,44 @@ describe("GhostTerminal integration", () => {
             />
         );
 
-        await new Promise((resolve) => setTimeout(resolve, 25));
-        expect(createKernelSpy).toHaveBeenCalledTimes(1);
-        expect(terminalRecords[0].disposed).toBe(false);
+        // The torn-down session from portal 42 is cancelled/already-started
+        // and can never be restarted via scheduleStart; reopening on a
+        // different portal must still get a fresh boot rather than silently
+        // staying disconnected forever.
+        await waitFor(() => expect(createKernelSpy).toHaveBeenCalledTimes(2));
+        expect(createKernelSpy.mock.calls[1][0].net.backend.servers).toContain("portal_id=99");
+        await waitFor(() => {
+            expect(statuses).toEqual(["disconnected", "connecting", "connected", "disconnected", "connecting", "connected"]);
+        });
+        expect(terminalRecords[0].disposed).toBe(true);
+        expect(terminalRecords[1]).toBeDefined();
+        expect(terminalRecords[1].disposed).toBe(false);
 
+        unmount();
+    });
+
+    it("replaces the mounted session when the active portal ID changes", async () => {
+        const stopSpy = vi.fn(async () => ({}));
+        const mountSpy = vi.fn(async () => ({ unmount: async () => {} }));
+        const createKernelSpy = vi.fn(async (_opts: GhostCreateKernelConfig) => ({
+            mount: mountSpy,
+            spawn: vi.fn(async () => createMockPtyFixture().pty),
+            stop: stopSpy,
+        }));
+        setUnkernelModuleLoader(async () => ({
+            checkSupport: async () => ({ ok: true, wasm: true, bigint: true, jspi: true, problems: [] }),
+            createKernel: createKernelSpy,
+        }));
+        const { rerender, unmount } = render(<GhostTerminal portalId={42} />);
+        await waitFor(() => expect(mountSpy).toHaveBeenCalledTimes(1));
+        rerender(<GhostTerminal portalId={43} />);
+        await waitFor(() => {
+            expect(stopSpy).toHaveBeenCalledWith({ reason: "portal_changed" });
+            expect(mountSpy).toHaveBeenCalledTimes(2);
+        });
+        expect(createKernelSpy.mock.calls[1][0].net.backend.servers).toContain("portal_id=43");
+        expect(fsMock.clients).toHaveLength(2);
+        expect(fsMock.clients[0].close).toHaveBeenCalled();
         unmount();
     });
 

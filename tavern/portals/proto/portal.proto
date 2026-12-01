@@ -60,6 +60,85 @@ message PTYResize {
     uint32 cols = 2;
 }
 
+// FS paths are absolute paths in the imix host's filesystem. Requests for
+// different files share one portal stream; request_id correlates replies.
+enum FSOperation {
+    FS_OPERATION_UNSPECIFIED = 0;
+    FS_OPERATION_GETATTR = 1;
+    FS_OPERATION_READDIR = 2;
+    FS_OPERATION_READLINK = 3;
+    FS_OPERATION_READ = 4;
+}
+
+enum FSError {
+    FS_ERROR_UNSPECIFIED = 0; // success
+    FS_ERROR_ENOENT = 1;
+    FS_ERROR_EACCES = 2;
+    FS_ERROR_ENOTDIR = 3;
+    FS_ERROR_EISDIR = 4;
+    FS_ERROR_EINVAL = 5;
+    FS_ERROR_EIO = 6;
+    FS_ERROR_ENOTSUP = 7;
+    FS_ERROR_ELOOP = 8;
+    FS_ERROR_ENAMETOOLONG = 9;
+}
+
+enum FSFileType {
+    FS_FILE_TYPE_UNSPECIFIED = 0;
+    FS_FILE_TYPE_REGULAR = 1;
+    FS_FILE_TYPE_DIRECTORY = 2;
+    FS_FILE_TYPE_SYMLINK = 3;
+    FS_FILE_TYPE_OTHER = 4;
+}
+
+message FSMetadata {
+    FSFileType type = 1;
+    uint64 size = 2;
+    uint32 mode = 3; // Unix st_mode, including file type bits
+    uint32 uid = 4;
+    uint32 gid = 5;
+    int64 mtime_sec = 6;
+    uint32 mtime_nsec = 7;
+    int64 atime_sec = 8;
+    uint32 atime_nsec = 9;
+    int64 ctime_sec = 10;
+    uint32 ctime_nsec = 11;
+    uint64 inode = 12;
+    uint64 nlink = 13;
+    uint64 dev = 14; // Unix st_dev; distinguishes inode numbers that collide across filesystems (e.g. multiple procfs/sysfs mounts)
+}
+
+message FSDirEntry {
+    bytes name = 1; // raw Unix filename bytes
+    FSMetadata metadata = 2; // lstat; symlinks are not followed
+}
+
+message FSRequest {
+    uint64 request_id = 1;
+    FSOperation operation = 2;
+    bytes path = 3;
+    uint64 offset = 4;
+    uint32 size = 5;
+}
+
+message FSResponse {
+    uint64 request_id = 1;
+    FSError error = 2;
+    FSMetadata metadata = 3;
+    repeated FSDirEntry entries = 4;
+    bytes data = 5;
+    bytes link_target = 6;
+    uint64 next_offset = 7;
+    bool eof = 8;
+}
+
+message FSPayload {
+    oneof body {
+        FSRequest request = 1;
+        FSResponse response = 2;
+    }
+}
+
 message Mote {
     // Unique identifier used to route reply traffic back to original port
     string stream_id = 1;
@@ -75,6 +154,7 @@ message Mote {
         ShellPayload shell = 6;
         SSHPayload ssh = 7;
         PTYResize pty_resize = 8;
+        FSPayload fs = 9;
     }
 }
 

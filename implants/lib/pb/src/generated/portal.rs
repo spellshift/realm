@@ -70,7 +70,106 @@ pub struct PtyResize {
     pub cols: u32,
 }
 #[allow(clippy::all)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FsMetadata {
+    #[prost(enumeration = "FsFileType", tag = "1")]
+    pub r#type: i32,
+    #[prost(uint64, tag = "2")]
+    pub size: u64,
+    /// Unix st_mode, including file type bits
+    #[prost(uint32, tag = "3")]
+    pub mode: u32,
+    #[prost(uint32, tag = "4")]
+    pub uid: u32,
+    #[prost(uint32, tag = "5")]
+    pub gid: u32,
+    #[prost(int64, tag = "6")]
+    pub mtime_sec: i64,
+    #[prost(uint32, tag = "7")]
+    pub mtime_nsec: u32,
+    #[prost(int64, tag = "8")]
+    pub atime_sec: i64,
+    #[prost(uint32, tag = "9")]
+    pub atime_nsec: u32,
+    #[prost(int64, tag = "10")]
+    pub ctime_sec: i64,
+    #[prost(uint32, tag = "11")]
+    pub ctime_nsec: u32,
+    #[prost(uint64, tag = "12")]
+    pub inode: u64,
+    #[prost(uint64, tag = "13")]
+    pub nlink: u64,
+    /// Unix st_dev; distinguishes inode numbers that collide across filesystems (e.g. multiple procfs/sysfs mounts)
+    #[prost(uint64, tag = "14")]
+    pub dev: u64,
+}
+#[allow(clippy::all)]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FsDirEntry {
+    /// raw Unix filename bytes
+    #[prost(bytes = "vec", tag = "1")]
+    pub name: ::prost::alloc::vec::Vec<u8>,
+    /// lstat; symlinks are not followed
+    #[prost(message, optional, tag = "2")]
+    pub metadata: ::core::option::Option<FsMetadata>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FsRequest {
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    #[prost(enumeration = "FsOperation", tag = "2")]
+    pub operation: i32,
+    #[prost(bytes = "vec", tag = "3")]
+    pub path: ::prost::alloc::vec::Vec<u8>,
+    #[prost(uint64, tag = "4")]
+    pub offset: u64,
+    #[prost(uint32, tag = "5")]
+    pub size: u32,
+}
+#[allow(clippy::all)]
+#[derive(Eq, Hash)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct FsResponse {
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    #[prost(enumeration = "FsError", tag = "2")]
+    pub error: i32,
+    #[prost(message, optional, tag = "3")]
+    pub metadata: ::core::option::Option<FsMetadata>,
+    #[prost(message, repeated, tag = "4")]
+    pub entries: ::prost::alloc::vec::Vec<FsDirEntry>,
+    #[prost(bytes = "vec", tag = "5")]
+    pub data: ::prost::alloc::vec::Vec<u8>,
+    #[prost(bytes = "vec", tag = "6")]
+    pub link_target: ::prost::alloc::vec::Vec<u8>,
+    #[prost(uint64, tag = "7")]
+    pub next_offset: u64,
+    #[prost(bool, tag = "8")]
+    pub eof: bool,
+}
+#[allow(clippy::all)]
+#[derive(Eq, Hash)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct FsPayload {
+    #[prost(oneof = "fs_payload::Body", tags = "1, 2")]
+    pub body: ::core::option::Option<fs_payload::Body>,
+}
+/// Nested message and enum types in `FSPayload`.
+pub mod fs_payload {
+    #[allow(clippy::all)]
+    #[derive(Eq, Hash)]
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
+    pub enum Body {
+        #[prost(message, tag = "1")]
+        Request(super::FsRequest),
+        #[prost(message, tag = "2")]
+        Response(super::FsResponse),
+    }
+}
+#[allow(clippy::all)]
+#[derive(Eq, Hash)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Mote {
     /// Unique identifier used to route reply traffic back to original port
     #[prost(string, tag = "1")]
@@ -79,14 +178,15 @@ pub struct Mote {
     #[prost(uint64, tag = "2")]
     pub seq_id: u64,
     /// A payload
-    #[prost(oneof = "mote::Payload", tags = "3, 4, 5, 6, 7, 8")]
+    #[prost(oneof = "mote::Payload", tags = "3, 4, 5, 6, 7, 8, 9")]
     pub payload: ::core::option::Option<mote::Payload>,
 }
 /// Nested message and enum types in `Mote`.
 pub mod mote {
     /// A payload
     #[allow(clippy::all)]
-    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    #[derive(Eq, Hash)]
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
     pub enum Payload {
         #[prost(message, tag = "3")]
         Udp(super::UdpPayload),
@@ -100,10 +200,13 @@ pub mod mote {
         Ssh(super::SshPayload),
         #[prost(message, tag = "8")]
         PtyResize(super::PtyResize),
+        #[prost(message, tag = "9")]
+        Fs(super::FsPayload),
     }
 }
 #[allow(clippy::all)]
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Eq, Hash)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct OpenPortalRequest {
     #[prost(int64, tag = "1")]
     pub portal_id: i64,
@@ -111,7 +214,8 @@ pub struct OpenPortalRequest {
     pub mote: ::core::option::Option<Mote>,
 }
 #[allow(clippy::all)]
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Eq, Hash)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct OpenPortalResponse {
     #[prost(message, optional, tag = "2")]
     pub mote: ::core::option::Option<Mote>,
@@ -190,6 +294,132 @@ impl SshPayloadKind {
             "SSH_PAYLOAD_KIND_DATA" => Some(Self::Data),
             "SSH_PAYLOAD_KIND_RESIZE" => Some(Self::Resize),
             "SSH_PAYLOAD_KIND_CLOSE" => Some(Self::Close),
+            _ => None,
+        }
+    }
+}
+/// FS paths are absolute paths in the imix host's filesystem. Requests for
+/// different files share one portal stream; request_id correlates replies.
+#[allow(clippy::all)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum FsOperation {
+    Unspecified = 0,
+    Getattr = 1,
+    Readdir = 2,
+    Readlink = 3,
+    Read = 4,
+}
+impl FsOperation {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "FS_OPERATION_UNSPECIFIED",
+            Self::Getattr => "FS_OPERATION_GETATTR",
+            Self::Readdir => "FS_OPERATION_READDIR",
+            Self::Readlink => "FS_OPERATION_READLINK",
+            Self::Read => "FS_OPERATION_READ",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "FS_OPERATION_UNSPECIFIED" => Some(Self::Unspecified),
+            "FS_OPERATION_GETATTR" => Some(Self::Getattr),
+            "FS_OPERATION_READDIR" => Some(Self::Readdir),
+            "FS_OPERATION_READLINK" => Some(Self::Readlink),
+            "FS_OPERATION_READ" => Some(Self::Read),
+            _ => None,
+        }
+    }
+}
+#[allow(clippy::all)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum FsError {
+    /// success
+    Unspecified = 0,
+    Enoent = 1,
+    Eacces = 2,
+    Enotdir = 3,
+    Eisdir = 4,
+    Einval = 5,
+    Eio = 6,
+    Enotsup = 7,
+    Eloop = 8,
+    Enametoolong = 9,
+}
+impl FsError {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "FS_ERROR_UNSPECIFIED",
+            Self::Enoent => "FS_ERROR_ENOENT",
+            Self::Eacces => "FS_ERROR_EACCES",
+            Self::Enotdir => "FS_ERROR_ENOTDIR",
+            Self::Eisdir => "FS_ERROR_EISDIR",
+            Self::Einval => "FS_ERROR_EINVAL",
+            Self::Eio => "FS_ERROR_EIO",
+            Self::Enotsup => "FS_ERROR_ENOTSUP",
+            Self::Eloop => "FS_ERROR_ELOOP",
+            Self::Enametoolong => "FS_ERROR_ENAMETOOLONG",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "FS_ERROR_UNSPECIFIED" => Some(Self::Unspecified),
+            "FS_ERROR_ENOENT" => Some(Self::Enoent),
+            "FS_ERROR_EACCES" => Some(Self::Eacces),
+            "FS_ERROR_ENOTDIR" => Some(Self::Enotdir),
+            "FS_ERROR_EISDIR" => Some(Self::Eisdir),
+            "FS_ERROR_EINVAL" => Some(Self::Einval),
+            "FS_ERROR_EIO" => Some(Self::Eio),
+            "FS_ERROR_ENOTSUP" => Some(Self::Enotsup),
+            "FS_ERROR_ELOOP" => Some(Self::Eloop),
+            "FS_ERROR_ENAMETOOLONG" => Some(Self::Enametoolong),
+            _ => None,
+        }
+    }
+}
+#[allow(clippy::all)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum FsFileType {
+    Unspecified = 0,
+    Regular = 1,
+    Directory = 2,
+    Symlink = 3,
+    Other = 4,
+}
+impl FsFileType {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "FS_FILE_TYPE_UNSPECIFIED",
+            Self::Regular => "FS_FILE_TYPE_REGULAR",
+            Self::Directory => "FS_FILE_TYPE_DIRECTORY",
+            Self::Symlink => "FS_FILE_TYPE_SYMLINK",
+            Self::Other => "FS_FILE_TYPE_OTHER",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "FS_FILE_TYPE_UNSPECIFIED" => Some(Self::Unspecified),
+            "FS_FILE_TYPE_REGULAR" => Some(Self::Regular),
+            "FS_FILE_TYPE_DIRECTORY" => Some(Self::Directory),
+            "FS_FILE_TYPE_SYMLINK" => Some(Self::Symlink),
+            "FS_FILE_TYPE_OTHER" => Some(Self::Other),
             _ => None,
         }
     }
