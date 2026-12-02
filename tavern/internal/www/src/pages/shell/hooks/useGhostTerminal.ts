@@ -298,7 +298,7 @@ export function useGhostTerminal({
                     if (session.cancelled) return;
                     if (progress.stage === "start" && !announcedRootfs) {
                         announcedRootfs = true;
-                        term.write("\x1b[90m[*] Mounting Alpine rootfs...\x1b[0m\r\n");
+                        term.write("\x1b[90m[*] Mounting Kali Linux rootfs...\x1b[0m\r\n");
                     }
                 };
 
@@ -370,7 +370,7 @@ export function useGhostTerminal({
 
                 if (!announcedRootfs) {
                     announcedRootfs = true;
-                    term.write("\x1b[90m[*] Mounting Alpine rootfs...\x1b[0m\r\n");
+                    term.write("\x1b[90m[*] Mounting Kali Linux rootfs...\x1b[0m\r\n");
                 }
                 term.write("\x1b[90m[*] Starting shell...\x1b[0m\r\n");
 
@@ -380,7 +380,7 @@ export function useGhostTerminal({
 
                 const cols = term.cols > 0 ? term.cols : 80;
                 const rows = term.rows > 0 ? term.rows : 24;
-                const pty = await vm.spawn("/bin/sh", ["-l"], { cols, rows });
+                const pty = await vm.spawn("/bin/bash", ["-l"], { cols, rows });
 
                 if (session.cancelled) {
                     teardownPty(pty);
