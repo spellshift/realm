@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -186,4 +187,41 @@ func TestPrepareMountDir_EmptyParamsLeaveMainUntouched(t *testing.T) {
 	for _, params := range []string{"", "{}", "not json", `{"a":1}`} {
 		require.Equal(t, src, prepareTome(t, src, params), "params=%q", params)
 	}
+}
+
+func TestTarDirectory_WidensPermissionsAndNormalizesPaths(t *testing.T) {
+	dir := t.TempDir()
+	subDir := filepath.Join(dir, "realm-src", "implants")
+	require.NoError(t, os.MkdirAll(subDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(subDir, "Cargo.toml"), []byte("[workspace]\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(subDir, "build.sh"), []byte("#!/bin/sh\n"), 0o755))
+
+	buf, err := tarDirectory(dir)
+	require.NoError(t, err)
+
+	got := map[string]*tar.Header{}
+	tr := tar.NewReader(buf)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		got[hdr.Name] = hdr
+	}
+
+	require.Contains(t, got, "realm-src")
+	require.Equal(t, int64(0o777), got["realm-src"].Mode&0o777)
+	require.Equal(t, 0, got["realm-src"].Uid)
+	require.Equal(t, 0, got["realm-src"].Gid)
+
+	require.Contains(t, got, "realm-src/implants")
+	require.Equal(t, int64(0o777), got["realm-src/implants"].Mode&0o777)
+
+	require.Contains(t, got, "realm-src/implants/Cargo.toml")
+	require.Equal(t, int64(0o666), got["realm-src/implants/Cargo.toml"].Mode&0o777)
+	require.Equal(t, 0, got["realm-src/implants/Cargo.toml"].Uid)
+
+	require.Contains(t, got, "realm-src/implants/build.sh")
+	require.Equal(t, int64(0o777), got["realm-src/implants/build.sh"].Mode&0o777)
 }
