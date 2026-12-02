@@ -1053,7 +1053,8 @@ func defaultBuildProfileCallbackURI() string {
 const legacyDefaultBuildProfileDescription = "Default build profile. Callback points at the configured OAuth domain, or localhost if OAuth is not configured."
 
 // ensureDefaultBuildProfile creates a "Default" build profile the first time
-// Tavern starts up and clears the old generated description where it remains.
+// Tavern starts up, clears the old generated description where it remains, and
+// migrates the legacy git-clone setup script to the embedded-source default.
 func ensureDefaultBuildProfile(ctx context.Context, client *ent.Client) error {
 	exists, err := client.BuildProfile.Query().
 		Where(buildprofile.Name(builder.DefaultBuildProfileName)).
@@ -1066,6 +1067,11 @@ func ensureDefaultBuildProfile(ctx context.Context, client *ent.Client) error {
 			Where(buildprofile.Name(builder.DefaultBuildProfileName), buildprofile.Description(legacyDefaultBuildProfileDescription)).
 			SetDescription("").Exec(ctx); err != nil {
 			return fmt.Errorf("failed to clear legacy default build profile description: %w", err)
+		}
+		if err := client.BuildProfile.Update().
+			Where(buildprofile.Name(builder.DefaultBuildProfileName), buildprofile.Setupscript(builder.LegacyDefaultSetupScript)).
+			SetSetupscript(builder.DefaultSetupScript).Exec(ctx); err != nil {
+			return fmt.Errorf("failed to migrate legacy default build profile setup script: %w", err)
 		}
 		return nil
 	}

@@ -79,7 +79,8 @@ func (l *LocalExecutor) Build(ctx context.Context, spec BuildSpec, outputCh chan
 	}
 	defer os.RemoveAll(tmpDir)
 
-	if err := realm.ExtractAgentSource(filepath.Join(buildDir, "realm")); err != nil {
+	sourceDir := filepath.Join(tmpDir, "realm-src")
+	if err := realm.ExtractAgentSource(sourceDir); err != nil {
 		return nil, fmt.Errorf("failed to extract agent source: %w", err)
 	}
 
@@ -99,6 +100,7 @@ func (l *LocalExecutor) Build(ctx context.Context, spec BuildSpec, outputCh chan
 	env = append(env,
 		fmt.Sprintf("REALM_WORKSPACE_DIR=%s", tmpDir),
 		fmt.Sprintf("REALM_TOMES_DIR=%s", filepath.Join(tmpDir, "tomes")),
+		fmt.Sprintf("REALM_SOURCE_DIR=%s", sourceDir),
 	)
 	cmd.Env = env
 

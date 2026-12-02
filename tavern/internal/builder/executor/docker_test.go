@@ -245,10 +245,11 @@ func TestDockerExecutor_Build_ExtractsEmbeddedAgentSource(t *testing.T) {
 	defer cancel()
 
 	setupChecks := strings.Join([]string{
-		"test -f /tmp/realm-build/realm/implants/.cargo/config.toml",
-		"test -f /tmp/realm-build/realm/implants/imix/Cargo.toml",
-		"test -f /tmp/realm-build/realm/bin/reflective_loader/Cargo.toml",
-		"test -f /tmp/realm-build/realm/tavern/internal/c2/proto/c2.proto",
+		"test ! -e /tmp/realm-build/realm",
+		"test -f \"$REALM_SOURCE_DIR/implants/.cargo/config.toml\"",
+		"test -f \"$REALM_SOURCE_DIR/implants/imix/Cargo.toml\"",
+		"test -f \"$REALM_SOURCE_DIR/bin/reflective_loader/Cargo.toml\"",
+		"test -f \"$REALM_SOURCE_DIR/tavern/internal/c2/proto/c2.proto\"",
 	}, " && ")
 
 	spec := executor.BuildSpec{
@@ -272,4 +273,41 @@ func TestDockerExecutor_Build_ExtractsEmbeddedAgentSource(t *testing.T) {
 		output = append(output, line)
 	}
 	assert.Contains(t, output, "docker_extracted_ok")
+}
+
+func TestDockerExecutor_Build_AgentSourceWritableByNonRootUser(t *testing.T) {
+	cli := skipIfNoDocker(t)
+	exec := executor.NewDockerExecutor(cli)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	// Exercise both in-place mutation of staged files and copying into
+	// /tmp/realm-build/realm as a non-root user (mirrors USER vscode in
+	// spellshift/devcontainer:main).
+	nonRootScript := strings.Join([]string{
+		"su -s /bin/sh nobody -c 'mkdir -p /tmp/realm-build && rm -rf /tmp/realm-build/realm && cp -r \"$REALM_SOURCE_DIR\" /tmp/realm-build/realm && touch /tmp/realm-build/realm/implants/imix/install_scripts/staged.txt && touch \"$REALM_SOURCE_DIR/implants/imix/install_scripts/writable.txt\"'",
+		"echo non_root_write_ok",
+	}, " && ")
+
+	spec := executor.BuildSpec{
+		TaskID:      8,
+		TargetOS:    "linux",
+		BuildImage:  "alpine:latest",
+		BuildScript: nonRootScript,
+	}
+
+	outputCh := make(chan string, 100)
+	errorCh := make(chan string, 100)
+
+	result, err := exec.Build(ctx, spec, outputCh, errorCh)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Equal(t, int64(0), result.ExitCode)
+
+	var output []string
+	for line := range outputCh {
+		output = append(output, line)
+	}
+	assert.Contains(t, output, "non_root_write_ok")
 }

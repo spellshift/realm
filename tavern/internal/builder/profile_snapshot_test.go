@@ -22,17 +22,16 @@ func TestResolveBuildRecipe_BuildDir(t *testing.T) {
 		BuildScript:  "cd {{.BuildDir}}/realm/implants/imix && {{.BuildCommand}}",
 		ArtifactPath: "{{.ArtifactPath}}",
 	}
-	setupScript := "cd {{.BuildDir}}/realm/implants/imix && rm -rf install_scripts/* && cp -r $REALM_TOMES_DIR/* install_scripts/ 2>/dev/null || true"
+	setupScript := builder.DefaultSetupScript
 
 	resolvedSetup, resolvedBuild, resolvedArtifact, err := builder.ResolveBuildRecipe(
 		profile, setupScript, c2pb.Host_PLATFORM_LINUX, builderpb.TargetFormat_TARGET_FORMAT_BIN,
 	)
 	require.NoError(t, err)
 
-	const prefix = "cd "
+	const prefix = "mkdir -p "
 	require.True(t, strings.HasPrefix(resolvedSetup, prefix))
-	firstArg := strings.SplitN(strings.TrimPrefix(resolvedSetup, prefix), " ", 2)[0]
-	buildDir := strings.TrimSuffix(firstArg, "/realm/implants/imix")
+	buildDir := strings.SplitN(strings.TrimPrefix(resolvedSetup, prefix), " ", 2)[0]
 	require.NotEmpty(t, buildDir)
 
 	assert.Contains(t, resolvedBuild, buildDir)
@@ -80,8 +79,7 @@ func TestDefaultSetupScript_StagesTomesIntoExtractedAgentSource(t *testing.T) {
 		SetTomes(tomeRefs).
 		SaveX(ctx)
 
-	expectedDefaultSetup := "cd {{.BuildDir}}/realm/implants/imix && rm -rf install_scripts/* && cp -r $REALM_TOMES_DIR/* install_scripts/ 2>/dev/null || true"
-	require.Equal(t, expectedDefaultSetup, profile.Setupscript)
+	require.Equal(t, builder.DefaultSetupScript, profile.Setupscript)
 	require.NotContains(t, profile.Setupscript, "git clone")
 
 	resolvedSetup, resolvedBuild, resolvedArtifact, err := builder.ResolveBuildRecipe(
@@ -89,7 +87,7 @@ func TestDefaultSetupScript_StagesTomesIntoExtractedAgentSource(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.NotContains(t, resolvedSetup, "git clone")
-	require.Equal(t, "cd /tmp/realm-build/realm/implants/imix && rm -rf install_scripts/* && cp -r $REALM_TOMES_DIR/* install_scripts/ 2>/dev/null || true", resolvedSetup)
+	require.Equal(t, "mkdir -p /tmp/realm-build && rm -rf /tmp/realm-build/realm && cp -r $REALM_SOURCE_DIR /tmp/realm-build/realm && cd /tmp/realm-build/realm/implants/imix && rm -rf install_scripts/* && cp -r $REALM_TOMES_DIR/* install_scripts/ 2>/dev/null || true", resolvedSetup)
 
 	snapshot := builder.NewProfileSnapshot(profile)
 	bundle, err := builder.SnapshotProfile(ctx, graph, snapshot, profile.Tomes)

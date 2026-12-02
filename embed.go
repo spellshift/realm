@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 )
 
@@ -19,34 +18,39 @@ import (
 //go:embed tavern/internal/www/src/assets/eldritch-docs.json
 var AgentSourceFS embed.FS
 
-// warnOnBuildArtifacts logs when the embedded tree contains a non-empty cargo
-// target directory. go:embed can't exclude paths, so a binary built from a
-// checkout with local Rust build output carries (and extracts) all of it.
-func warnOnBuildArtifacts(files []string) {
-	for _, f := range files {
-		for _, part := range strings.Split(f, "/")[:strings.Count(f, "/")] {
-			if part == "target" {
-				slog.Warn("embedded agent source contains a non-empty target directory; run `cargo clean` before building tavern to shrink the binary and speed up builds", "example", f)
-				return
-			}
-		}
-	}
+// ExtractAgentSource writes the embedded agent source tree into dstDir,
+// skipping any Cargo target/ directories that may have been embedded from a
+// dirty local checkout.
+func ExtractAgentSource(dstDir string) error {
+	return extractFS(AgentSourceFS, dstDir)
 }
 
-func ExtractAgentSource(dstDir string) error {
+func extractFS(fsys fs.FS, dstDir string) error {
 	if err := os.MkdirAll(dstDir, 0o755); err != nil {
 		return err
 	}
 	if err := os.Chmod(dstDir, 0o755); err != nil {
 		return err
 	}
-	var files []string
-	err := fs.WalkDir(AgentSourceFS, ".", func(path string, d fs.DirEntry, err error) error {
+	var (
+		files  []string
+		warned bool
+	)
+	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if path == "." {
 			return nil
+		}
+		if d.IsDir() && d.Name() == "target" {
+			if !warned {
+				if entries, readErr := fs.ReadDir(fsys, path); readErr == nil && len(entries) > 0 {
+					slog.Warn("embedded agent source contains a non-empty target directory; skipping during extraction — run `cargo clean` before building tavern to shrink the binary", "dir", path)
+					warned = true
+				}
+			}
+			return fs.SkipDir
 		}
 		targetPath := filepath.Join(dstDir, filepath.FromSlash(path))
 		if d.IsDir() {
@@ -62,9 +66,12 @@ func ExtractAgentSource(dstDir string) error {
 		return err
 	}
 
-	warnOnBuildArtifacts(files)
-
 	const workers = 16
+	numWorkers := min(workers, len(files))
+	if numWorkers == 0 {
+		return nil
+	}
+
 	ch := make(chan string, len(files))
 	for _, f := range files {
 		ch <- f
@@ -76,12 +83,12 @@ func ExtractAgentSource(dstDir string) error {
 		firstErr error
 		errOnce  sync.Once
 	)
-	for range workers {
+	for range numWorkers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for path := range ch {
-				data, readErr := AgentSourceFS.ReadFile(path)
+				data, readErr := fs.ReadFile(fsys, path)
 				if readErr != nil {
 					errOnce.Do(func() { firstErr = readErr })
 					return

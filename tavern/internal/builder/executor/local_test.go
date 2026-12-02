@@ -22,8 +22,8 @@ func TestLocalExecutor_ImplementsInterface(t *testing.T) {
 
 func TestLocalExecutor_RewritesRecipePathIntoPrivateWorkspace(t *testing.T) {
 	spec := executor.BuildSpec{
-		SetupScript:     "mkdir -p /tmp/realm-build/realm && test \"/tmp/realm-build-custom/foo\" = '/tmp/realm-build-custom/foo'",
-		PreBuildScript:  "test -d /tmp/realm-build/realm && test -d \"$REALM_TOMES_DIR\"",
+		SetupScript:     "test ! -e /tmp/realm-build/realm && test -f \"$REALM_SOURCE_DIR/implants/imix/Cargo.toml\" && mkdir -p /tmp/realm-build/realm && test \"/tmp/realm-build-custom/foo\" = '/tmp/realm-build-custom/foo'",
+		PreBuildScript:  "test -d /tmp/realm-build/realm && test -d \"$REALM_TOMES_DIR\" && test -d \"$REALM_SOURCE_DIR\"",
 		BuildScript:     "printf 'binary' > /tmp/realm-build/realm/imix",
 		PostBuildScript: "test \"$ARTIFACT_PATH\" = /tmp/realm-build/realm/imix && test -s \"$ARTIFACT_PATH\" && test \"$CUSTOM_BUILD_DIR\" = /tmp/realm-build-custom",
 		ArtifactPath:    "/tmp/realm-build/realm/imix",
