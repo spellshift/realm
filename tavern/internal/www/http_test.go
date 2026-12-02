@@ -170,7 +170,7 @@ func TestWWWEmbeddedUnkernelAssets(t *testing.T) {
 	require.GreaterOrEqual(t, len(gzBody), 2)
 	assert.Equal(t, []byte{0x1f, 0x8b}, gzBody[:2])
 
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/wasm/unkernel/alpine.erofs", nil)
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/wasm/unkernel/kali.erofs", nil)
 	require.NoError(t, err)
 	req.Header.Set("Range", "bytes=0-63")
 
@@ -183,4 +183,6 @@ func TestWWWEmbeddedUnkernelAssets(t *testing.T) {
 	assert.Equal(t, "bytes", erofsResp.Header.Get("Accept-Ranges"))
 	assert.Equal(t, "application/octet-stream", erofsResp.Header.Get("Content-Type"))
 	assert.Len(t, erofsBody, 64)
+	assert.Equal(t, []byte("KWDISTRO"), erofsBody[:8])
+	assert.Equal(t, []byte("kali\x00"), erofsBody[32:37])
 }

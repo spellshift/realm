@@ -1,6 +1,6 @@
 export const UNKERNEL_MODULE_PATH = "/wasm/unkernel/web.mjs";
 export const UNKERNEL_KERNEL_PATH = "/wasm/unkernel/unkernel.wasm.gz";
-export const UNKERNEL_DISTRO_PATH = "/wasm/unkernel/alpine.erofs";
+export const UNKERNEL_DISTRO_PATH = "/wasm/unkernel/kali.erofs";
 export const DEFAULT_GHOST_MEMORY_MIB = 512;
 
 export interface UnkernelSupportResult {

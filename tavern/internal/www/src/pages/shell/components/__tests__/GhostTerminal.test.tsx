@@ -296,7 +296,7 @@ describe("GhostTerminal integration", () => {
         const decompressed = new Uint8Array(await kernelResp.arrayBuffer());
         expect(Array.from(decompressed)).toEqual(Array.from(SAMPLE_WASM_BYTES));
 
-        expect(passedConfig.distro).toBe("/wasm/unkernel/alpine.erofs");
+        expect(passedConfig.distro).toBe("/wasm/unkernel/kali.erofs");
         expect(passedConfig.memoryMiB).toBe(512);
         expect(passedConfig.net).toEqual({
             kind: "net",
@@ -311,7 +311,7 @@ describe("GhostTerminal integration", () => {
         unmount();
     });
 
-    it("spawns /bin/sh -l PTY, pipes I/O and resize events, transitions status, and stops VM on unmount", async () => {
+    it("spawns /bin/bash -l PTY, pipes I/O and resize events, transitions status, and stops VM on unmount", async () => {
         const ptyFixture = createMockPtyFixture();
         const spawnSpy = vi.fn(async () => ptyFixture.pty);
         const unmountSpy = vi.fn(async () => {});
@@ -346,7 +346,7 @@ describe("GhostTerminal integration", () => {
         );
 
         await waitFor(() => {
-            expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 });
+            expect(spawnSpy).toHaveBeenCalledWith("/bin/bash", ["-l"], { cols: 80, rows: 24 });
         });
         expect(mountSpy).toHaveBeenCalledWith("/host", expect.anything(), { readOnly: true, requestTimeout: 60_000 });
         expect(mountSpy.mock.invocationCallOrder[0]).toBeLessThan(spawnSpy.mock.invocationCallOrder[0]);
@@ -359,11 +359,11 @@ describe("GhostTerminal integration", () => {
         expect(term).toBeDefined();
 
         act(() => {
-            ptyFixture.pushOutput("alpine:/# ");
+            ptyFixture.pushOutput("root@kali:~# ");
         });
 
         await waitFor(() => {
-            expect(term.writes.join("")).toContain("alpine:/# ");
+            expect(term.writes.join("")).toContain("root@kali:~# ");
         });
 
         act(() => {
@@ -404,7 +404,7 @@ describe("GhostTerminal integration", () => {
         }));
         const statuses: string[] = [];
         render(<GhostTerminal portalId={42} onStatusChange={s => statuses.push(s)} />);
-        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/bash", ["-l"], { cols: 80, rows: 24 }));
         await waitFor(() => expect(statuses).toContain("connected"));
         expect(stopSpy).not.toHaveBeenCalled();
         expect(terminalRecords[0].writes.join("")).toContain("mount unavailable");
@@ -429,7 +429,7 @@ describe("GhostTerminal integration", () => {
         }));
         const statuses: string[] = [];
         render(<GhostTerminal portalId={42} onStatusChange={s => statuses.push(s)} />);
-        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/bash", ["-l"], { cols: 80, rows: 24 }));
         await waitFor(() => expect(statuses).toContain("connected"));
         expect(mountSpy).not.toHaveBeenCalled();
         expect(stopSpy).not.toHaveBeenCalled();
@@ -451,7 +451,7 @@ describe("GhostTerminal integration", () => {
         }));
         const statuses: string[] = [];
         render(<GhostTerminal portalId={42} onStatusChange={s => statuses.push(s)} />);
-        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/bash", ["-l"], { cols: 80, rows: 24 }));
         await waitFor(() => expect(statuses).toContain("connected"));
         expect(mountSpy).not.toHaveBeenCalled();
         expect(stopSpy).not.toHaveBeenCalled();
@@ -474,7 +474,7 @@ describe("GhostTerminal integration", () => {
             }),
         }));
         render(<GhostTerminal portalId={42} />);
-        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/sh", ["-l"], { cols: 80, rows: 24 }));
+        await waitFor(() => expect(spawnSpy).toHaveBeenCalledWith("/bin/bash", ["-l"], { cols: 80, rows: 24 }));
         expect(terminalRecords[0].writes.join("")).toContain("mount /host: mount fs1: I/O error (EIO: FS socket closed)");
         expect(fsMock.clients[0].close).toHaveBeenCalled();
     });

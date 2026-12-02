@@ -260,7 +260,7 @@ func TestWispPivotE2E(t *testing.T) {
 		require.GreaterOrEqual(t, len(wasmGz), 2)
 		require.Equal(t, []byte{0x1f, 0x8b}, wasmGz[:2])
 
-		rangeReq, reqErr := http.NewRequest(http.MethodGet, tavernURL+"/wasm/unkernel/alpine.erofs", nil)
+		rangeReq, reqErr := http.NewRequest(http.MethodGet, tavernURL+"/wasm/unkernel/kali.erofs", nil)
 		require.NoError(t, reqErr)
 		rangeReq.Header.Set("Range", "bytes=0-63")
 		rangeResp, doErr := http.DefaultClient.Do(rangeReq)
