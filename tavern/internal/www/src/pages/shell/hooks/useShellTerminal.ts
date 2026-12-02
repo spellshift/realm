@@ -641,11 +641,15 @@ export const useShellTerminal = (
             return;
         }
         if (error && !shellNodeId) {
+            if (/could not resolve to a node|node not found/i.test(error.message || "")) {
+                setConnectionError(null);
+                return;
+            }
             setConnectionError(`Failed to load shell: ${error.message}`);
             return;
         }
         if (!shellNodeId) {
-            setConnectionError("Shell not found.");
+            setConnectionError(null);
             return;
         }
         setConnectionError(null);

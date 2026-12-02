@@ -31,7 +31,6 @@ import {
 import { parseComposerScriptForTome } from "../../utils/tomeComposerUtils";
 import SessionSettings from "../SessionSettings";
 import ShellHistoryDrawer from "../ShellHistoryDrawer";
-import ShellPivotsDrawer from "../ShellPivotsDrawer";
 import HostsTreeDrawer from "../../../../components/hosts-tree/HostsTreeDrawer";
 import CredentialModal from "../graph/CredentialModal";
 import HostModal from "../graph/HostModal";
@@ -674,7 +673,7 @@ describe("MultiLineComposer, SessionSettings (RC Drawer & SHELL_RC Tomes) & eldr
         expect(screen.getByTestId("composer-syntax-highlight")).toBeInTheDocument();
         expect(screen.queryByTestId("eldritch-lsp-status")).not.toBeInTheDocument();
         expect(screen.getByText("Eldritch")).toBeInTheDocument();
-        expect(screen.getByTitle("Eldritch Composer")).toHaveClass("text-gray-400");
+        expect(screen.getByLabelText("Eldritch Composer")).toHaveClass("text-gray-400");
         expect(screen.getByTestId("composer-resize-handle")).toBeInTheDocument();
         expect(screen.queryByTestId("composer-rc-tab")).not.toBeInTheDocument();
 
@@ -1361,7 +1360,7 @@ describe("MultiLineComposer, SessionSettings (RC Drawer & SHELL_RC Tomes) & eldr
     });
 });
 
-describe("ShellHistoryDrawer & ShellPivotsDrawer", () => {
+describe("ShellHistoryDrawer", () => {
     const sampleTasks: ShellTaskItem[] = [
         {
             id: "task-1",
@@ -1376,44 +1375,19 @@ describe("ShellHistoryDrawer & ShellPivotsDrawer", () => {
         },
     ];
 
-    const samplePivots: ShellPivotItem[] = [
-        {
-            id: "42",
-            kind: "SSH",
-            destination: "root@10.0.0.15:22",
-            closedAt: "2025-01-01T12:10:00Z",
-        },
-    ];
-
-    it("displays History drawer titled 'History' and renders pivots in dedicated ShellPivotsDrawer with PTY and SSH buttons", () => {
+    it("displays History drawer titled 'History' and allows re-running or editing commands", () => {
         const onRunCode = vi.fn();
         const onLoadIntoComposer = vi.fn();
-        const onOpenPivotTab = vi.fn();
-        const onOpenPty = vi.fn();
-        const onOpenSshModal = vi.fn();
 
         render(
-            <>
-                <ShellHistoryDrawer
-                    isOpen={true}
-                    onClose={vi.fn()}
-                    shellTasks={sampleTasks}
-                    localHistory={[]}
-                    onRunCode={onRunCode}
-                    onLoadIntoComposer={onLoadIntoComposer}
-                />
-                <ShellPivotsDrawer
-                    isOpen={true}
-                    onClose={vi.fn()}
-                    portalId={99}
-                    pivots={samplePivots}
-                    onNewPortal={vi.fn()}
-                    onClosePortal={vi.fn()}
-                    onOpenPty={onOpenPty}
-                    onOpenSshModal={onOpenSshModal}
-                    onOpenPivotTab={onOpenPivotTab}
-                />
-            </>
+            <ShellHistoryDrawer
+                isOpen={true}
+                onClose={vi.fn()}
+                shellTasks={sampleTasks}
+                localHistory={[]}
+                onRunCode={onRunCode}
+                onLoadIntoComposer={onLoadIntoComposer}
+            />
         );
 
         expect(screen.getByText("History")).toBeInTheDocument();
@@ -1434,16 +1408,6 @@ describe("ShellHistoryDrawer & ShellPivotsDrawer", () => {
         expect(onRunCode).toHaveBeenCalledWith('report.user_password("admin", "hunter2")');
         fireEvent.click(screen.getByRole("button", { name: "Edit in Composer" }));
         expect(onLoadIntoComposer).toHaveBeenCalledWith('report.user_password("admin", "hunter2")');
-
-        // Dedicated Pivots drawer displays PTY and SSH buttons and opens saved transcript
-        expect(screen.getByTestId("shell-pivots-drawer")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "PTY" }));
-        expect(onOpenPty).toHaveBeenCalledTimes(1);
-        fireEvent.click(screen.getByRole("button", { name: "SSH" }));
-        expect(onOpenSshModal).toHaveBeenCalledTimes(1);
-        expect(screen.getByText(/SSH • root@10.0.0.15:22/i)).toBeInTheDocument();
-        fireEvent.click(screen.getByText("View Saved Transcript"));
-        expect(onOpenPivotTab).toHaveBeenCalledWith("ssh", "root@10.0.0.15:22", "42");
 
         // Pivot tab labels omit IDs and show IP for SSH or static "PTY" for PTY (no dynamic command naming)
         expect(formatPivotTabLabel({ type: "ssh", target: "root:secret@10.0.0.15:22" })).toBe("10.0.0.15");
@@ -1570,7 +1534,7 @@ describe("ShellHistoryDrawer & ShellPivotsDrawer", () => {
         expect(screen.queryByText(/Shell #/i)).not.toBeInTheDocument();
         const swapButton = screen.getByTestId("history-card-swap-shell");
         expect(swapButton).toBeInTheDocument();
-        expect(swapButton).toHaveAttribute("title", "Swap to Shell #99");
+        expect(swapButton).toHaveAttribute("aria-label", "Swap to Shell #99");
         fireEvent.click(swapButton);
         expect(onSelectShellMock).toHaveBeenCalledWith("99");
 
@@ -1939,6 +1903,95 @@ describe("Access Drawer (HostsTreeDrawer) & SshConnectionModal", () => {
         expect(onConnect).toHaveBeenCalledWith("deploy@10.0.0.20:22", "cred-ssh-key-2", "SSH");
     });
 
+    it("keeps Pivot modal inline credential editor open across background hosts poll updates and saves on Enter", async () => {
+        const onClose = vi.fn();
+        const onConnect = vi.fn();
+        const onCredentialCreated = vi.fn();
+
+        const createInlineCredMock = {
+            request: {
+                query: CREATE_CREDENTIAL_MUTATION,
+                variables: {
+                    input: {
+                        principal: "polluser",
+                        secret: "PollPass123!",
+                        kind: "KIND_PASSWORD",
+                        hostID: "h-2",
+                        networkHostIDs: ["nh-2"],
+                    },
+                },
+            },
+            result: {
+                data: {
+                    createCredential: {
+                        id: "cred-poll-survive",
+                        principal: "polluser",
+                        kind: "KIND_PASSWORD",
+                        secret: "PollPass123!",
+                        createdAt: "2026-01-01T00:00:00Z",
+                    },
+                },
+            },
+        };
+
+        const { rerender } = render(
+            <MockedProvider mocks={[createInlineCredMock]} addTypename={false}>
+                <SshConnectionModal
+                    isOpen={true}
+                    onClose={onClose}
+                    onConnect={onConnect}
+                    initialTarget="10.0.0.20:22"
+                    initialHostId="h-2"
+                    credentials={[]}
+                    hosts={[...sampleHosts]}
+                    onCredentialCreated={onCredentialCreated}
+                />
+            </MockedProvider>
+        );
+
+        fireEvent.click(screen.getByTestId("ssh-add-credential-button"));
+        expect(screen.getByTestId("ssh-inline-credential-editor")).toBeInTheDocument();
+
+        const principalInput = screen.getByLabelText("New credential principal") as HTMLInputElement;
+        const secretInput = screen.getByLabelText("New credential secret") as HTMLInputElement;
+        fireEvent.change(principalInput, { target: { value: "polluser" } });
+
+        // Simulate background workspace poll returning new hosts array reference
+        rerender(
+            <MockedProvider mocks={[createInlineCredMock]} addTypename={false}>
+                <SshConnectionModal
+                    isOpen={true}
+                    onClose={onClose}
+                    onConnect={onConnect}
+                    initialTarget="10.0.0.20:22"
+                    initialHostId="h-2"
+                    credentials={[]}
+                    hosts={sampleHosts.map((h) => ({ ...h }))}
+                    onCredentialCreated={onCredentialCreated}
+                />
+            </MockedProvider>
+        );
+
+        // Inline credential editor remains open and preserves typed value
+        expect(screen.getByTestId("ssh-inline-credential-editor")).toBeInTheDocument();
+        expect(principalInput.value).toBe("polluser");
+
+        fireEvent.change(secretInput, { target: { value: "PollPass123!" } });
+        fireEvent.keyDown(secretInput, { key: "Enter" });
+
+        await waitFor(() => {
+            expect(onCredentialCreated).toHaveBeenCalledWith(
+                expect.objectContaining({ id: "cred-poll-survive", principal: "polluser" }),
+                "h-2"
+            );
+        });
+        expect(onConnect).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        expect((screen.getByLabelText("Target") as HTMLInputElement).value).toBe(
+            "polluser@10.0.0.20:22"
+        );
+    });
+
     it("does not close the Access drawer when ShellWalkthrough is closed or re-rendered", () => {
         const onCloseAccessDrawer = vi.fn();
         const { rerender } = render(
@@ -2282,6 +2335,240 @@ describe("Access Drawer (HostsTreeDrawer) & SshConnectionModal", () => {
                     openPorts: [22, 443],
                 }),
                 "edit"
+            );
+        });
+    });
+
+    it("prepopulates HostModal fields cleanly when initialDraft is provided from the + launcher", async () => {
+        const onHostSaved = vi.fn();
+        const createFromDraftMock = {
+            request: {
+                query: CREATE_NETWORK_HOST_MUTATION,
+                variables: {
+                    input: {
+                        name: "edge-box",
+                        hostname: "edge-box",
+                        ipAddress: "10.9.9.9",
+                        subnet: "10.9.9.0/24",
+                        openPorts: [2222],
+                    },
+                },
+            },
+            result: {
+                data: {
+                    createNetworkHost: {
+                        id: "nh-draft-1",
+                        name: "edge-box",
+                        hostname: "edge-box",
+                        ipAddress: "10.9.9.9",
+                        subnet: "10.9.9.0/24",
+                        openPorts: [2222],
+                        host: null,
+                        networks: { edges: [] },
+                    },
+                },
+            },
+        };
+
+        const { rerender } = render(
+            <MockedProvider mocks={[createFromDraftMock]} addTypename={false}>
+                <HostModal
+                    isOpen={true}
+                    onClose={vi.fn()}
+                    initialDraft={{
+                        kind: "ip",
+                        rawQuery: "10.9.9.9:2222",
+                        ipAddress: "10.9.9.9",
+                        name: "",
+                        openPorts: [2222],
+                    }}
+                    onHostSaved={onHostSaved}
+                />
+            </MockedProvider>
+        );
+
+        expect(screen.getByText("New Host")).toBeInTheDocument();
+        expect(
+            (screen.getByLabelText("IP Address") as HTMLInputElement).value
+        ).toBe("10.9.9.9");
+        expect(
+            (screen.getByLabelText("Name / Hostname") as HTMLInputElement).value
+        ).toBe("");
+        expect(
+            (screen.getByLabelText("Open Ports") as HTMLInputElement).value
+        ).toBe("2222");
+
+        fireEvent.change(screen.getByLabelText("Name / Hostname"), {
+            target: { value: "edge-box" },
+        });
+        fireEvent.click(screen.getByTestId("host-modal-submit"));
+
+        await waitFor(() => {
+            expect(onHostSaved).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    networkHostId: "nh-draft-1",
+                    ipAddress: "10.9.9.9",
+                    name: "edge-box",
+                    openPorts: [2222],
+                }),
+                "create"
+            );
+        });
+
+        rerender(
+            <MockedProvider mocks={[]} addTypename={false}>
+                <HostModal
+                    isOpen={true}
+                    onClose={vi.fn()}
+                    initialDraft={{
+                        kind: "hostname",
+                        rawQuery: "pivot-dc.internal:5985",
+                        ipAddress: "",
+                        name: "pivot-dc.internal",
+                        openPorts: [5985],
+                    }}
+                    onHostSaved={onHostSaved}
+                />
+            </MockedProvider>
+        );
+
+        expect(screen.getByText("New Host")).toBeInTheDocument();
+        expect(
+            (screen.getByLabelText("IP Address") as HTMLInputElement).value
+        ).toBe("");
+        expect(
+            (screen.getByLabelText("Name / Hostname") as HTMLInputElement).value
+        ).toBe("pivot-dc.internal");
+        expect(
+            (screen.getByLabelText("Open Ports") as HTMLInputElement).value
+        ).toBe("5985");
+    });
+
+    it("removes port recommendation strikethrough and help text, and supports inline credential creation in New Host modal", async () => {
+        const onHostSaved = vi.fn();
+        const onCredentialCreated = vi.fn();
+
+        const createInlineCredMock = {
+            request: {
+                query: CREATE_CREDENTIAL_MUTATION,
+                variables: {
+                    input: {
+                        principal: "deploy",
+                        secret: "SecretPass!1",
+                        kind: "KIND_PASSWORD",
+                    },
+                },
+            },
+            result: {
+                data: {
+                    createCredential: {
+                        id: "cred-inline-host",
+                        principal: "deploy",
+                        kind: "KIND_PASSWORD",
+                        secret: "SecretPass!1",
+                        createdAt: "2026-01-01T00:00:00Z",
+                    },
+                },
+            },
+        };
+
+        const createHostMock = {
+            request: {
+                query: CREATE_NETWORK_HOST_MUTATION,
+                variables: {
+                    input: {
+                        name: "jump-02",
+                        hostname: "jump-02",
+                        ipAddress: "10.12.0.50",
+                        subnet: "10.12.0.0/24",
+                        openPorts: [22],
+                        credentialIDs: ["cred-inline-host"],
+                    },
+                },
+            },
+            result: {
+                data: {
+                    createNetworkHost: {
+                        id: "nh-inline-1",
+                        name: "jump-02",
+                        hostname: "jump-02",
+                        ipAddress: "10.12.0.50",
+                        subnet: "10.12.0.0/24",
+                        openPorts: [22],
+                        host: null,
+                        networks: { edges: [] },
+                    },
+                },
+            },
+        };
+
+        render(
+            <MockedProvider
+                mocks={[createInlineCredMock, createHostMock]}
+                addTypename={false}
+            >
+                <HostModal
+                    isOpen={true}
+                    onClose={vi.fn()}
+                    availableCredentials={[]}
+                    onHostSaved={onHostSaved}
+                    onCredentialCreated={onCredentialCreated}
+                />
+            </MockedProvider>
+        );
+
+        expect(screen.queryByText("Click port to toggle open/closed")).not.toBeInTheDocument();
+        const port22Pill = screen.getByTestId("host-port-pill-22");
+        expect(port22Pill).toHaveAttribute("aria-pressed", "false");
+        expect(port22Pill.className).not.toContain("line-through");
+
+        fireEvent.click(port22Pill);
+        expect(port22Pill).toHaveAttribute("aria-pressed", "true");
+
+        fireEvent.change(screen.getByLabelText("IP Address"), {
+            target: { value: "10.12.0.50" },
+        });
+        fireEvent.change(screen.getByLabelText("Name / Hostname"), {
+            target: { value: "jump-02" },
+        });
+
+        fireEvent.click(screen.getByTestId("host-add-credential-button"));
+        expect(screen.getByTestId("host-inline-credential-editor")).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText("New credential principal"), {
+            target: { value: "deploy" },
+        });
+        fireEvent.change(screen.getByLabelText("New credential secret"), {
+            target: { value: "SecretPass!1" },
+        });
+        fireEvent.click(screen.getByTestId("host-save-inline-credential"));
+
+        await waitFor(() => {
+            expect(onCredentialCreated).toHaveBeenCalledWith(
+                expect.objectContaining({ id: "cred-inline-host", principal: "deploy" }),
+                undefined
+            );
+        });
+
+        const createdCredOption = screen.getByTestId("host-cred-option-cred-inline-host");
+        expect(createdCredOption).toHaveAttribute("aria-pressed", "true");
+
+        fireEvent.click(screen.getByTestId("host-modal-submit"));
+
+        await waitFor(() => {
+            expect(onHostSaved).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    networkHostId: "nh-inline-1",
+                    ipAddress: "10.12.0.50",
+                    openPorts: [22],
+                    credentials: [
+                        expect.objectContaining({
+                            id: "cred-inline-host",
+                            principal: "deploy",
+                        }),
+                    ],
+                }),
+                "create"
             );
         });
     });

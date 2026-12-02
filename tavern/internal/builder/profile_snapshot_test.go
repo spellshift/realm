@@ -117,7 +117,7 @@ func TestDefaultSetupScript_StagesTomesIntoExtractedAgentSource(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, int64(0), result.ExitCode)
-	assert.Equal(t, "print('staged-eldritch'){\"interval\":\"10\"}staged-asset-data", string(result.Artifact))
+	assert.Equal(t, "input_params = {\"interval\": \"10\"}\nprint('staged-eldritch'){\"interval\":\"10\"}staged-asset-data", string(result.Artifact))
 }
 
 // TestResolveBuildRecipe_SetupScriptWithoutTemplate verifies that a setup

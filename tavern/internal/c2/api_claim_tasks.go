@@ -17,6 +17,7 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/beacon"
 	"realm.pub/tavern/internal/ent/host"
+	"realm.pub/tavern/internal/ent/quest"
 	"realm.pub/tavern/internal/ent/scheduledtask"
 	"realm.pub/tavern/internal/ent/shell"
 	"realm.pub/tavern/internal/ent/shelltask"
@@ -50,6 +51,14 @@ func init() {
 	prometheus.MustRegister(metricTomeAutomationErrors)
 }
 
+// selectedAutomation is a scheduled task selected to run for a beacon, along with
+// the canonical cron fire-time (minute-aligned) when selected by schedule.
+// A zero fireTime means the task is non-cron (new beacon / first host, one-shot).
+type selectedAutomation struct {
+	task     *ent.ScheduledTask
+	fireTime time.Time
+}
+
 func (srv *Server) handleTomeAutomation(ctx context.Context, beaconID int, hostID int, isNewBeacon bool, isNewHost bool, now time.Time, interval time.Duration) {
 	// Tome Automation Logic
 	candidateTasks, err := srv.graph.ScheduledTask.Query().
@@ -74,12 +83,13 @@ func (srv *Server) handleTomeAutomation(ctx context.Context, beaconID int, hostI
 		return
 	}
 
-	selectedTasks := make(map[int]*ent.ScheduledTask)
+	selectedTasks := make(map[int]selectedAutomation)
 	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 	cutoff := now.Add(interval)
 
 	for _, t := range candidateTasks {
 		shouldRun := false
+		var fireTime time.Time
 
 		// Check RunOnNewBeaconCallback
 		if isNewBeacon && t.RunOnNewBeaconCallback {
@@ -105,6 +115,7 @@ func (srv *Server) handleTomeAutomation(ctx context.Context, beaconID int, hostI
 					next := sched.Next(currentMinute.Add(-1 * time.Second))
 					if next.Equal(currentMinute) {
 						isMatch = true
+						fireTime = currentMinute
 					}
 				} else {
 					// Check if any point between now and the next expected check-in matches the run schedule
@@ -112,6 +123,7 @@ func (srv *Server) handleTomeAutomation(ctx context.Context, beaconID int, hostI
 					next := sched.Next(now.Add(-1 * time.Second))
 					if !next.After(cutoff) {
 						isMatch = true
+						fireTime = next
 					}
 				}
 
@@ -125,32 +137,91 @@ func (srv *Server) handleTomeAutomation(ctx context.Context, beaconID int, hostI
 		}
 
 		if shouldRun && t.Edges.Tome != nil {
-			selectedTasks[t.ID] = t
+			selectedTasks[t.ID] = selectedAutomation{task: t, fireTime: fireTime}
 		}
 	}
 
 	// Create Quest and Task for each selected ScheduledTask
-	for _, st := range selectedTasks {
-		tome := st.Edges.Tome
-		questCreate := srv.graph.Quest.Create().
-			SetName(fmt.Sprintf("Automated: %s", st.Name)).
-			SetTome(tome).
-			SetParameters(st.Parameters).
-			SetParamDefsAtCreation(tome.ParamDefs).
-			SetEldritchAtCreation(tome.Eldritch)
-		if st.Parameters != "" {
-			questCreate.SetParameters(st.Parameters)
+	for _, sel := range selectedTasks {
+		st := sel.task
+		fireTime := sel.fireTime
+		if !fireTime.IsZero() {
+			// Normalize to UTC so equality matching is stable across zones/drivers.
+			fireTime = fireTime.UTC()
 		}
-		q, err := questCreate.Save(ctx)
-		if err != nil {
-			claimLog.ErrorContext(ctx, "failed to create automated quest", "error", err, "scheduled_task_id", st.ID, "tome_id", tome.ID)
-			metricTomeAutomationErrors.Inc()
-			continue
+		tome := st.Edges.Tome
+
+		var q *ent.Quest
+		created := false
+		if !fireTime.IsZero() {
+			// Cron occurrence: look up the shared quest by its unique occurrence key
+			// first so steady-state check-ins stay read-only (avoiding InnoDB
+			// AUTO_INCREMENT burn and SQLite write locks). Only attempt a create on
+			// miss, falling back to a reload if another beacon won the race.
+			key := fmt.Sprintf("%d-%d", st.ID, fireTime.Unix())
+			q, err = srv.graph.Quest.Query().Where(quest.OccurrenceKeyEQ(key)).Only(ctx)
+			if ent.IsNotFound(err) {
+				q, err = srv.graph.Quest.Create().
+					SetName(fmt.Sprintf("Automated: %s", st.Name)).
+					SetTome(tome).
+					SetScheduledTaskID(st.ID).
+					SetParameters(st.Parameters).
+					SetParamDefsAtCreation(tome.ParamDefs).
+					SetEldritchAtCreation(tome.Eldritch).
+					SetScheduledAt(fireTime).
+					SetOccurrenceKey(key).
+					Save(ctx)
+				if err == nil {
+					created = true
+				} else if ent.IsConstraintError(err) {
+					// Another beacon created the occurrence quest concurrently; load the winning row.
+					q, err = srv.graph.Quest.Query().Where(quest.OccurrenceKeyEQ(key)).Only(ctx)
+					if err != nil {
+						claimLog.ErrorContext(ctx, "failed to load automated quest for occurrence", "error", err, "occurrence_key", key)
+						metricTomeAutomationErrors.Inc()
+						continue
+					}
+				} else {
+					claimLog.ErrorContext(ctx, "failed to create automated quest", "error", err, "scheduled_task_id", st.ID, "occurrence_key", key)
+					metricTomeAutomationErrors.Inc()
+					continue
+				}
+			} else if err != nil {
+				claimLog.ErrorContext(ctx, "failed to query automated quest for occurrence", "error", err, "occurrence_key", key)
+				metricTomeAutomationErrors.Inc()
+				continue
+			}
+		} else {
+			questCreate := srv.graph.Quest.Create().
+				SetName(fmt.Sprintf("Automated: %s", st.Name)).
+				SetTome(tome).
+				SetScheduledTaskID(st.ID).
+				SetParameters(st.Parameters).
+				SetParamDefsAtCreation(tome.ParamDefs).
+				SetEldritchAtCreation(tome.Eldritch)
+			q, err = questCreate.Save(ctx)
+			if err != nil {
+				claimLog.ErrorContext(ctx, "failed to create automated quest", "error", err, "scheduled_task_id", st.ID, "tome_id", tome.ID)
+				metricTomeAutomationErrors.Inc()
+				continue
+			}
+			created = true
 		}
 
-		// Link quest to scheduled task
-		if _, err := srv.graph.ScheduledTask.UpdateOneID(st.ID).AddQuests(q).Save(ctx); err != nil {
-			claimLog.ErrorContext(ctx, "failed to link automated quest to scheduled task", "error", err, "scheduled_task_id", st.ID, "quest_id", q.ID)
+		if !fireTime.IsZero() {
+			// A beacon runs a given cron occurrence at most once, regardless of
+			// how many times it checks in within the look-ahead/range window.
+			exists, err := q.QueryTasks().
+				Where(task.HasBeaconWith(beacon.ID(beaconID))).
+				Exist(ctx)
+			if err != nil {
+				claimLog.ErrorContext(ctx, "failed to check for existing automated task", "error", err, "quest_id", q.ID, "beacon_id", beaconID)
+				metricTomeAutomationErrors.Inc()
+				continue
+			}
+			if exists {
+				continue
+			}
 		}
 
 		_, err = srv.graph.Task.Create().
@@ -160,6 +231,10 @@ func (srv *Server) handleTomeAutomation(ctx context.Context, beaconID int, hostI
 		if err != nil {
 			claimLog.ErrorContext(ctx, "failed to create automated task", "error", err, "quest_id", q.ID)
 			metricTomeAutomationErrors.Inc()
+			continue
+		}
+
+		if !created {
 			continue
 		}
 
@@ -424,7 +499,10 @@ func (srv *Server) ClaimTasks(ctx context.Context, req *c2pb.ClaimTasksRequest) 
 	// Load Shell Tasks
 	shellTasks, err := srv.graph.ShellTask.Query().
 		Where(shelltask.And(
-			shelltask.HasShellWith(shell.HasBeaconWith(beacon.ID(beaconID))),
+			shelltask.HasShellWith(
+				shell.HasBeaconWith(beacon.ID(beaconID)),
+				shell.ClosedAtIsNil(),
+			),
 			shelltask.ClaimedAtIsNil(),
 		)).
 		All(ctx)

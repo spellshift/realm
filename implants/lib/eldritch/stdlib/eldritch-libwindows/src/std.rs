@@ -9,6 +9,7 @@ mod dll_inject_impl;
 mod dll_reflect_impl;
 mod enable_privilege_impl;
 mod impersonate_impl;
+mod msg_impl;
 pub mod tokens_impl;
 mod use_token_impl;
 
@@ -37,6 +38,16 @@ impl WindowsLibrary for StdWindowsLibrary {
 
     fn impersonate(&self, pid: i64) -> Result<i64, String> {
         impersonate_impl::impersonate(pid)
+    }
+
+    fn msg(
+        &self,
+        message: String,
+        target: Option<Value>,
+        title: Option<String>,
+        timeout: Option<i64>,
+    ) -> Result<i64, String> {
+        msg_impl::msg(message, target, title, timeout)
     }
 
     fn tokens(&self, pid: Option<i64>) -> Result<Vec<BTreeMap<String, Value>>, String> {

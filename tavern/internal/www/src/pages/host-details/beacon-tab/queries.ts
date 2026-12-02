@@ -46,6 +46,9 @@ export const GET_BEACON_DETAIL_QUERY = gql`
                     transport
                     host {
                         id
+                        name
+                        primaryIP
+                        platform
                     }
                 }
             }

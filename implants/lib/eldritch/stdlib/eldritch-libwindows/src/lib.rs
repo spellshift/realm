@@ -66,6 +66,25 @@ pub trait WindowsLibrary {
     fn impersonate(&self, pid: i64) -> Result<i64, String>;
 
     #[eldritch_method]
+    /// Sends a message box to Windows sessions.
+    ///
+    /// **Parameters**
+    /// - `message` (`str`): The message body.
+    /// - `target` (`Option<str|int>`): `"*"` for all active sessions (default) or a session ID (integer).
+    /// - `title` (`Option<str>`): Message box title (default `"Message"`).
+    /// - `timeout` (`Option<int>`): Seconds before auto-dismiss. `0` = no timeout (default).
+    ///
+    /// **Returns**
+    /// - `int`: Number of sessions the message was sent to.
+    fn msg(
+        &self,
+        message: String,
+        target: Option<Value>,
+        title: Option<String>,
+        timeout: Option<i64>,
+    ) -> Result<i64, String>;
+
+    #[eldritch_method]
     /// Lists tokens in the global store, or enumerates a process token.
     ///
     /// **Parameters**

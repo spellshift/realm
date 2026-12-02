@@ -192,6 +192,7 @@ type ComplexityRoot struct {
 	BuildProfileTransport struct {
 		Extra    func(childComplexity int) int
 		Interval func(childComplexity int) int
+		Jitter   func(childComplexity int) int
 		Type     func(childComplexity int) int
 		URI      func(childComplexity int) int
 	}
@@ -242,6 +243,7 @@ type ComplexityRoot struct {
 		Buildtasks       func(childComplexity int, after *entgql.Cursor[int], first *int, before *entgql.Cursor[int], last *int, orderBy []*ent.BuildTaskOrder, where *ent.BuildTaskWhereInput) int
 		CreatedAt        func(childComplexity int) int
 		Executor         func(childComplexity int) int
+		Hostname         func(childComplexity int) int
 		ID               func(childComplexity int) int
 		Identifier       func(childComplexity int) int
 		LastModifiedAt   func(childComplexity int) int
@@ -456,6 +458,7 @@ type ComplexityRoot struct {
 	Mutation struct {
 		ClosePivot                   func(childComplexity int, pivotID int) int
 		ClosePortal                  func(childComplexity int, portalID int) int
+		CloseShell                   func(childComplexity int, shellID int) int
 		CreateBuildProfile           func(childComplexity int, input models.CreateBuildProfileInput) int
 		CreateBuildTask              func(childComplexity int, input models.CreateBuildTaskInput) int
 		CreateBuilderEnrollmentToken func(childComplexity int) int
@@ -663,6 +666,7 @@ type ComplexityRoot struct {
 		Parameters          func(childComplexity int) int
 		PreviousQuest       func(childComplexity int) int
 		RelatedQuests       func(childComplexity int, after *entgql.Cursor[int], first *int, before *entgql.Cursor[int], last *int, orderBy []*ent.QuestOrder, where *ent.QuestWhereInput) int
+		ScheduledAt         func(childComplexity int) int
 		ScheduledTask       func(childComplexity int) int
 		Tasks               func(childComplexity int, after *entgql.Cursor[int], first *int, before *entgql.Cursor[int], last *int, orderBy []*ent.TaskOrder, where *ent.TaskWhereInput) int
 		Tome                func(childComplexity int) int
@@ -1681,6 +1685,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.BuildProfileTransport.Interval(childComplexity), true
 
+	case "BuildProfileTransport.jitter":
+		if e.ComplexityRoot.BuildProfileTransport.Jitter == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildProfileTransport.Jitter(childComplexity), true
+
 	case "BuildProfileTransport.type":
 		if e.ComplexityRoot.BuildProfileTransport.Type == nil {
 			break
@@ -1930,6 +1941,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Builder.Executor(childComplexity), true
+
+	case "Builder.hostname":
+		if e.ComplexityRoot.Builder.Hostname == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builder.Hostname(childComplexity), true
 
 	case "Builder.id":
 		if e.ComplexityRoot.Builder.ID == nil {
@@ -2983,6 +3001,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ClosePortal(childComplexity, args["portalID"].(int)), true
+
+	case "Mutation.closeShell":
+		if e.ComplexityRoot.Mutation.CloseShell == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_closeShell_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CloseShell(childComplexity, args["shellID"].(int)), true
 
 	case "Mutation.createBuildProfile":
 		if e.ComplexityRoot.Mutation.CreateBuildProfile == nil {
@@ -4399,6 +4429,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Quest.RelatedQuests(childComplexity, args["after"].(*entgql.Cursor[int]), args["first"].(*int), args["before"].(*entgql.Cursor[int]), args["last"].(*int), args["orderBy"].([]*ent.QuestOrder), args["where"].(*ent.QuestWhereInput)), true
+
+	case "Quest.scheduledAt":
+		if e.ComplexityRoot.Quest.ScheduledAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Quest.ScheduledAt(childComplexity), true
 
 	case "Quest.scheduledTask":
 		if e.ComplexityRoot.Quest.ScheduledTask == nil {
@@ -7369,9 +7406,9 @@ type BuildTask implements Node {
   """
   builder: Builder!
   """
-  The profile assigned to this build Task
+  The profile assigned to this build Task. Null if the profile was deleted; see profile_at_creation for the original inputs.
   """
-  profile: BuildProfile!
+  profile: BuildProfile
   """
   The compiled artifact produced by this build task, stored as an Asset.
   """
@@ -7714,6 +7751,10 @@ type Builder implements Node {
   """
   identifier: String!
   """
+  Hostname reported by the builder on its most recent task poll.
+  """
+  hostname: String
+  """
   The platforms this builder can build agents for.
   """
   supportedTargets: [HostPlatform!]!
@@ -7905,6 +7946,24 @@ input BuilderWhereInput {
   identifierHasSuffix: String
   identifierEqualFold: String
   identifierContainsFold: String
+  """
+  hostname field predicates
+  """
+  hostname: String
+  hostnameNEQ: String
+  hostnameIn: [String!]
+  hostnameNotIn: [String!]
+  hostnameGT: String
+  hostnameGTE: String
+  hostnameLT: String
+  hostnameLTE: String
+  hostnameContains: String
+  hostnameHasPrefix: String
+  hostnameHasSuffix: String
+  hostnameIsNil: Boolean
+  hostnameNotNil: Boolean
+  hostnameEqualFold: String
+  hostnameContainsFold: String
   """
   upstream field predicates
   """
@@ -11418,6 +11477,10 @@ type Quest implements Node {
   """
   eldritchAtCreation: String
   """
+  Canonical cron fire-time this quest was automated for (occurrence key); null for manually-created and one-shot automated quests.
+  """
+  scheduledAt: Time
+  """
   Tome that this quest will be executing
   """
   tome: Tome!
@@ -11585,6 +11648,7 @@ enum QuestOrderField {
   CREATED_AT
   LAST_MODIFIED_AT
   NAME
+  SCHEDULED_AT
 }
 """
 QuestWhereInput is used for filtering Quest objects.
@@ -11697,6 +11761,19 @@ input QuestWhereInput {
   eldritchAtCreationNotNil: Boolean
   eldritchAtCreationEqualFold: String
   eldritchAtCreationContainsFold: String
+  """
+  scheduled_at field predicates
+  """
+  scheduledAt: Time
+  scheduledAtNEQ: Time
+  scheduledAtIn: [Time!]
+  scheduledAtNotIn: [Time!]
+  scheduledAtGT: Time
+  scheduledAtGTE: Time
+  scheduledAtLT: Time
+  scheduledAtLTE: Time
+  scheduledAtIsNil: Boolean
+  scheduledAtNotNil: Boolean
   """
   tome edge predicates
   """
@@ -15330,6 +15407,7 @@ scalar Uint64
     # Shell
     ###
     createShell(input: CreateShellInput!): Shell! @requireRole(role: USER)
+    closeShell(shellID: ID!): Shell! @requireRole(role: USER)
 
     ###
     # Host
@@ -15504,6 +15582,9 @@ type BuildProfileTransport @goModel(model: "realm.pub/tavern/internal/builder/bu
 
   """Extra transport configuration."""
   extra: String
+
+  """The callback jitter, as a fraction of the interval (0.0-1.0)."""
+  jitter: Float!
 }
 
 """Input for a single transport configuration."""
@@ -15519,6 +15600,9 @@ input BuildProfileTransportInput {
 
   """Extra transport configuration."""
   extra: String
+
+  """The callback jitter, as a fraction of the interval (0.0-1.0). Defaults to 0 (no jitter)."""
+  jitter: Float! = 0
 }
 
 """A tome configuration in a build profile."""

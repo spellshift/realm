@@ -219,21 +219,26 @@ export const compareHostTreeNodes = (
     currentUserName?: string
 ): number => {
     const getPriority = (node: HostTreeNode): number => {
-        if (node.activePivots.length > 0) {
+        if (node.isCurrentHost) {
             return 0;
         }
-        if (hasOtherActiveUsers(node, currentUserId, currentUserName)) {
+        if (node.activePivots.length > 0 || node.outgoingActivePivots.length > 0) {
             return 1;
         }
+        if (hasOtherActiveUsers(node, currentUserId, currentUserName)) {
+            return 2;
+        }
+        if (node.activeShells.length > 0) {
+            return 3;
+        }
         if (
-            node.activeShells.length > 0 ||
             Boolean(node.sourceHost?.hasOnlineBeacon) ||
             node.beacons.some((beacon) => beacon.isOnline) ||
             node.isOnline
         ) {
-            return 2;
+            return 4;
         }
-        return 3;
+        return 5;
     };
     const priorityDiff = getPriority(a) - getPriority(b);
     if (priorityDiff !== 0) {
@@ -288,7 +293,6 @@ export const buildHostsTreeSections = ({
             base.ip,
             base.sourceHost?.primaryIP,
             base.sourceHost?.ipAddress,
-            base.sourceHost?.externalIP,
         ];
         for (const candidate of ipCandidates) {
             const trimmedIp = String(candidate || "").trim();
@@ -372,10 +376,48 @@ export const buildHostsTreeSections = ({
     ): HostTreeNode => {
         const normName = base.name.trim().toLowerCase();
         const normIp = base.ip.trim();
-        const existingKey =
-            (base.hostId && keyByHostId.get(String(base.hostId))) ||
-            (normIp && keyByIp.get(normIp)) ||
-            (normName && keyByName.get(normName));
+        const isCompatibleMatch = (existing: HostTreeNode): boolean => {
+            if (existing.hostId && base.hostId && String(existing.hostId) !== String(base.hostId)) {
+                return false;
+            }
+            if (existing.ip && normIp && existing.ip !== normIp) {
+                return false;
+            }
+            const existingNhId = existing.sourceHost?.networkHostId
+                ? String(existing.sourceHost.networkHostId)
+                : "";
+            const baseNhId = base.sourceHost?.networkHostId
+                ? String(base.sourceHost.networkHostId)
+                : "";
+            if (
+                existingNhId &&
+                baseNhId &&
+                existingNhId !== baseNhId &&
+                !base.hostId &&
+                !existing.hostId
+            ) {
+                return false;
+            }
+            return true;
+        };
+
+        const resolveCompatibleKey = (): string | undefined => {
+            const byIdKey = base.hostId ? keyByHostId.get(String(base.hostId)) : undefined;
+            if (byIdKey && nodeByKey.has(byIdKey)) {
+                return byIdKey;
+            }
+            const byIpKey = normIp ? keyByIp.get(normIp) : undefined;
+            if (byIpKey && nodeByKey.has(byIpKey) && isCompatibleMatch(nodeByKey.get(byIpKey)!)) {
+                return byIpKey;
+            }
+            const byNameKey = normName ? keyByName.get(normName) : undefined;
+            if (byNameKey && nodeByKey.has(byNameKey) && isCompatibleMatch(nodeByKey.get(byNameKey)!)) {
+                return byNameKey;
+            }
+            return undefined;
+        };
+
+        const existingKey = resolveCompatibleKey();
 
         if (existingKey && nodeByKey.has(existingKey)) {
             const existing = nodeByKey.get(existingKey)!;
@@ -436,9 +478,10 @@ export const buildHostsTreeSections = ({
 
     for (const h of hosts) {
         const ip = h.ipAddress || h.primaryIP || "";
+        const resolvedHostId = h.hostId || (!h.networkHostId ? h.id : undefined);
         const isCurr =
             h.isCurrentHost ||
-            Boolean(currentHostId && h.hostId && String(h.hostId) === String(currentHostId));
+            Boolean(currentHostId && resolvedHostId && String(resolvedHostId) === String(currentHostId));
         const subnet = h.subnet || formatSubnetCidr(ip);
         const subtitle = isCurr
             ? ip
@@ -448,7 +491,7 @@ export const buildHostsTreeSections = ({
 
         const hostNode = registerNode(
             {
-                hostId: h.hostId || (!h.networkHostId ? h.id : undefined),
+                hostId: resolvedHostId,
                 name: h.name || ip || h.id,
                 ip,
                 subtitle,
@@ -468,8 +511,16 @@ export const buildHostsTreeSections = ({
         if (s.hostId && keyByHostId.has(String(s.hostId))) {
             return nodeByKey.get(keyByHostId.get(String(s.hostId))!) || null;
         }
-        if (s.hostName && keyByName.has(s.hostName.trim().toLowerCase())) {
-            return nodeByKey.get(keyByName.get(s.hostName.trim().toLowerCase())!) || null;
+        if (s.hostName) {
+            const lowerName = s.hostName.trim().toLowerCase();
+            if (keyByName.has(lowerName)) {
+                return nodeByKey.get(keyByName.get(lowerName)!) || null;
+            }
+            const shortName = extractShortHostname(lowerName);
+            if (shortName && (keyByName.has(shortName) || keyByShortName.has(shortName))) {
+                const key = keyByName.get(shortName) || keyByShortName.get(shortName)!;
+                return nodeByKey.get(key) || null;
+            }
         }
         if (s.isCurrentHost) {
             return Array.from(nodeByKey.values()).find((n) => n.isCurrentHost) || null;
@@ -574,9 +625,21 @@ export const buildHostsTreeSections = ({
             let hostNode: HostTreeNode | null = null;
             if (pivot.hostId && keyByHostId.has(String(pivot.hostId))) {
                 hostNode = nodeByKey.get(keyByHostId.get(String(pivot.hostId))!) || null;
-            } else if (ownerShell) {
+            }
+            if (!hostNode && ownerShell) {
                 hostNode = resolveNodeForShell(ownerShell);
-            } else {
+            }
+            if (!hostNode && pivot.hostName) {
+                const lowerName = pivot.hostName.trim().toLowerCase();
+                const shortName = extractShortHostname(lowerName);
+                const resolvedKey =
+                    keyByName.get(lowerName) ||
+                    (shortName ? keyByName.get(shortName) || keyByShortName.get(shortName) : undefined);
+                if (resolvedKey) {
+                    hostNode = nodeByKey.get(resolvedKey) || null;
+                }
+            }
+            if (!hostNode) {
                 hostNode = currentHostNodeRef;
             }
             if (hostNode) {
@@ -654,12 +717,15 @@ export const buildHostsTreeSections = ({
             attachPivotToBeaconIfOwnedByHost(targetNode, enrichedPivot, ownerShell, isClosed);
         }
 
-        // Track outgoing pivots created from the current host's shells for Specific Host View
+        // Track outgoing pivots created from the current host's shells so the active host card displays all of its sessions
+        const ownerNode = ownerShell ? resolveNodeForShell(ownerShell) : null;
         const originatesOnCurrentHost =
             currentHostNodeRef &&
             targetNode &&
             !targetNode.isCurrentHost &&
-            ((enrichedPivot.shellId && currentHostShellIds.has(String(enrichedPivot.shellId))) ||
+            (Boolean(pivot.isCurrentHost) ||
+                ownerNode === currentHostNodeRef ||
+                (enrichedPivot.shellId && currentHostShellIds.has(String(enrichedPivot.shellId))) ||
                 (pivot.hostId &&
                     currentHostNodeRef.hostId &&
                     String(pivot.hostId) === String(currentHostNodeRef.hostId)));
@@ -788,6 +854,8 @@ export const buildHostsTreeSections = ({
 
     const otherNodes = allNodes.filter((n) => !n.isCurrentHost);
 
+    // Keep all discovered/created hosts visible in "Discovered Hosts" regardless of
+    // subnet reachability (reachability still determines sort ordering).
     const availablePivotHosts = otherNodes.filter(
         (n) =>
             !hasActivePivotToNode(n) &&
@@ -795,8 +863,7 @@ export const buildHostsTreeSections = ({
             n.closedShells.length === 0 &&
             n.closedPivots.length === 0 &&
             n.beacons.length === 0 &&
-            !n.sourceHost?.hasOnlineBeacon &&
-            n.sourceHost?.isReachable !== false
+            !n.sourceHost?.hasOnlineBeacon
     );
     const availableHostKeys = new Set(availablePivotHosts.map((n) => n.key));
 
@@ -810,6 +877,7 @@ export const buildHostsTreeSections = ({
                 n.activePivots.length === 0 &&
                 !availableHostKeys.has(n.key) &&
                 (n.activeShells.length > 0 ||
+                    n.outgoingActivePivots.length > 0 ||
                     n.closedShells.length > 0 ||
                     n.closedPivots.length > 0 ||
                     n.beacons.length > 0 ||
@@ -821,7 +889,7 @@ export const buildHostsTreeSections = ({
     const visibleHostCount =
         (currentHostNode ? 1 : 0) +
         activePivotHosts.length +
-        (currentHostNode ? availablePivotHosts.length : 0);
+        availablePivotHosts.length;
 
     return {
         currentHostNode,
@@ -834,6 +902,17 @@ export const buildHostsTreeSections = ({
     };
 };
 
+export const isBeaconHostNode = (node: HostTreeNode): boolean =>
+    Boolean(
+        node.isCurrentHost ||
+            node.hostId ||
+            node.beacons.length > 0 ||
+            (node.sourceHost?.beaconCount ?? 0) > 0 ||
+            node.activeShells.length > 0 ||
+            node.closedShells.length > 0 ||
+            node.sourceHost?.hasOnlineBeacon
+    );
+
 const matchesQueryValue = (value: string | null | undefined, query: string): boolean => {
     if (!value || !query) {
         return false;
@@ -841,13 +920,16 @@ const matchesQueryValue = (value: string | null | undefined, query: string): boo
     return value.toLowerCase().includes(query);
 };
 
+type DetailedFilterField = "name" | "ip" | "input" | "output";
+
 interface NormalizedHostFilters {
+    quickSearch: string;
     name: string;
     ip: string;
     input: string;
     output: string;
     hasAny: boolean;
-    activeFields: Array<keyof HostsFilterState>;
+    activeFields: DetailedFilterField[];
 }
 
 const normalizeHostsFilters = (
@@ -856,9 +938,10 @@ const normalizeHostsFilters = (
     if (typeof rawFilter === "string") {
         const q = rawFilter.trim().toLowerCase();
         if (!q) {
-            return { ...EMPTY_HOSTS_FILTERS, hasAny: false, activeFields: [] };
+            return { ...EMPTY_HOSTS_FILTERS, quickSearch: "", hasAny: false, activeFields: [] };
         }
         return {
+            quickSearch: "",
             name: q,
             ip: q,
             input: q,
@@ -868,27 +951,29 @@ const normalizeHostsFilters = (
         };
     }
 
+    const quickSearch = String(rawFilter.quickSearch || "").trim().toLowerCase();
     const name = String(rawFilter.name || "").trim().toLowerCase();
     const ip = String(rawFilter.ip || "").trim().toLowerCase();
     const input = String(rawFilter.input || "").trim().toLowerCase();
     const output = String(rawFilter.output || "").trim().toLowerCase();
-    const activeFields: Array<keyof HostsFilterState> = [];
+    const activeFields: DetailedFilterField[] = [];
     if (name) activeFields.push("name");
     if (ip) activeFields.push("ip");
     if (input) activeFields.push("input");
     if (output) activeFields.push("output");
 
     return {
+        quickSearch,
         name,
         ip,
         input,
         output,
-        hasAny: activeFields.length > 0,
+        hasAny: Boolean(quickSearch) || activeFields.length > 0,
         activeFields,
     };
 };
 
-const getHostFieldMatches = (node: HostTreeNode, query: string): Record<keyof HostsFilterState, boolean> => {
+const getHostFieldMatches = (node: HostTreeNode, query: string): Record<DetailedFilterField, boolean> => {
     const nameCandidates: Array<string | undefined | null> = [
         node.name,
         node.sourceHost?.hostname,
@@ -919,6 +1004,12 @@ const doesHostMatchFilters = (
     if (!filters.hasAny) {
         return true;
     }
+    if (filters.quickSearch) {
+        const quickFields = getHostFieldMatches(node, filters.quickSearch);
+        if (!quickFields.name && !quickFields.ip) {
+            return false;
+        }
+    }
     if (isLegacyStringMode) {
         const q = filters.name;
         const fields = getHostFieldMatches(node, q);
@@ -935,7 +1026,7 @@ const doesHostMatchFilters = (
 
 const doesBeaconMatchDirect = (
     beacon: HostBeaconNode,
-    field: keyof HostsFilterState,
+    field: DetailedFilterField,
     query: string
 ): boolean => {
     if (field !== "name") {
@@ -948,7 +1039,7 @@ const doesBeaconMatchDirect = (
 
 const doesShellMatchDirectField = (
     shell: KnowledgeShellItem,
-    field: keyof HostsFilterState,
+    field: DetailedFilterField,
     query: string,
     tasksByShellId: Map<string, ShellTaskItem[]>
 ): boolean => {
@@ -984,7 +1075,7 @@ const doesShellMatchDirectField = (
 
 const doesPivotMatchDirectField = (
     pivot: ShellPivotItem,
-    field: keyof HostsFilterState,
+    field: DetailedFilterField,
     query: string
 ): boolean => {
     const isPty = String(pivot.kind || "").toLowerCase() === "pty";
@@ -1023,12 +1114,12 @@ const doesPivotMatchDirectField = (
 const evaluateChildWithAncestorContext = (
     filters: NormalizedHostFilters,
     isLegacyStringMode: boolean,
-    directMatcher: (field: keyof HostsFilterState, query: string) => boolean,
-    ancestorMatcher: (field: keyof HostsFilterState, query: string) => boolean
+    directMatcher: (field: DetailedFilterField, query: string) => boolean,
+    ancestorMatcher: (field: DetailedFilterField, query: string) => boolean
 ): { contextualMatch: boolean; hasDirectMatch: boolean } => {
     if (isLegacyStringMode) {
         const q = filters.name;
-        const fields: Array<keyof HostsFilterState> = ["name", "ip", "input", "output"];
+        const fields: DetailedFilterField[] = ["name", "ip", "input", "output"];
         const matchedDirect = fields.some((f) => directMatcher(f, q));
         return {
             contextualMatch: matchedDirect,
@@ -1037,6 +1128,19 @@ const evaluateChildWithAncestorContext = (
     }
 
     let hasDirectMatch = false;
+    if (filters.quickSearch) {
+        const quickDirect =
+            directMatcher("name", filters.quickSearch) || directMatcher("ip", filters.quickSearch);
+        const quickAncestor =
+            ancestorMatcher("name", filters.quickSearch) || ancestorMatcher("ip", filters.quickSearch);
+        if (!quickDirect && !quickAncestor) {
+            return { contextualMatch: false, hasDirectMatch: false };
+        }
+        if (quickDirect) {
+            hasDirectMatch = true;
+        }
+    }
+
     const contextualMatch = filters.activeFields.every((field) => {
         const query = filters[field];
         const direct = directMatcher(field, query);
@@ -1063,7 +1167,7 @@ const filterHostNode = (
     tasksByShellId: Map<string, ShellTaskItem[]>
 ): HostTreeNode | null => {
     const hostMatchesDirect = doesHostMatchFilters(node, filters, isLegacyStringMode);
-    const hostFieldMatch = (field: keyof HostsFilterState, q: string) =>
+    const hostFieldMatch = (field: DetailedFilterField, q: string) =>
         getHostFieldMatches(node, q)[field];
 
     const beaconByShellId = new Map<string, HostBeaconNode>();
@@ -1185,7 +1289,8 @@ const filterHostNode = (
         (node.isCurrentHost && matchedOutgoingClosed.length > 0) ||
         matchedBeacons.some(
             (b) =>
-                doesBeaconMatchDirect(b, "name", filters.name) ||
+                (filters.name && doesBeaconMatchDirect(b, "name", filters.name)) ||
+                (filters.quickSearch && doesBeaconMatchDirect(b, "name", filters.quickSearch)) ||
                 b.activeShells.length > 0 ||
                 b.activePivots.length > 0 ||
                 Boolean(b.hasMatchingClosed)

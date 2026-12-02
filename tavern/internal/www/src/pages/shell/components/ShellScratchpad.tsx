@@ -8,6 +8,7 @@ import {
     UPDATE_OPERATOR_NOTE_MUTATION,
 } from "../graphql";
 import { useResizableEditorHeight } from "./EldritchCodeEditor";
+import ShellTooltip from "./ShellTooltip";
 
 export const SCRATCHPAD_STORAGE_KEY = "tavern_shell_scratchpad_v1";
 export const SCRATCHPAD_SYNC_EVENT = "tavern_shell_scratchpad_sync";
@@ -474,39 +475,43 @@ const ShellScratchpad: React.FC<ShellScratchpadProps> = ({
             data-tour="shell-scratchpad"
             className="flex flex-col border-t border-gray-800 bg-gray-900 overflow-hidden relative"
         >
-            <div
-                data-testid="scratchpad-resize-handle"
-                role="separator"
-                aria-orientation="horizontal"
-                aria-label="Resize scratchpad"
-                tabIndex={0}
-                onMouseDown={handleResizeMouseDown}
-                onKeyDown={handleResizeKeyDown}
-                title="Drag to resize scratchpad height"
-                className="absolute inset-x-0 top-0 h-1 bg-transparent hover:bg-purple-500/50 cursor-ns-resize z-20 transition-colors"
-            />
+            <ShellTooltip label="Drag to resize scratchpad height" placement="top">
+                <div
+                    data-testid="scratchpad-resize-handle"
+                    role="separator"
+                    aria-orientation="horizontal"
+                    aria-label="Resize scratchpad"
+                    tabIndex={0}
+                    onMouseDown={handleResizeMouseDown}
+                    onKeyDown={handleResizeKeyDown}
+                    className="absolute inset-x-0 top-0 h-1 bg-transparent hover:bg-purple-500/50 cursor-ns-resize z-20 transition-colors"
+                />
+            </ShellTooltip>
 
             <div className="flex items-center justify-between gap-2 px-3 py-1 bg-gray-900 border-b border-gray-800 text-xs text-gray-400 select-none">
                 <div className="flex items-center gap-1.5">
-                    <span
-                        className="inline-flex items-center justify-center p-1 text-gray-400"
-                        title="Scratchpad"
-                    >
-                        <NotebookPen className="w-4 h-4" />
-                    </span>
+                    <ShellTooltip label="Scratchpad" placement="top">
+                        <span className="inline-flex items-center justify-center p-1 text-gray-400">
+                            <NotebookPen className="w-4 h-4" />
+                        </span>
+                    </ShellTooltip>
                     <span className="font-medium text-gray-300">Scratchpad</span>
 
                     {isOffline && (
-                        <button
-                            type="button"
-                            data-testid="scratchpad-offline-badge"
-                            onClick={() => void handleRetrySync()}
-                            title="Offline mode — notes are saved locally and will sync when available (click to retry)"
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 text-[11px] font-medium transition-colors"
+                        <ShellTooltip
+                            label="Offline mode — notes are saved locally and will sync when available (click to retry)"
+                            placement="top"
                         >
-                            <WifiOff className="w-3 h-3 text-amber-400" />
-                            <span>Offline</span>
-                        </button>
+                            <button
+                                type="button"
+                                data-testid="scratchpad-offline-badge"
+                                onClick={() => void handleRetrySync()}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 text-[11px] font-medium transition-colors"
+                            >
+                                <WifiOff className="w-3 h-3 text-amber-400" />
+                                <span>Offline</span>
+                            </button>
+                        </ShellTooltip>
                     )}
 
                     {!isOffline && isSyncing && (
@@ -520,15 +525,16 @@ const ShellScratchpad: React.FC<ShellScratchpadProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                    <button
-                        type="button"
-                        onClick={onToggle}
-                        aria-label="Close scratchpad"
-                        title="Close scratchpad"
-                        className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
+                    <ShellTooltip label="Close scratchpad" placement="top">
+                        <button
+                            type="button"
+                            onClick={onToggle}
+                            aria-label="Close scratchpad"
+                            className="inline-flex items-center justify-center p-1 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        >
+                            <X className="w-4 h-4" />
+                        </button>
+                    </ShellTooltip>
                 </div>
             </div>
 

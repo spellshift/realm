@@ -1674,6 +1674,11 @@ func (b *BuilderQuery) collectField(ctx context.Context, oneNode bool, opCtx *gr
 				selectedFields = append(selectedFields, builder.FieldIdentifier)
 				fieldSeen[builder.FieldIdentifier] = struct{}{}
 			}
+		case "hostname":
+			if _, ok := fieldSeen[builder.FieldHostname]; !ok {
+				selectedFields = append(selectedFields, builder.FieldHostname)
+				fieldSeen[builder.FieldHostname] = struct{}{}
+			}
 		case "supportedTargets":
 			if _, ok := fieldSeen[builder.FieldSupportedTargets]; !ok {
 				selectedFields = append(selectedFields, builder.FieldSupportedTargets)
@@ -5415,6 +5420,11 @@ func (q *QuestQuery) collectField(ctx context.Context, oneNode bool, opCtx *grap
 			if _, ok := fieldSeen[quest.FieldEldritchAtCreation]; !ok {
 				selectedFields = append(selectedFields, quest.FieldEldritchAtCreation)
 				fieldSeen[quest.FieldEldritchAtCreation] = struct{}{}
+			}
+		case "scheduledAt":
+			if _, ok := fieldSeen[quest.FieldScheduledAt]; !ok {
+				selectedFields = append(selectedFields, quest.FieldScheduledAt)
+				fieldSeen[quest.FieldScheduledAt] = struct{}{}
 			}
 		case "id":
 		case "__typename":

@@ -3,7 +3,7 @@ import { classNames } from '../../utils/utils';
 import { ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline';
 import logo from '../../assets/eldrich.png';
 import { usePageNavigation } from './usePageNavigation';
-import { Avatar, VStack } from '@chakra-ui/react';
+import { Avatar, Tooltip, VStack } from '@chakra-ui/react';
 import { useAuthorization } from '../../context/AuthorizationContext';
 import NotificationBell from '../notifications/NotificationBell';
 
@@ -18,76 +18,115 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
     const user = data?.me;
 
     return (
-        <div className="hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:w-24 lg:flex-col justify-between items-center bg-gray-900">
+        <div className="hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:w-12 lg:flex-col justify-between items-center bg-gray-900 border-r border-gray-800 py-3 select-none">
             {/* Sidebar component */}
-            <div className="flex grow flex-col gap-y-5 overflow-y-auto px-6">
-                <div className='flex flex-col h-28 justify-center'>
-                    <button className='p-2 text-gray-500 -mr-4 hover:text-gray-300'>
-                        <ArrowRightOnRectangleIcon className="h-6 w-6" onClick={() => handleSidebarMinimized(false)} />
+            <div className="flex flex-1 flex-col items-center w-full overflow-y-auto no-scrollbar">
+                <Tooltip
+                    label="Expand"
+                    placement="right"
+                    bg="#111827"
+                    color="white"
+                    borderRadius="md"
+                    border="1px solid #374151"
+                    hasArrow
+                >
+                    <button
+                        aria-label="Expand"
+                        className="flex items-center justify-center p-2 mb-3 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        onClick={() => handleSidebarMinimized(false)}
+                    >
+                        <ArrowRightOnRectangleIcon className="h-5 w-5" />
                     </button>
-                </div>
-                <nav className="flex flex-1 flex-col">
-                    <ul className="flex flex-1 flex-col gap-y-7">
-                        <li>
-                            <ul className="-mx-4 space-y-1">
-                                {navigation.map((item) => (
-                                    <li key={item.name}>
+                </Tooltip>
+                <nav className="flex flex-1 flex-col items-center w-full">
+                    <ul className="flex flex-col items-center space-y-1.5 w-full px-1.5">
+                        {navigation.map((item) => {
+                            const itemClasses = classNames(
+                                item.name === currNavItem
+                                    ? 'bg-gray-800 text-white'
+                                    : 'text-gray-400 hover:text-white hover:bg-gray-800',
+                                'group flex items-center justify-center rounded-md p-2 text-sm font-semibold transition-colors'
+                            );
+
+                            return (
+                                <li key={item.name}>
+                                    <Tooltip
+                                        label={item.name}
+                                        placement="right"
+                                        bg="#111827"
+                                        color="white"
+                                        borderRadius="md"
+                                        border="1px solid #374151"
+                                        hasArrow
+                                    >
                                         {item.internal ? (
                                             <Link
                                                 aria-label={item.name}
                                                 to={item.href}
-                                                className={classNames(
-                                                    item.name === currNavItem
-                                                        ? 'bg-gray-800 text-white'
-                                                        : 'text-gray-400 hover:text-white hover:bg-gray-800',
-                                                    'group flex gap-x-3 rounded-md py-2 px-6 text-sm leading-6 font-semibold'
-                                                )}
+                                                className={itemClasses}
                                             >
-                                                <item.icon className="h-6 w-6 shrink-0" aria-hidden="true" />
+                                                <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                                             </Link>
                                         ) : (
                                             <a
                                                 aria-label={item.name}
                                                 href={item.href}
                                                 target={item?.target ? '__blank' : undefined}
-                                                className={classNames(
-                                                    item.name === currNavItem
-                                                        ? 'bg-gray-800 text-white'
-                                                        : 'text-gray-400 hover:text-white hover:bg-gray-800',
-                                                    'group flex gap-x-3 rounded-md py-2 px-6 text-sm leading-6 font-semibold'
-                                                )}
+                                                className={itemClasses}
                                             >
-                                                <item.icon className="h-6 w-6 shrink-0" aria-hidden="true" />
+                                                <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                                             </a>
                                         )}
-                                    </li>
-                                ))}
-                            </ul>
-                        </li>
+                                    </Tooltip>
+                                </li>
+                            );
+                        })}
                     </ul>
                 </nav>
-                <div className="mt-auto pb-4">
-                    <VStack spacing={4}>
-                        <NotificationBell />
-                        <Link to="/profile" className={classNames(
-                            currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
-                            'group flex items-center justify-center rounded-md p-2 text-sm leading-6 font-semibold'
-                        )}>
-                            <Avatar size="sm" name={user?.name || ''} src={user?.photoURL || undefined} />
-                        </Link>
-                    </VStack>
-                </div>
             </div>
-            <div className="my-8">
-                <a href='/'>
-                    <img
-                        className="h-8 w-auto"
-                        src={logo}
-                        alt="Realm"
-                        width="32"
-                        height="32"
-                    />
-                </a>
+            <div className="mt-auto pt-3 flex flex-col items-center gap-3 w-full px-1.5">
+                <VStack spacing={3}>
+                    <NotificationBell />
+                    <Tooltip
+                        label={user?.name ? `Profile (${user.name})` : 'Profile'}
+                        placement="right"
+                        bg="#111827"
+                        color="white"
+                        borderRadius="md"
+                        border="1px solid #374151"
+                        hasArrow
+                    >
+                        <Link to="/profile" aria-label="Profile" className={classNames(
+                            currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
+                            'group flex items-center justify-center rounded-md p-1.5 text-sm leading-6 font-semibold transition-colors'
+                        )}>
+                            <Avatar size="xs" name={user?.name || ''} src={user?.photoURL || undefined} />
+                        </Link>
+                    </Tooltip>
+                </VStack>
+                <Tooltip
+                    label="Realm"
+                    placement="right"
+                    bg="#111827"
+                    color="white"
+                    borderRadius="md"
+                    border="1px solid #374151"
+                    hasArrow
+                >
+                    <a
+                        href='/'
+                        aria-label="Realm"
+                        className="flex items-center justify-center p-1 rounded-md hover:bg-gray-800 transition-colors"
+                    >
+                        <img
+                            className="h-6 w-auto"
+                            src={logo}
+                            alt="Realm"
+                            width="24"
+                            height="24"
+                        />
+                    </a>
+                </Tooltip>
             </div>
         </div>
     );

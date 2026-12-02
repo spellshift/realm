@@ -8,6 +8,7 @@ const pathToNavItem: Record<string, PageNavItem> = {
     '/quests': PageNavItem.quests,
     '/tasks': PageNavItem.tasks,
     '/hosts': PageNavItem.hosts,
+    '/shells': PageNavItem.shells,
     '/tomes': PageNavItem.tomes,
     '/assets': PageNavItem.assets,
     '/admin': PageNavItem.admin,
@@ -22,7 +23,14 @@ export function getNavItemFromPath(pathname: string): PageNavItem {
     // Check for prefix matches (e.g., /hosts/:hostId -> hosts)
     if (pathname.startsWith('/hosts/')) return PageNavItem.hosts;
     if (pathname.startsWith('/tasks/')) return PageNavItem.tasks;
-    if (pathname.startsWith('/shells/')) return PageNavItem.hosts;
+    if (
+        pathname === '/shells' ||
+        pathname.startsWith('/shells/') ||
+        pathname.startsWith('/shell/') ||
+        pathname.startsWith('/shellv2/')
+    ) {
+        return PageNavItem.shells;
+    }
     if (pathname.startsWith('/builder')) return PageNavItem.agentBuilder;
 
     return PageNavItem.dashboard;

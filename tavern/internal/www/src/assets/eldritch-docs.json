@@ -3087,6 +3087,35 @@
     "returnType": "int",
     "deprecated": false
   },
+  "windows.msg": {
+    "signature": "windows.msg(message: str, target: Optional<str|int> = None, title: Optional<str> = None, timeout: Optional<int> = None) -> int",
+    "description": "Sends a message box to Windows sessions.\n\n**Parameters**\n- `message` (`str`): The message body.\n- `target` (`Option<str|int>`): `\"*\"` for all active sessions (default) or a session ID (integer).\n- `title` (`Option<str>`): Message box title (default `\"Message\"`).\n- `timeout` (`Option<int>`): Seconds before auto-dismiss. `0` = no timeout (default).\n\n**Returns**\n- `int`: Number of sessions the message was sent to.",
+    "kind": "function",
+    "module": "windows",
+    "params": [
+      {
+        "name": "message",
+        "type": "str"
+      },
+      {
+        "name": "target",
+        "type": "Optional<str|int>",
+        "defaultValue": "None"
+      },
+      {
+        "name": "title",
+        "type": "Optional<str>",
+        "defaultValue": "None"
+      },
+      {
+        "name": "timeout",
+        "type": "Optional<int>",
+        "defaultValue": "None"
+      }
+    ],
+    "returnType": "int",
+    "deprecated": false
+  },
   "windows.tokens": {
     "signature": "windows.tokens(pid: Optional<int> = None) -> List<Dict>",
     "description": "Lists tokens in the global store, or enumerates a process token.\n\n**Parameters**\n- `pid` (`Option<int>`): Process ID to query, or None for stored tokens.\n\n**Returns**\n- `List<Dict>`: Token info.",

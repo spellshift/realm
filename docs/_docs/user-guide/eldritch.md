@@ -991,7 +991,7 @@ The **gzip.decompress** method decompresses gzip-compressed bytes and returns th
 
 `gzip.decompress_file(src: str, dst: str) -> None`
 
-The **gzip.decompress_file** method decompresses a file using the gzip algorithm. If the destination file doesn't exist it will be created. If the source file doesn't exist an error will be thrown. If the output path is a tar archive, the contents will be extracted to a directory at the `dst` path. Note the original directory will also be added to the new directory.
+The **gzip.decompress_file** method decompresses a file using the gzip algorithm. If the destination file doesn't exist it will be created. If the source file doesn't exist an error will be thrown. If the source file contains a tar archive, its contents will be extracted into a directory at the `dst` path (if `dst` already exists as a directory, extracted entries are merged into it). Note the original directory will also be added to the new directory.
 
 ```python
 gzip.compress_file('/home/bob/.ssh', '/tmp/bob_ssh.tar.gz')
@@ -2010,6 +2010,39 @@ $> windows.tokens()
 
 $> sys.shell('whoami')
 nt authority\system
+```
+
+### windows.msg
+
+`windows.msg(message: str, target: Option<str|int>, title: Option<str>, timeout: Option<int>) -> int`
+
+The **windows.msg** method sends a message box to active Windows sessions.
+
+It returns the number of sessions the message was successfully sent to.
+
+When **windows.msg** is called with no optional arguments, it sends the message box to all sessions, sets the title to "Message", and does not set a timeout by default.
+
+```python
+$> windows.msg("Hello World!")
+1
+
+$> windows.msg("Hello World!", target="*")
+1
+
+$> windows.msg("Hello World!", target=-1)
+RuntimeError: invalid session id: -1
+
+$> windows.msg("Hello World!", title="Test Message", timeout=30)
+1
+
+$> sys.shell("qwinsta")["stdout"]
+
+ SESSIONNAME               USERNAME                 ID  STATE   TYPE        DEVICE
+>services                                            0  Disc
+ console                   Administrator             1  Active
+
+$> windows.msg("Hello Administrator!", target=1, title="Test Message", timeout=30)
+1
 ```
 
 ### windows.tokens

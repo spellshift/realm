@@ -85,6 +85,7 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
                                                             {item.internal ? (
                                                                 <Link
                                                                     to={item.href}
+                                                                    onClick={() => handleSidebarOpen(false)}
                                                                     className={classNames(
                                                                         item.name === currNavItem
                                                                             ? 'bg-gray-800 text-white'
@@ -118,7 +119,7 @@ const MobileNav = ({ handleSidebarOpen, sidebarOpen, currNavItem }: MobileNavPro
                                     </nav>
                                     <div className="mt-auto pb-4">
                                         <HStack justify="space-between">
-                                            <Link to="/profile" className={classNames(
+                                            <Link to="/profile" onClick={() => handleSidebarOpen(false)} className={classNames(
                                                 currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
                                                 'group flex items-center gap-x-4 rounded-md p-2 text-sm leading-6 font-semibold flex-1'
                                             )}>

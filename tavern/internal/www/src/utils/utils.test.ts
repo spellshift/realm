@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { asPlainObject, toDisplayString, constructTomeParams, combineTomeValueAndFields } from './utils';
+import { asPlainObject, toDisplayString, constructTomeParams, combineTomeValueAndFields, getNavItemFromPath } from './utils';
+import { PageNavItem } from './enums';
 
 describe('asPlainObject', () => {
     it('returns the object when given a plain object', () => {
@@ -94,5 +95,14 @@ describe('combineTomeValueAndFields', () => {
     it('handles array input without exposing Array.prototype.filter', () => {
         const result = combineTomeValueAndFields([] as unknown as Record<string, unknown>, sampleFields);
         expect(result.find(p => p.name === 'filter')?.value).toBe('');
+    });
+});
+
+describe('getNavItemFromPath', () => {
+    it('maps /shells routes to PageNavItem.shells', () => {
+        expect(getNavItemFromPath('/shells')).toBe(PageNavItem.shells);
+        expect(getNavItemFromPath('/shells/42')).toBe(PageNavItem.shells);
+        expect(getNavItemFromPath('/shell/42')).toBe(PageNavItem.shells);
+        expect(getNavItemFromPath('/shellv2/42')).toBe(PageNavItem.shells);
     });
 });

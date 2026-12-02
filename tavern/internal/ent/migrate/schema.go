@@ -142,7 +142,7 @@ var (
 		{Name: "unique", Type: field.TypeString, Nullable: true, Size: 2147483647, SchemaType: map[string]string{"mysql": "LONGTEXT"}},
 		{Name: "build_task_bundle", Type: field.TypeInt, Nullable: true},
 		{Name: "build_task_builder", Type: field.TypeInt},
-		{Name: "build_task_profile", Type: field.TypeInt},
+		{Name: "build_task_profile", Type: field.TypeInt, Nullable: true},
 		{Name: "build_task_artifact", Type: field.TypeInt, Nullable: true},
 	}
 	// BuildTasksTable holds the schema information for the "build_tasks" table.
@@ -167,7 +167,7 @@ var (
 				Symbol:     "build_tasks_build_profiles_profile",
 				Columns:    []*schema.Column{BuildTasksColumns[20]},
 				RefColumns: []*schema.Column{BuildProfilesColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "build_tasks_assets_artifact",
@@ -183,6 +183,7 @@ var (
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "last_modified_at", Type: field.TypeTime},
 		{Name: "identifier", Type: field.TypeString, Unique: true},
+		{Name: "hostname", Type: field.TypeString, Nullable: true},
 		{Name: "supported_targets", Type: field.TypeJSON},
 		{Name: "upstream", Type: field.TypeString, Default: "http://127.0.0.1:8000"},
 		{Name: "poll_interval", Type: field.TypeInt, Default: 5},
@@ -631,6 +632,8 @@ var (
 		{Name: "parameters", Type: field.TypeString, Nullable: true, SchemaType: map[string]string{"mysql": "LONGTEXT"}},
 		{Name: "param_defs_at_creation", Type: field.TypeString, Nullable: true, SchemaType: map[string]string{"mysql": "LONGTEXT"}},
 		{Name: "eldritch_at_creation", Type: field.TypeString, Nullable: true, SchemaType: map[string]string{"mysql": "LONGTEXT"}},
+		{Name: "scheduled_at", Type: field.TypeTime, Nullable: true},
+		{Name: "occurrence_key", Type: field.TypeString, Unique: true, Nullable: true},
 		{Name: "adventure_quests", Type: field.TypeInt, Nullable: true},
 		{Name: "quest_tome", Type: field.TypeInt},
 		{Name: "quest_bundle", Type: field.TypeInt, Nullable: true},
@@ -646,37 +649,37 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "quests_adventures_quests",
-				Columns:    []*schema.Column{QuestsColumns[7]},
+				Columns:    []*schema.Column{QuestsColumns[9]},
 				RefColumns: []*schema.Column{AdventuresColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "quests_tomes_tome",
-				Columns:    []*schema.Column{QuestsColumns[8]},
+				Columns:    []*schema.Column{QuestsColumns[10]},
 				RefColumns: []*schema.Column{TomesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "quests_assets_bundle",
-				Columns:    []*schema.Column{QuestsColumns[9]},
+				Columns:    []*schema.Column{QuestsColumns[11]},
 				RefColumns: []*schema.Column{AssetsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "quests_users_creator",
-				Columns:    []*schema.Column{QuestsColumns[10]},
+				Columns:    []*schema.Column{QuestsColumns[12]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "quests_quests_related_quests",
-				Columns:    []*schema.Column{QuestsColumns[11]},
+				Columns:    []*schema.Column{QuestsColumns[13]},
 				RefColumns: []*schema.Column{QuestsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "quests_scheduled_tasks_quests",
-				Columns:    []*schema.Column{QuestsColumns[12]},
+				Columns:    []*schema.Column{QuestsColumns[14]},
 				RefColumns: []*schema.Column{ScheduledTasksColumns[0]},
 				OnDelete:   schema.SetNull,
 			},

@@ -7,7 +7,7 @@ import { Builder, BuilderHealthy, BuildProfile, BuildTaskRow, Tome, TransportCon
 export const PROFILE_FIELDS = gql`
     fragment BuildProfileFields on BuildProfile {
         id name description buildImage buildScript artifactPath prebuildscript setupscript postbuildscript unique
-        transports { uri interval type extra }
+        transports { uri interval type extra jitter }
         tomes { tomeID params }
     }
 `;
@@ -20,12 +20,12 @@ export const GET_BUILD_PROFILES = gql`
 `;
 export const GET_BUILDERS = gql`
     query AgentBuilders {
-        builders { edges { node { id identifier supportedTargets upstream pollInterval lastSeenAt } } }
+        builders { edges { node { id identifier hostname supportedTargets upstream pollInterval lastSeenAt } } }
     }
 `;
 export const GET_ENROLLED_BUILDER = gql`
     query EnrolledAgentBuilder($identifier: String!) {
-        builders(where: { identifier: $identifier }) { edges { node { id identifier supportedTargets upstream pollInterval lastSeenAt } } }
+        builders(where: { identifier: $identifier }) { edges { node { id identifier hostname supportedTargets upstream pollInterval lastSeenAt } } }
     }
 `;
 export const GET_ONLINE_BUILDER_PLATFORMS = gql`
@@ -104,7 +104,7 @@ export function profileInput(profile: BuildProfile) {
         buildScript: profile.buildScript, artifactPath: profile.artifactPath,
         prebuildscript: profile.prebuildscript, setupscript: profile.setupscript, postbuildscript: profile.postbuildscript,
         unique: profile.unique || undefined,
-        transports: profile.transports.map(({ type, uri, interval, extra }) => ({ type, uri, interval, extra })),
+        transports: profile.transports.map(({ type, uri, interval, extra, jitter }) => ({ type, uri, interval, extra, jitter })),
         tomes: profile.tomes.map(({ tomeId, params }) => ({ tomeID: tomeId, params })),
     };
 }
@@ -121,7 +121,7 @@ export function buildTaskRows(tasks: BuildTask[]): BuildTaskRow[] {
         return {
             id: task.id,
             status,
-            profileName: task.profileAtCreation?.name ?? task.profile.name,
+            profileName: task.profileAtCreation?.name ?? task.profile?.name ?? "Deleted profile",
             platform: task.targetOs as Platform,
             format: task.targetFormat as Format,
             error: task.error ?? (status === "Failed" && task.exitCode === 0 ? "The build finished but no artifact was produced." : null),
