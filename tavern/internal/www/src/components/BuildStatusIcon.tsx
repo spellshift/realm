@@ -10,7 +10,7 @@ export const BuildStatusIcon = ({ status, size = 20 }: { status: BuildTaskStatus
     switch (status) {
         case "Queued":
         case "Claimed":
-            return <CirclePause style={style} className="text-gray-400 shrink-0" />;
+            return <CirclePause style={style} className="text-gray-300 shrink-0" />;
         case "Building":
         case "Awaiting artifact":
             return (

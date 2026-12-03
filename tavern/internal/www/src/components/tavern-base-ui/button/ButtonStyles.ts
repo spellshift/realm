@@ -70,8 +70,9 @@ export const solidButton = tv({
     color: {
       purple:
         'btn-primary',
-      gray: 'bg-gray-100 text-gray-900 hover:bg-gray-200',
+      gray: 'bg-gray-800 text-gray-100 hover:bg-gray-700',
       red: 'bg-red-700 text-white hover:bg-red-800',
+      green: 'bg-green-800 text-white hover:bg-green-700'
     },
   },
 });
@@ -82,9 +83,10 @@ export const outlineButton = tv({
   base: 'ring-1',
   variants: {
     color: {
-      purple: 'text-purple-800 ring-purple-800 hover:bg-purple-100',
-      gray: 'text-gray-900 ring-gray-500  hover:bg-gray-100',
-      red: 'text-red-700 ring-red-700 hover:bg-red-100',
+      purple: 'text-purple-600 ring-purple-600 hover:bg-gray-700',
+      gray: 'text-gray-100 ring-gray-300  hover:bg-gray-700',
+      red: 'text-red-600 ring-red-600 hover:bg-gray-700',
+      green: 'text-green-600 ring-green-600 hover:bg-gray-700'
     },
   },
 });
@@ -94,9 +96,10 @@ export const ghostButton = tv({
   extend: baseButton,
   variants: {
     color: {
-      purple: 'text-purple-800 hover:bg-purple-100',
-      gray: 'text-gray-900  hover:bg-gray-100',
-      red: 'text-red-700 hover:bg-red-100',
+      purple: 'text-purple-600 hover:bg-gray-700',
+      gray: 'text-gray-100  hover:bg-gray-700',
+      red: 'text-red-600 hover:bg-gray-700',
+      green: 'text-green-600 hover:bg-gray-700'
     },
   },
 });

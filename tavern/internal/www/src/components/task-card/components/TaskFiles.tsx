@@ -208,7 +208,7 @@ const TaskFiles: FC<TaskFilesProps> = ({ taskId, hostId }) => {
             <div className="flex justify-end py-1">
                 <Link
                     to={`/hosts/${hostId}?tab=files`}
-                    className="inline-flex items-center gap-1 text-sm semi-bold text-gray-800 hover:text-purple-800"
+                    className="inline-flex items-center gap-1 text-sm semi-bold text-gray-200 hover:text-purple-800"
                 >
                     View host files
                     <ArrowRight className="w-4 h-4" />

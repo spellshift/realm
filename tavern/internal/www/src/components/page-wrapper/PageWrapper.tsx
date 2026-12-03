@@ -21,7 +21,7 @@ const PageWrapperFrame = ({ children }: { children: React.ReactNode }) => {
   const isShellPage = currNavItem === PageNavItem.shells;
 
   return (
-    <div className={isShellPage ? "h-screen flex flex-col overflow-hidden bg-[#11131a]" : undefined}>
+    <div className={classNames("bg-gray-900 text-gray-200 min-h-screen", isShellPage ? "h-screen flex flex-col overflow-hidden" : "")}>
       {sidebarMinimized ? (
         <MinimizedSidebarNav currNavItem={currNavItem} handleSidebarMinimized={setSidebarMinimized} />
       ) : (

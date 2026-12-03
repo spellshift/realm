@@ -11,7 +11,7 @@ export const AdminAccessGate = ({ children }: Props) => {
 
     if (!userData?.isAdmin) {
         return (
-            <div className="flex flex-row w-sceen h-screen justify-center items-center">
+            <div className="flex flex-row w-screen h-screen bg-gray-900 justify-center items-center">
                 <EmptyState label="Not Authorized" type={EmptyStateType.error} details="You are not authorized to view this page. Please contact your admin if you believe this is a mistake." />
             </div>
         );

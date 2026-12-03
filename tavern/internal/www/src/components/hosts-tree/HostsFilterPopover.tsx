@@ -56,11 +56,11 @@ const FILTER_THEME_CLASSES: Record<HostsFilterTheme, FilterThemeClasses> = {
         title: "text-sm font-semibold text-gray-100",
         clearBtn: "text-xs font-medium text-purple-400 hover:text-purple-300 disabled:opacity-40",
         label: "text-xs font-medium text-gray-300",
-        searchIcon: "text-gray-400",
+        searchIcon: "text-gray-300",
         input:
-            "w-full rounded-md border border-gray-700 bg-gray-800 pl-7 pr-7 py-1.5 text-xs text-gray-100 placeholder-gray-400 focus:border-purple-500 focus:outline-none",
+            "w-full rounded-md border border-gray-700 bg-gray-800 pl-7 pr-7 py-1.5 text-xs text-gray-100 placeholder-gray-300 focus:border-purple-500 focus:outline-none",
         chip: "inline-flex items-center gap-1 rounded bg-gray-800 border border-gray-700 px-1.5 py-0.5 text-[11px] text-gray-200",
-        chipClose: "text-gray-400 hover:text-white",
+        chipClose: "text-gray-300 hover:text-white",
     },
     light: {
         barBorder: "border-gray-200 bg-white",
@@ -69,11 +69,11 @@ const FILTER_THEME_CLASSES: Record<HostsFilterTheme, FilterThemeClasses> = {
         title: "text-sm font-semibold text-gray-800",
         clearBtn: "text-xs font-medium text-purple-700 hover:text-purple-800 disabled:opacity-40",
         label: "text-xs font-medium text-gray-700",
-        searchIcon: "text-gray-400",
+        searchIcon: "text-gray-300",
         input:
-            "w-full rounded-md border border-gray-300 bg-gray-50 pl-7 pr-7 py-1.5 text-xs text-gray-900 placeholder-gray-400 focus:border-purple-600 focus:bg-white focus:outline-none",
+            "w-full rounded-md border border-gray-300 bg-gray-50 pl-7 pr-7 py-1.5 text-xs text-gray-900 placeholder-gray-300 focus:border-purple-600 focus:bg-white focus:outline-none",
         chip: "inline-flex items-center gap-1 rounded bg-gray-100 border border-gray-200 px-1.5 py-0.5 text-[11px] text-gray-700",
-        chipClose: "text-gray-500 hover:text-gray-900",
+        chipClose: "text-gray-300 hover:text-gray-900",
     },
 };
 

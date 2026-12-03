@@ -18,9 +18,7 @@ export function VirtualizedTableRowInternal<TData, TResponse>({
     isExpanded,
     onToggleExpand,
     expandable,
-    theme = "light",
 }: VirtualizedTableRowInternalProps<TData, TResponse>) {
-    const isDark = theme === "dark";
     const variables = useMemo(() => getVariables(itemId), [itemId, getVariables]);
 
     const { data } = useQuery<TResponse>(query, {
@@ -31,9 +29,7 @@ export function VirtualizedTableRowInternal<TData, TResponse>({
 
     const supportsExpand = expandable !== undefined;
     const fullGridTemplateColumns = supportsExpand ? `32px ${gridTemplateColumns}` : gridTemplateColumns;
-    const rowClassName = isDark
-        ? "grid gap-2 px-4 py-4 border-b border-gray-800/80 bg-[#151821] hover:bg-[#1b2130] transition-colors"
-        : "grid gap-2 px-4 py-4 border-b border-gray-200 bg-white hover:bg-gray-50";
+    const rowClassName = "grid gap-2 px-4 py-4 bg-gray-900 border-t-2 border-gray-700 hover:bg-gray-700";
 
     if (!data) {
         return (
@@ -44,7 +40,7 @@ export function VirtualizedTableRowInternal<TData, TResponse>({
                 {supportsExpand && <div />}
                 {columns.map((column) => (
                     <div key={column.key}>
-                        {renderCellSkeleton(column, theme)}
+                        {renderCellSkeleton(column)}
                     </div>
                 ))}
             </div>
@@ -73,7 +69,7 @@ export function VirtualizedTableRowInternal<TData, TResponse>({
     return (
         <div>
             <div
-                className={`${rowClassName} ${onRowClick ? "cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-purple-500" : ""}`}
+                className={`${rowClassName} ${onRowClick ? "cursor-pointer focus:outline-none focus:ring-1 focus:ring-inset focus:ring-purple-500" : ""}`}
                 style={{ gridTemplateColumns: fullGridTemplateColumns, minWidth }}
                 onClick={() => onRowClick?.(itemId, itemData)}
                 onKeyDown={handleKeyDown}
@@ -91,21 +87,21 @@ export function VirtualizedTableRowInternal<TData, TResponse>({
                             aria-label={isExpanded ? "Collapse row" : "Expand row"}
                         >
                             {isExpanded ? (
-                                <ChevronDown className="w-4 text-gray-500" />
+                                <ChevronDown className="w-4 text-gray-300" />
                             ) : (
-                                <ChevronRight className="w-4 text-gray-500" />
+                                <ChevronRight className="w-4 text-gray-300" />
                             )}
                         </button>
                     ) : <div />
                 )}
                 {columns.map((column) => (
-                    <div key={column.key} className={`text-sm ${isDark ? "text-gray-200" : "text-gray-700"}`}>
+                    <div key={column.key} className="text-sm text-gray-200">
                         {column.render(itemData) ?? "-"}
                     </div>
                 ))}
             </div>
             {isExpanded && canExpand && expandable && (
-                <div className={isDark ? "bg-[#12151d] border-b border-gray-800" : "bg-gray-50 border-b border-gray-200"} style={{ minWidth }}>
+                <div className="bg-gray-900 border-b border-gray-700" style={{ minWidth }}>
                     {expandable.render(itemData)}
                 </div>
             )}

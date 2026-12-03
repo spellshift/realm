@@ -64,20 +64,20 @@ export const QuestTimelineChart: FC<QuestTimelineChartProps> = ({
                 data={chartData}
                 margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
             >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
                 <XAxis
                     dataKey="displayLabel"
                     tick={{ fill: "#6b7280", fontSize: 12 }}
-                    tickLine={{ stroke: "#e5e7eb" }}
-                    axisLine={{ stroke: "#e5e7eb" }}
+                    tickLine={{ stroke: "#374151" }}
+                    axisLine={{ stroke: "#374151" }}
                 />
                 <YAxis
                     tick={{ fill: "#6b7280", fontSize: 12 }}
-                    tickLine={{ stroke: "#e5e7eb" }}
-                    axisLine={{ stroke: "#e5e7eb" }}
+                    tickLine={{ stroke: "#374151" }}
+                    axisLine={{ stroke: "#374151" }}
                     allowDecimals={false}
                 />
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip content={<CustomTooltip />} cursor={{ fill: "#374151", opacity: 0.6 }} />
                 <Legend content={<CustomLegend />} />
 
                 {activeTactics.map((tactic, index) => (

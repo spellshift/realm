@@ -25,7 +25,7 @@ const BeaconTile = (props: Props) => {
         <div className={`flex flex-row gap-4 ${className}`}>
             {isBeaconIconVisible && <BugAntIcon className="h-5 w-5 mt-2" />}
             <div className="flex flex-col gap-1 ">
-                <div className="text-gray-600">
+                <div className="text-gray-300">
                     {name}@{host?.name}
                 </div>
                 <div className="flex flex-row gap-2 flex-wrap">

@@ -38,11 +38,11 @@ export default function TablePagination(props: Props) {
 
   return (
     <nav
-      className="sticky bottom-0 z-5 flex items-center justify-between border-t border-gray-200 bg-white px-4 sm:px-6 xl:px-8 py-3 shadow-md z-5"
+      className="sticky bottom-0 z-5 flex items-center justify-between border-t border-gray-700 bg-gray-800 px-4 sm:px-6 xl:px-8 py-3 shadow-md z-5"
       aria-label="Pagination"
     >
       <div className="hidden sm:block">
-        <p className="text-sm text-gray-800">
+        <p className="text-sm text-gray-200">
           <span className="hidden md:inline">Page </span>
           <span className="font-semibold">{page}</span>
           <span className="hidden md:inline"> of </span>

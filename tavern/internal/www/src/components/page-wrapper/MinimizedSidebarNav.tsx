@@ -3,7 +3,8 @@ import { classNames } from '../../utils/utils';
 import { ArrowRightOnRectangleIcon } from '@heroicons/react/24/outline';
 import logo from '../../assets/eldrich.png';
 import { usePageNavigation } from './usePageNavigation';
-import { Avatar, Tooltip, VStack } from '@chakra-ui/react';
+import { Tooltip } from '@chakra-ui/react';
+import UserAvatar from './UserAvatar';
 import { useAuthorization } from '../../context/AuthorizationContext';
 import NotificationBell from '../notifications/NotificationBell';
 
@@ -24,15 +25,16 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                 <Tooltip
                     label="Expand"
                     placement="right"
-                    bg="#111827"
+                    bg="gray.900"
                     color="white"
                     borderRadius="md"
-                    border="1px solid #374151"
+                    border="1px solid"
+                    borderColor="gray.700"
                     hasArrow
                 >
                     <button
                         aria-label="Expand"
-                        className="flex items-center justify-center p-2 mb-3 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        className="flex items-center justify-center p-2 mb-3 rounded-md text-gray-300 hover:text-white hover:bg-gray-800 transition-colors"
                         onClick={() => handleSidebarMinimized(false)}
                     >
                         <ArrowRightOnRectangleIcon className="h-5 w-5" />
@@ -44,7 +46,7 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                             const itemClasses = classNames(
                                 item.name === currNavItem
                                     ? 'bg-gray-800 text-white'
-                                    : 'text-gray-400 hover:text-white hover:bg-gray-800',
+                                    : 'text-gray-300 hover:text-white hover:bg-gray-800',
                                 'group flex items-center justify-center rounded-md p-2 text-sm font-semibold transition-colors'
                             );
 
@@ -53,10 +55,11 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                                     <Tooltip
                                         label={item.name}
                                         placement="right"
-                                        bg="#111827"
+                                        bg="gray.900"
                                         color="white"
                                         borderRadius="md"
-                                        border="1px solid #374151"
+                                        border="1px solid"
+                                        borderColor="gray.700"
                                         hasArrow
                                     >
                                         {item.internal ? (
@@ -85,32 +88,34 @@ const MinimizedSidebarNav = ({ currNavItem, handleSidebarMinimized }: MinimizedS
                 </nav>
             </div>
             <div className="mt-auto pt-3 flex flex-col items-center gap-3 w-full px-1.5">
-                <VStack spacing={3}>
+                <div className="flex flex-col items-center gap-3">
                     <NotificationBell />
                     <Tooltip
                         label={user?.name ? `Profile (${user.name})` : 'Profile'}
                         placement="right"
-                        bg="#111827"
+                        bg="gray.900"
                         color="white"
                         borderRadius="md"
-                        border="1px solid #374151"
+                        border="1px solid"
+                        borderColor="gray.700"
                         hasArrow
                     >
                         <Link to="/profile" aria-label="Profile" className={classNames(
-                            currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white',
+                            currNavItem === 'Profile' ? 'bg-gray-800 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white',
                             'group flex items-center justify-center rounded-md p-1.5 text-sm leading-6 font-semibold transition-colors'
                         )}>
-                            <Avatar size="xs" name={user?.name || ''} src={user?.photoURL || undefined} />
+                            <UserAvatar name={user?.name} src={user?.photoURL} />
                         </Link>
                     </Tooltip>
-                </VStack>
+                </div>
                 <Tooltip
                     label="Realm"
                     placement="right"
-                    bg="#111827"
+                    bg="gray.900"
                     color="white"
                     borderRadius="md"
-                    border="1px solid #374151"
+                    border="1px solid"
+                    borderColor="gray.700"
                     hasArrow
                 >
                     <a

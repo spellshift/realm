@@ -100,6 +100,9 @@ export interface VirtualizedTableProps<TData, TResponse = unknown> {
     /** Estimated height of each row in pixels */
     estimateRowSize?: number;
 
+    /** Measure each row's real height (for rows of varying height). Always on when `expandable` is set. */
+    dynamicRowHeight?: boolean;
+
     /** Number of extra rows to render outside viewport */
     overscan?: number;
 

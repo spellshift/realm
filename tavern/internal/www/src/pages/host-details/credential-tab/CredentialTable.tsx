@@ -86,7 +86,7 @@ const CredentialTable = ({ hostId, data, showLastModified = false }: CredentialT
                 width: "minmax(120px,1fr)",
                 render: (cred: CredentialNode) => (
                     <Tooltip label={cred.principal} isDisabled={!cred.principal}>
-                        <div className="truncate text-sm text-gray-600">
+                        <div className="truncate text-sm text-gray-300">
                             {cred.principal || "-"}
                         </div>
                     </Tooltip>

@@ -143,7 +143,7 @@ export function useTagSummaryColumns(): ColumnDef<TagRow>[] {
             },
             cell: (info) => {
                 const val = info.getValue() as string | null;
-                if (!val) return <span className="text-gray-400">Never</span>;
+                if (!val) return <span className="text-gray-300">Never</span>;
                 return <span>{formatDistance(new Date(val), new Date(), { addSuffix: true })}</span>;
             },
         },

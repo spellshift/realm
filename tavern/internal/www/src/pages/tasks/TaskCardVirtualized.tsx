@@ -11,8 +11,8 @@ interface TaskCardVirtualizedProps {
 
 const TaskCardSkeleton: FC = () => {
     return (
-        <div className="rounded-lg shadow border-gray-200 border-2 animate-pulse">
-            <div className="flex flex-row gap-4 items-center p-4 bg-gray-100 h-16">
+        <div className="rounded-lg shadow border-gray-700 border-2 animate-pulse">
+            <div className="flex flex-row gap-4 items-center p-4 bg-gray-800 h-16">
             </div>
             <div className="h-60">
             </div>

@@ -96,7 +96,7 @@ const HostSubscriptionButton = ({ hostId }: HostSubscriptionButtonProps) => {
     };
 
     const subscribedStyle = "bg-green-600 text-white hover:bg-green-700";
-    const unsubscribedStyle = "text-gray-900 ring-1 ring-gray-500 hover:bg-gray-100";
+    const unsubscribedStyle = "text-gray-100 ring-1 ring-gray-500 hover:bg-gray-700";
 
     return (
         <Tooltip label={isSubscribed ? "Unsubscribe from host" : "Subscribe to host"} bg="white" color="black" hasArrow>

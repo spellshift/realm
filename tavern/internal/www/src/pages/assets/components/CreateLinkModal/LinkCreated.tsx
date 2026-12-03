@@ -8,9 +8,9 @@ interface LinkCreatedProps {
 
 const LinkCreated = ({ createdLink, close }: LinkCreatedProps) => (
     <div className="flex flex-col gap-4">
-        <h4 className="font-medium text-gray-900">Link Created</h4>
+        <h4 className="font-medium text-gray-100">Link Created</h4>
         <div className="flex flex-col gap-2">
-            <p className="text-sm text-gray-700 break-all select-all">
+            <p className="text-sm text-gray-300 break-all select-all">
                 {createdLink}
             </p>
         </div>
