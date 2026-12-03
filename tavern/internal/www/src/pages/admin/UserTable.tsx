@@ -79,8 +79,8 @@ const UserTable = ({ userIds, currentUser, hasMore = false, onLoadMore }: UserTa
                         {!user?.isActivated && (
                             <Button
                                 disabled={isDisabled}
-                                buttonVariant="outline"
-                                buttonStyle={{ color: "gray", size: "sm" }}
+                                buttonVariant="ghost"
+                                buttonStyle={{ color: "green", size: "sm" }}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     submitUpdateUser({ id: parseInt(user.id), activated: true, admin: false });
@@ -92,7 +92,7 @@ const UserTable = ({ userIds, currentUser, hasMore = false, onLoadMore }: UserTa
                         {user?.isActivated && (
                             <Button
                                 disabled={isDisabled}
-                                buttonVariant="outline"
+                                buttonVariant="ghost"
                                 buttonStyle={{ color: "red", size: "sm" }}
                                 onClick={(e) => {
                                     e.stopPropagation();
@@ -105,7 +105,7 @@ const UserTable = ({ userIds, currentUser, hasMore = false, onLoadMore }: UserTa
                         {user?.isActivated && !user?.isAdmin && (
                             <Button
                                 disabled={isDisabled}
-                                buttonVariant="outline"
+                                buttonVariant="ghost"
                                 buttonStyle={{ color: "purple", size: "sm" }}
                                 onClick={(e) => {
                                     e.stopPropagation();
@@ -118,7 +118,7 @@ const UserTable = ({ userIds, currentUser, hasMore = false, onLoadMore }: UserTa
                         {user?.isActivated && user?.isAdmin && (
                             <Button
                                 disabled={isDisabled}
-                                buttonVariant="outline"
+                                buttonVariant="ghost"
                                 buttonStyle={{ color: "red", size: "sm" }}
                                 onClick={(e) => {
                                     e.stopPropagation();

@@ -21,14 +21,14 @@ interface TaskCardType {
 }
 
 const taskTabClassName = ({ selected }: { selected: boolean }) =>
-    `flex flex-row gap-1 items-center py-2 px-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-400 bg-gray-800 ${selected ? 'text-gray-100 bg-gray-900 rounded border-t-2 border-gray-400' : ''}`;
+    `flex flex-row gap-1 items-center py-2 px-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-400 border-t-2 border-l-2 border-r-2 border-gray-800 rounded-t-lg hover:border-t-purple-600 ${selected ? 'text-gray-100 border-t-gray-400' : 'border-t-gray-700'}`;
 
 const TaskCard: FC<TaskCardType> = ({ task }) => {
     const defaultOpenTabIndex = task?.error || task?.screenshots?.totalCount > 0 ? 3 : 2;
 
     return (
         <div className="rounded-lg shadow border-gray-700 border-2 w-full text-gray-200">
-            <div className="flex flex-row gap-4 px-4 py-4 bg-gray-800 w-full">
+            <div className="flex flex-row gap-4 px-4 py-4  w-full">
                 <TaskStatusField task={task} />
                 <div className="flex flex-col gap-2 w-full">
                     <div className="flex flex-row gap-4 justify-between items-center w-full">

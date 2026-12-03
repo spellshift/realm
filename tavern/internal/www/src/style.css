@@ -44,11 +44,11 @@ code {
   }
 
   .external-link {
-    @apply text-gray-600 font-semibold underline break-all;
+    @apply text-purple-300 font-semibold underline break-all;
   }
 
   .external-link:hover {
-    @apply text-purple-900 cursor-pointer;
+    @apply text-purple-200 cursor-pointer;
   }
 }
 

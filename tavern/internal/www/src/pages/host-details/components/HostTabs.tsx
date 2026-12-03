@@ -3,17 +3,17 @@ import { useHost } from "../../../context/HostContext";
 import { ArrowUpDownIcon, FileCheckIcon, KeyRoundIcon, ListVideo, TerminalIcon, Shell, Images } from "lucide-react";
 
 const tabClass = ({ selected }: { selected: boolean }) =>
-    `p-4 flex flex-row gap-1 items-center border-t-2 border-l-2 border-r-2 rounded-t-lg focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-gray-800 ${
+    `p-4 flex flex-row gap-1 items-center border-t-2 border-l-2 border-r-2 border-gray-800 rounded-t-lg focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-gray-800 ${
         selected
             ? "border-t-purple-600 border-l-transparent border-r-transparent bg-gray-900 text-purple-600 hover:bg-gray-800"
-            : "border-transparent hover:bg-gray-700 hover:border-t-purple-600"
+            : "border-t-gray-600 hover:bg-gray-700 hover:border-t-purple-600"
     }`;
 
 const HostTabs = () => {
     const { data: host, taskCount, totalShellCount, activeShellCount, totalPortalCount, activePortalCount } = useHost();
 
     return (
-        <TabList className="flex flex-row border-gray-700 w-full bg-gray-800 text-gray-200">
+        <TabList className="flex flex-row w-full text-gray-200">
             <Tab className={tabClass}>
                 <ArrowUpDownIcon className="w-4 h-4" />
                 <div>

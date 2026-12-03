@@ -26,6 +26,30 @@ const theme = extendTheme({
   config: { initialColorMode: "dark", useSystemColorMode: false },
   styles: { global: { body: { bg: "gray.900" } } },
   colors: { gray, red, orange, yellow, green, teal, blue, cyan, purple, pink },
+  components: {
+    Alert: {
+      variants: {
+        solid: (props: { colorScheme?: string }) => {
+          const c = props.colorScheme || "blue";
+          return {
+            container: {
+              bg: `${c}.700`,
+              color: "white",
+            },
+          };
+        },
+      },
+    },
+    Switch: {
+      baseStyle: {
+        track: {
+          _focusVisible: {
+            boxShadow: "0 0 0 2px #7429C6",
+          },
+        },
+      },
+    },
+  },
 });
 
 export default theme;

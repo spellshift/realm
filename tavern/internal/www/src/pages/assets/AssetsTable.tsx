@@ -135,7 +135,7 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
                         {isAgent ? (
                             <Tooltip label="Built agent artifact">
                                 <div className="shrink-0" data-testid="agent-bug-icon">
-                                    <BugAntIcon className="w-4 h-4 text-black" />
+                                    <BugAntIcon className="w-4 h-4 text-gray-300" />
                                 </div>
                             </Tooltip>
                         ) : hasTomes ? (
