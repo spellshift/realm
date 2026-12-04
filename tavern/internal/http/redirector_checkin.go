@@ -52,13 +52,24 @@ func NewRedirectorCheckinHandler(client *ent.Client, ca *x509.Certificate) http.
 			rejectRedirectorAuth(w, ctx, "redirector.checkin_denied", http.StatusUnauthorized, "invalid credentials", "unknown_redirector", "redirector_identifier", id)
 			return
 		}
+		// Read enabled after the heartbeat write so a concurrent admin toggle
+		// is reflected in this response.
+		row, err := client.Redirector.Query().Where(redirector.Identifier(id)).Only(ctx)
+		if err != nil {
+			redirectorAuthLog.ErrorContext(ctx, "redirector check-in failed", "error", err, "redirector_identifier", id)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
 		checkinCtx := logging.WithActor(ctx, logging.Actor{
 			Kind:       logging.ActorRedirector,
 			Name:       id,
 			AuthMethod: "mtls",
 		})
 		redirectorAuthLog.DebugContext(checkinCtx, "redirector check-in succeeded", "redirector_identifier", id)
-		w.WriteHeader(http.StatusNoContent)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(struct {
+			Enabled bool `json:"enabled"`
+		}{row.Enabled})
 	}
 }
 
