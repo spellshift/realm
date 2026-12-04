@@ -20,7 +20,7 @@ func TestGetPrivKeyED25519(t *testing.T) {
 		t.Helper()
 		path := filepath.Join(t.TempDir(), "secrets.yaml")
 		if content != nil {
-			require.NoError(t, os.WriteFile(path, content, 0644))
+			require.NoError(t, os.WriteFile(path, content, 0600))
 		}
 		sm, err := secrets.NewDebugFileSecrets(path)
 		require.NoError(t, err)
