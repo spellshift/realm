@@ -46,26 +46,29 @@ fn init_crypto() {
         log::warn!("IMIX_SERVER_PUBKEY not set — using fallback key (no encrypted C2 will work)");
     }
 
-    let rotation_interval = std::env::var("IMIX_KEY_ROTATION_INTERVAL")
+    let rotation_secs = std::env::var("IMIX_KEY_ROTATION_INTERVAL")
         .ok()
-        .or_else(|| option_env!("IMIX_KEY_ROTATION_INTERVAL").map(|s| s.to_string()));
+        .and_then(|s| parse_rotation_interval_secs("runtime", &s))
+        .or_else(|| {
+            option_env!("IMIX_KEY_ROTATION_INTERVAL")
+                .and_then(|s| parse_rotation_interval_secs("compile-time", s))
+        });
 
-    if let Some(interval_str) = rotation_interval {
-        let trimmed = interval_str.trim();
-        match trimmed.parse::<u64>() {
-            Ok(secs) => {
-                pb::xchacha::set_key_rotation_interval(Duration::from_secs(secs));
-                #[cfg(feature = "print_debug")]
-                log::info!("Key rotation interval configured: {secs}s");
-            }
-            Err(_e) => {
-                #[cfg(feature = "print_debug")]
-                log::warn!(
-                    "Invalid IMIX_KEY_ROTATION_INTERVAL '{}': {} — using default (86400s)",
-                    trimmed,
-                    _e
-                );
-            }
+    if let Some(secs) = rotation_secs {
+        pb::xchacha::set_key_rotation_interval(Duration::from_secs(secs));
+        #[cfg(feature = "print_debug")]
+        log::info!("Key rotation interval configured: {secs}s");
+    }
+}
+
+fn parse_rotation_interval_secs(source: &str, raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    match trimmed.parse::<u64>() {
+        Ok(secs) => Some(secs),
+        Err(_e) => {
+            #[cfg(feature = "print_debug")]
+            log::warn!("Invalid {source} IMIX_KEY_ROTATION_INTERVAL '{trimmed}': {_e}");
+            None
         }
     }
 }
