@@ -10,6 +10,7 @@ use std::{
     marker::PhantomData,
     num::NonZeroUsize,
     sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
 };
 use tonic::{
     codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder},
@@ -35,6 +36,78 @@ pub fn set_server_pubkey(key: [u8; 32]) {
 
 fn get_server_pubkey() -> [u8; 32] {
     *SERVER_PUBKEY_OVERRIDE.get().unwrap_or(&DEFAULT_PUBKEY)
+}
+
+// ------------
+
+/// Default client key rotation interval: 24 hours.
+pub const DEFAULT_KEY_ROTATION_INTERVAL: Duration = Duration::from_secs(86400);
+
+/// Override set by imix at runtime via `set_key_rotation_interval`. If not set,
+/// `DEFAULT_KEY_ROTATION_INTERVAL` is used.
+static KEY_ROTATION_INTERVAL_OVERRIDE: OnceLock<Duration> = OnceLock::new();
+
+/// Called by imix early in startup to configure the client key rotation interval.
+/// Subsequent calls are no-ops.
+pub fn set_key_rotation_interval(interval: Duration) {
+    let _ = KEY_ROTATION_INTERVAL_OVERRIDE.set(interval);
+}
+
+fn get_key_rotation_interval() -> Duration {
+    *KEY_ROTATION_INTERVAL_OVERRIDE
+        .get()
+        .unwrap_or(&DEFAULT_KEY_ROTATION_INTERVAL)
+}
+
+struct ActiveKey {
+    pub_key: [u8; 32],
+    shared_secret: [u8; 32],
+    server_pubkey: [u8; 32],
+    created_at: Instant,
+}
+
+fn active_key() -> &'static Mutex<Option<ActiveKey>> {
+    static ACTIVE_KEY: OnceLock<Mutex<Option<ActiveKey>>> = OnceLock::new();
+    ACTIVE_KEY.get_or_init(|| Mutex::new(None))
+}
+
+fn generate_keypair(server_pubkey: [u8; 32]) -> ([u8; 32], [u8; 32]) {
+    let server_public = PublicKey::from(server_pubkey);
+    let rng = rand_chacha::ChaCha20Rng::from_entropy();
+    let client_secret = EphemeralSecret::random_from_rng(rng);
+    let client_public = PublicKey::from(&client_secret);
+    let shared_secret = client_secret.diffie_hellman(&server_public);
+    (*client_public.as_bytes(), *shared_secret.as_bytes())
+}
+
+fn get_or_rotate_active_key() -> ([u8; 32], [u8; 32]) {
+    let interval = get_key_rotation_interval();
+    let server_pubkey = get_server_pubkey();
+
+    if interval.is_zero() {
+        let (pub_key, shared_secret) = generate_keypair(server_pubkey);
+        add_key_history(pub_key, shared_secret);
+        return (pub_key, shared_secret);
+    }
+
+    let mut guard = active_key().lock().unwrap(); // Mutex's must unwrap
+
+    if let Some(active) = guard.as_ref() {
+        if active.created_at.elapsed() < interval && active.server_pubkey == server_pubkey {
+            return (active.pub_key, active.shared_secret);
+        }
+    }
+
+    let (pub_key, shared_secret) = generate_keypair(server_pubkey);
+    add_key_history(pub_key, shared_secret);
+    *guard = Some(ActiveKey {
+        pub_key,
+        shared_secret,
+        server_pubkey,
+        created_at: Instant::now(),
+    });
+
+    (pub_key, shared_secret)
 }
 
 // ------------
@@ -66,21 +139,10 @@ fn get_key(pub_key: [u8; 32]) -> Result<[u8; 32]> {
 }
 
 fn encrypt_impl(pt_vec: Vec<u8>) -> Result<Vec<u8>> {
-    let server_public: PublicKey = PublicKey::from(get_server_pubkey());
-
-    // Generate ephemeral keys
-    let rng = rand_chacha::ChaCha20Rng::from_entropy();
-    let client_secret = EphemeralSecret::random_from_rng(rng);
-    let client_public = PublicKey::from(&client_secret);
-
-    // Generate shared secret
-    let shared_secret = client_secret.diffie_hellman(&server_public);
-    add_key_history(*client_public.as_bytes(), *shared_secret.as_bytes());
+    let (client_pub_key, shared_secret) = get_or_rotate_active_key();
 
     // Generate nonce and cipher
-    let cipher = chacha20poly1305::XChaCha20Poly1305::new(GenericArray::from_slice(
-        shared_secret.as_bytes(),
-    ));
+    let cipher = chacha20poly1305::XChaCha20Poly1305::new(GenericArray::from_slice(&shared_secret));
     let nonce = chacha20poly1305::XChaCha20Poly1305::generate_nonce(&mut OsRng);
 
     // Encrypt data
@@ -98,7 +160,7 @@ fn encrypt_impl(pt_vec: Vec<u8>) -> Result<Vec<u8>> {
 
     // Build result: pubkey + nonce + ciphertext
     let mut result = Vec::new();
-    result.extend_from_slice(client_public.as_bytes());
+    result.extend_from_slice(&client_pub_key);
     result.extend_from_slice(nonce.as_slice());
     result.extend_from_slice(&ciphertext);
 
