@@ -147,6 +147,10 @@ func (csvc *CryptoSvc) getAEAD(client_pub_key_bytes []byte) (cipher.AEAD, error)
 		}
 	}
 
+	if csvc.priv_key == nil {
+		return nil, errors.New("server private key is not configured")
+	}
+
 	derived_key := csvc.generate_shared_key(client_pub_key_bytes)
 	aead, err := chacha20poly1305.NewX(derived_key)
 	if err != nil {
