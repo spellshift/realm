@@ -2,6 +2,7 @@ package cryptocodec
 
 import (
 	"bytes"
+	"crypto/cipher"
 	"crypto/ecdh"
 	"crypto/rand"
 	"errors"
@@ -117,13 +118,46 @@ func (s StreamDecryptCodec) Name() string {
 
 type CryptoSvc struct {
 	// Aead cipher.AEAD
-	priv_key *ecdh.PrivateKey
+	priv_key  *ecdh.PrivateKey
+	aeadCache *lru.Cache[[32]byte, cipher.AEAD]
 }
 
 func NewCryptoSvc(priv_key *ecdh.PrivateKey) CryptoSvc {
-	return CryptoSvc{
-		priv_key: priv_key,
+	aeadCache, err := lru.New[[32]byte, cipher.AEAD](LRUCACHE_SIZE)
+	if err != nil {
+		log.Error("failed to create AEAD LRU cache", "error", err)
 	}
+	return CryptoSvc{
+		priv_key:  priv_key,
+		aeadCache: aeadCache,
+	}
+}
+
+func (csvc *CryptoSvc) getAEAD(client_pub_key_bytes []byte) (cipher.AEAD, error) {
+	if len(client_pub_key_bytes) != x25519.Size {
+		return nil, fmt.Errorf("invalid client public key length: %d", len(client_pub_key_bytes))
+	}
+
+	var cacheKey [32]byte
+	copy(cacheKey[:], client_pub_key_bytes)
+
+	if csvc.aeadCache != nil {
+		if aead, ok := csvc.aeadCache.Get(cacheKey); ok {
+			return aead, nil
+		}
+	}
+
+	derived_key := csvc.generate_shared_key(client_pub_key_bytes)
+	aead, err := chacha20poly1305.NewX(derived_key)
+	if err != nil {
+		return nil, err
+	}
+
+	if csvc.aeadCache != nil {
+		csvc.aeadCache.Add(cacheKey, aead)
+	}
+
+	return aead, nil
 }
 
 func (csvc *CryptoSvc) generate_shared_key(client_pub_key_bytes []byte) []byte {
@@ -166,10 +200,7 @@ func (csvc *CryptoSvc) Decrypt(in_arr []byte) ([]byte, []byte) {
 	}
 	session_pub_keys.Store(ids.Id, client_pub_key_bytes)
 
-	// Generate shared secret
-	derived_key := csvc.generate_shared_key(client_pub_key_bytes)
-
-	aead, err := chacha20poly1305.NewX(derived_key)
+	aead, err := csvc.getAEAD(client_pub_key_bytes)
 	if err != nil {
 		log.Debug("failed to initialize xchacha20-poly1305 cipher", "error", err)
 		return FAILURE_BYTES, FAILURE_BYTES
@@ -251,9 +282,7 @@ func (csvc *CryptoSvc) Encrypt(in_arr []byte) []byte {
 		return FAILURE_BYTES
 	}
 
-	// Generate shared secret
-	shared_key := csvc.generate_shared_key(client_pub_key_bytes)
-	aead, err := chacha20poly1305.NewX(shared_key)
+	aead, err := csvc.getAEAD(client_pub_key_bytes)
 	if err != nil {
 		log.Error("failed to initialize xchacha20-poly1305 cipher", "error", err)
 		return FAILURE_BYTES
