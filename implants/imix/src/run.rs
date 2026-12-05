@@ -51,18 +51,19 @@ fn init_crypto() {
         .or_else(|| option_env!("IMIX_KEY_ROTATION_INTERVAL").map(|s| s.to_string()));
 
     if let Some(interval_str) = rotation_interval {
-        match interval_str.trim().parse::<u64>() {
+        let trimmed = interval_str.trim();
+        match trimmed.parse::<u64>() {
             Ok(secs) => {
                 pb::xchacha::set_key_rotation_interval(Duration::from_secs(secs));
                 #[cfg(feature = "print_debug")]
                 log::info!("Key rotation interval configured: {secs}s");
             }
-            Err(e) => {
+            Err(_e) => {
                 #[cfg(feature = "print_debug")]
                 log::warn!(
                     "Invalid IMIX_KEY_ROTATION_INTERVAL '{}': {} — using default (86400s)",
-                    interval_str,
-                    e
+                    trimmed,
+                    _e
                 );
             }
         }

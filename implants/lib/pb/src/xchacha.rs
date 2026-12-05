@@ -40,15 +40,10 @@ fn get_server_pubkey() -> [u8; 32] {
 
 // ------------
 
-/// Default client key rotation interval: 24 hours.
 pub const DEFAULT_KEY_ROTATION_INTERVAL: Duration = Duration::from_secs(86400);
 
-/// Override set by imix at runtime via `set_key_rotation_interval`. If not set,
-/// `DEFAULT_KEY_ROTATION_INTERVAL` is used.
 static KEY_ROTATION_INTERVAL_OVERRIDE: OnceLock<Duration> = OnceLock::new();
 
-/// Called by imix early in startup to configure the client key rotation interval.
-/// Subsequent calls are no-ops.
 pub fn set_key_rotation_interval(interval: Duration) {
     let _ = KEY_ROTATION_INTERVAL_OVERRIDE.set(interval);
 }
@@ -82,15 +77,16 @@ fn generate_keypair(server_pubkey: [u8; 32]) -> ([u8; 32], [u8; 32]) {
 
 fn get_or_rotate_active_key() -> ([u8; 32], [u8; 32]) {
     let interval = get_key_rotation_interval();
-    let server_pubkey = get_server_pubkey();
 
     if interval.is_zero() {
-        let (pub_key, shared_secret) = generate_keypair(server_pubkey);
+        let (pub_key, shared_secret) = generate_keypair(get_server_pubkey());
         add_key_history(pub_key, shared_secret);
         return (pub_key, shared_secret);
     }
 
-    let mut guard = active_key().lock().unwrap(); // Mutex's must unwrap
+    let mut guard = active_key().lock().unwrap_or_else(|e| e.into_inner());
+
+    let server_pubkey = get_server_pubkey();
 
     if let Some(active) = guard.as_ref() {
         if active.created_at.elapsed() < interval && active.server_pubkey == server_pubkey {

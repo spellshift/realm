@@ -1,6 +1,7 @@
 package e2e_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -24,13 +25,12 @@ import (
 )
 
 const claimTasksMethod = "/c2.C2/ClaimTasks"
+const rawCodecName = "raw-e2e-keyrot"
 
 func init() {
 	encoding.RegisterCodec(rawTestCodec{})
 }
 
-// rawTestCodec passes through raw bytes without marshaling/unmarshaling, matching
-// the wire format used between Imix and Tavern's gRPC transport.
 type rawTestCodec struct{}
 
 func (rawTestCodec) Marshal(v any) ([]byte, error) {
@@ -49,13 +49,14 @@ func (rawTestCodec) Unmarshal(data []byte, v any) error {
 }
 
 func (rawTestCodec) Name() string {
-	return "raw"
+	return rawCodecName
 }
 
 type capturedFrame struct {
 	pubKey [32]byte
 	nonce  [24]byte
 	at     time.Time
+	respOK bool
 }
 
 type frameCapture struct {
@@ -63,9 +64,9 @@ type frameCapture struct {
 	frames []capturedFrame
 }
 
-func (c *frameCapture) add(data []byte) {
+func (c *frameCapture) add(data []byte) int {
 	if len(data) < 32+24 {
-		return
+		return -1
 	}
 	var f capturedFrame
 	copy(f.pubKey[:], data[0:32])
@@ -73,7 +74,23 @@ func (c *frameCapture) add(data []byte) {
 	f.at = time.Now()
 	c.mu.Lock()
 	c.frames = append(c.frames, f)
+	idx := len(c.frames) - 1
 	c.mu.Unlock()
+	return idx
+}
+
+func (c *frameCapture) pubKeyAt(idx int) [32]byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.frames[idx].pubKey
+}
+
+func (c *frameCapture) markResponseOK(idx int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if idx >= 0 && idx < len(c.frames) {
+		c.frames[idx].respOK = true
+	}
 }
 
 func (c *frameCapture) snapshot() []capturedFrame {
@@ -84,9 +101,6 @@ func (c *frameCapture) snapshot() []capturedFrame {
 	return out
 }
 
-// startInterceptingProxy stands up a transparent raw gRPC proxy between Imix and Tavern.
-// Every client->upstream frame on claimTasksMethod is captured before being forwarded
-// unchanged, mirroring the pattern used by tavern/internal/redirectors/grpc.
 func startInterceptingProxy(t *testing.T, upstreamAddr string, capture *frameCapture) (addr string, stop func()) {
 	t.Helper()
 
@@ -95,7 +109,7 @@ func startInterceptingProxy(t *testing.T, upstreamAddr string, capture *frameCap
 
 	upstreamConn, err := grpc.NewClient(upstreamAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithDefaultCallOptions(grpc.CallContentSubtype("raw")),
+		grpc.WithDefaultCallOptions(grpc.CallContentSubtype(rawCodecName)),
 	)
 	require.NoError(t, err)
 
@@ -109,14 +123,15 @@ func startInterceptingProxy(t *testing.T, upstreamAddr string, capture *frameCap
 			StreamName:    fullMethodName,
 			ServerStreams: true,
 			ClientStreams: true,
-		}, fullMethodName, grpc.CallContentSubtype("raw"))
+		}, fullMethodName, grpc.CallContentSubtype(rawCodecName))
 		if err != nil {
 			return status.Errorf(codes.Internal, "failed to open upstream stream: %v", err)
 		}
 
+		reqIndexCh := make(chan int, 1)
 		errChan := make(chan error, 2)
-		go proxyClientToUpstream(ss, cs, errChan, fullMethodName, capture)
-		go proxyUpstreamToClient(cs, ss, errChan)
+		go proxyClientToUpstream(ss, cs, errChan, fullMethodName, capture, reqIndexCh)
+		go proxyUpstreamToClient(cs, ss, errChan, fullMethodName, capture, reqIndexCh)
 
 		err = <-errChan
 		if err == io.EOF {
@@ -130,7 +145,7 @@ func startInterceptingProxy(t *testing.T, upstreamAddr string, capture *frameCap
 
 	s := grpc.NewServer(
 		grpc.UnknownServiceHandler(handler),
-		grpc.ForceServerCodec(encoding.GetCodec("raw")),
+		grpc.ForceServerCodec(encoding.GetCodec(rawCodecName)),
 	)
 
 	go func() {
@@ -143,7 +158,7 @@ func startInterceptingProxy(t *testing.T, upstreamAddr string, capture *frameCap
 	}
 }
 
-func proxyClientToUpstream(from grpc.ServerStream, to grpc.ClientStream, errChan chan<- error, method string, capture *frameCapture) {
+func proxyClientToUpstream(from grpc.ServerStream, to grpc.ClientStream, errChan chan<- error, method string, capture *frameCapture, reqIndexCh chan<- int) {
 	for {
 		var msg []byte
 		if err := from.RecvMsg(&msg); err != nil {
@@ -157,7 +172,8 @@ func proxyClientToUpstream(from grpc.ServerStream, to grpc.ClientStream, errChan
 		}
 
 		if method == claimTasksMethod {
-			capture.add(msg)
+			idx := capture.add(msg)
+			reqIndexCh <- idx
 		}
 
 		if err := to.SendMsg(msg); err != nil {
@@ -167,7 +183,7 @@ func proxyClientToUpstream(from grpc.ServerStream, to grpc.ClientStream, errChan
 	}
 }
 
-func proxyUpstreamToClient(from grpc.ClientStream, to grpc.ServerStream, errChan chan<- error) {
+func proxyUpstreamToClient(from grpc.ClientStream, to grpc.ServerStream, errChan chan<- error, method string, capture *frameCapture, reqIndexCh <-chan int) {
 	for {
 		var msg []byte
 		if err := from.RecvMsg(&msg); err != nil {
@@ -178,6 +194,17 @@ func proxyUpstreamToClient(from grpc.ClientStream, to grpc.ServerStream, errChan
 			errChan <- err
 			return
 		}
+
+		if method == claimTasksMethod && len(msg) >= 32 {
+			idx := <-reqIndexCh
+			if idx >= 0 {
+				reqPubKey := capture.pubKeyAt(idx)
+				if bytes.Equal(msg[0:32], reqPubKey[:]) {
+					capture.markResponseOK(idx)
+				}
+			}
+		}
+
 		if err := to.SendMsg(msg); err != nil {
 			errChan <- err
 			return
@@ -206,6 +233,13 @@ func requireDistinctNonces(t *testing.T, frames []capturedFrame) {
 	}
 }
 
+func requireAllResponsesOK(t *testing.T, frames []capturedFrame) {
+	t.Helper()
+	for i, f := range frames {
+		require.True(t, f.respOK, "expected Tavern to successfully respond to request %d under its active key", i)
+	}
+}
+
 func waitForBeaconCountAtLeast(t *testing.T, tavernURL string, want int, timeout time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -228,13 +262,112 @@ func waitForBeaconCountAtLeast(t *testing.T, tavernURL string, want int, timeout
 	t.Fatalf("timed out waiting for at least %d beacon(s) to register", want)
 }
 
+// waitForRotationWindow polls until at least minGroups pubkey groups exist and the
+// second group has at least minSecondGroupConfirmed frames with a confirmed (echoed,
+// error-free) Tavern response, proving post-rotation requests actually succeeded.
+func waitForRotationWindow(t *testing.T, capture *frameCapture, minGroups, minSecondGroupConfirmed int, timeout time.Duration) []capturedFrame {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		frames := capture.snapshot()
+		groups := groupFramesByPubKey(frames)
+		if len(groups) >= minGroups {
+			confirmed := 0
+			for _, f := range groups[1] {
+				if f.respOK {
+					confirmed++
+				}
+			}
+			if confirmed >= minSecondGroupConfirmed {
+				return frames
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for rotation window: groups=%d", len(groupFramesByPubKey(capture.snapshot())))
+	return nil
+}
+
+// waitForConfirmedFrames polls until at least minFrames have been captured and the
+// leading minFrames of them all have a confirmed Tavern response.
+func waitForConfirmedFrames(t *testing.T, capture *frameCapture, minFrames int, timeout time.Duration) []capturedFrame {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		frames := capture.snapshot()
+		if len(frames) >= minFrames {
+			allOK := true
+			for _, f := range frames[:minFrames] {
+				if !f.respOK {
+					allOK = false
+					break
+				}
+			}
+			if allOK {
+				return frames[:minFrames]
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %d confirmed frames, got %d", minFrames, len(capture.snapshot()))
+	return nil
+}
+
+// killAndWait kills the process exactly once and reaps it, so Wait() always runs
+// after Kill() and logs are only read once the process is fully stopped.
+type killAndWaiter struct {
+	cmd  *exec.Cmd
+	once sync.Once
+}
+
+func (k *killAndWaiter) stop() {
+	k.once.Do(func() {
+		if k.cmd.Process != nil {
+			_ = k.cmd.Process.Kill()
+		}
+		_ = k.cmd.Wait()
+	})
+}
+
+func waitForHTTPStatusPubkey(t *testing.T, tavernURL string, tavernLog *fmtStringerBuf, timeout time.Duration) string {
+	t.Helper()
+	client := &http.Client{Timeout: 2 * time.Second}
+	var pubkey string
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		resp, err := client.Get(tavernURL + "/status")
+		if err == nil {
+			if resp.StatusCode == http.StatusOK {
+				var statusResp struct {
+					Pubkey string `json:"Pubkey"`
+				}
+				if decErr := json.NewDecoder(resp.Body).Decode(&statusResp); decErr == nil && statusResp.Pubkey != "" {
+					pubkey = statusResp.Pubkey
+					resp.Body.Close()
+					break
+				}
+			}
+			resp.Body.Close()
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	require.NotEmpty(t, pubkey, "Tavern failed to start or return pubkey. Logs:\n%s", tavernLog.String())
+	return pubkey
+}
+
+func imixTargetDir(repoRoot string) string {
+	if d := os.Getenv("CARGO_TARGET_DIR"); d != "" {
+		return d
+	}
+	return filepath.Join(repoRoot, "implants", "target")
+}
+
 func TestKeyRotationE2E(t *testing.T) {
 	repoRoot, err := filepath.Abs("../..")
 	require.NoError(t, err)
 
 	tmpDir := t.TempDir()
 
-	// Build a fresh Tavern binary.
 	tavernBin := filepath.Join(tmpDir, "tavern_e2e_bin")
 	t.Log("Building Tavern binary...")
 	tavernBuildCmd := exec.Command("go", "build", "-o", tavernBin, "./tavern")
@@ -243,17 +376,14 @@ func TestKeyRotationE2E(t *testing.T) {
 		t.Fatalf("failed to build tavern: %s", string(out))
 	}
 
-	// Build a fresh Imix binary (cargo decides what needs recompiling, but the
-	// build is never skipped so the binary always reflects current source).
 	t.Log("Building imix binary...")
 	imixBuildCmd := exec.Command("cargo", "build", "--bin", "imix", "--manifest-path", filepath.Join(repoRoot, "implants", "imix", "Cargo.toml"))
 	imixBuildCmd.Dir = repoRoot
 	if out, err := imixBuildCmd.CombinedOutput(); err != nil {
 		t.Fatalf("failed to build imix: %s", string(out))
 	}
-	imixBin := filepath.Join(repoRoot, "implants", "target", "debug", "imix")
+	imixBin := filepath.Join(imixTargetDir(repoRoot), "debug", "imix")
 
-	// Start PubSub emulator + Tavern.
 	psServer := pstest.NewServer()
 	defer psServer.Close()
 
@@ -278,35 +408,18 @@ func TestKeyRotationE2E(t *testing.T) {
 	tavernCmd.Stderr = &tavernLog
 
 	require.NoError(t, tavernCmd.Start())
-	defer func() {
-		if tavernCmd.Process != nil {
-			_ = tavernCmd.Process.Kill()
-		}
-	}()
+	tavernProc := &killAndWaiter{cmd: tavernCmd}
+	defer tavernProc.stop()
 
-	var pubkey string
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := http.Get(tavernURL + "/status")
-		if err == nil && resp.StatusCode == http.StatusOK {
-			var statusResp struct {
-				Pubkey string `json:"Pubkey"`
-			}
-			if err := json.NewDecoder(resp.Body).Decode(&statusResp); err == nil && statusResp.Pubkey != "" {
-				pubkey = statusResp.Pubkey
-				resp.Body.Close()
-				break
-			}
-			resp.Body.Close()
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	require.NotEmpty(t, pubkey, "Tavern failed to start or return pubkey. Logs:\n%s", tavernLog.String())
+	pubkey := waitForHTTPStatusPubkey(t, tavernURL, &tavernLog, 30*time.Second)
 	t.Logf("Tavern started on %s with Pubkey: %s", tavernURL, pubkey)
 
 	beaconsSoFar := 0
 
 	t.Run("ReuseAndRotation", func(t *testing.T) {
+		const rotationInterval = 4 * time.Second
+		const callbackInterval = 1 * time.Second
+
 		capture := &frameCapture{}
 		proxyAddr, stopProxy := startInterceptingProxy(t, tavernAddr, capture)
 		defer stopProxy()
@@ -327,26 +440,18 @@ func TestKeyRotationE2E(t *testing.T) {
 		imixCmd.Stderr = &imixLog
 
 		require.NoError(t, imixCmd.Start())
-		defer func() {
-			if imixCmd.Process != nil {
-				_ = imixCmd.Process.Kill()
-			}
-		}()
+		imixProc := &killAndWaiter{cmd: imixCmd}
+		defer imixProc.stop()
 
 		beaconsSoFar++
 		waitForBeaconCountAtLeast(t, tavernURL, beaconsSoFar, 20*time.Second)
 		t.Log("Beacon registered with Tavern")
 
-		time.Sleep(9 * time.Second)
+		frames := waitForRotationWindow(t, capture, 2, 2, 20*time.Second)
 
-		if imixCmd.Process != nil {
-			_ = imixCmd.Process.Kill()
-		}
+		imixProc.stop()
 
 		require.NotContains(t, imixLog.String(), "Callback failed", "imix reported callback failures. Log:\n%s", imixLog.String())
-
-		frames := capture.snapshot()
-		require.GreaterOrEqual(t, len(frames), 4, "expected multiple captured ClaimTasks frames, got %d. Tavern log:\n%s\nImix log:\n%s", len(frames), tavernLog.String(), imixLog.String())
 
 		groups := groupFramesByPubKey(frames)
 		require.GreaterOrEqual(t, len(groups), 2, "expected key rotation to produce at least 2 pubkey groups, got %d", len(groups))
@@ -354,12 +459,18 @@ func TestKeyRotationE2E(t *testing.T) {
 		firstGroup := groups[0]
 		require.GreaterOrEqual(t, len(firstGroup), 2, "expected multiple requests within first rotation window")
 		requireDistinctNonces(t, firstGroup)
+		requireAllResponsesOK(t, firstGroup)
 
 		secondGroup := groups[1]
+		require.GreaterOrEqual(t, len(secondGroup), 2, "expected multiple requests within second rotation window")
 		require.NotEqual(t, firstGroup[0].pubKey, secondGroup[0].pubKey, "expected a new client pubkey after rotation")
-		if len(secondGroup) >= 2 {
-			requireDistinctNonces(t, secondGroup)
-		}
+		requireDistinctNonces(t, secondGroup)
+		requireAllResponsesOK(t, secondGroup)
+
+		elapsed := secondGroup[0].at.Sub(firstGroup[0].at)
+		const slack = 1500 * time.Millisecond
+		require.GreaterOrEqual(t, elapsed, rotationInterval-slack, "rotation happened too early: elapsed=%s interval=%s", elapsed, rotationInterval)
+		require.LessOrEqual(t, elapsed, rotationInterval+3*callbackInterval+slack, "rotation happened too late: elapsed=%s interval=%s", elapsed, rotationInterval)
 	})
 
 	t.Run("ZeroIntervalPerRequestRotation", func(t *testing.T) {
@@ -383,37 +494,28 @@ func TestKeyRotationE2E(t *testing.T) {
 		imixCmd.Stderr = &imixLog
 
 		require.NoError(t, imixCmd.Start())
-		defer func() {
-			if imixCmd.Process != nil {
-				_ = imixCmd.Process.Kill()
-			}
-		}()
+		imixProc := &killAndWaiter{cmd: imixCmd}
+		defer imixProc.stop()
 
 		beaconsSoFar++
 		waitForBeaconCountAtLeast(t, tavernURL, beaconsSoFar, 20*time.Second)
 		t.Log("Beacon registered with Tavern")
 
-		time.Sleep(6 * time.Second)
+		frames := waitForConfirmedFrames(t, capture, 4, 20*time.Second)
 
-		if imixCmd.Process != nil {
-			_ = imixCmd.Process.Kill()
-		}
+		imixProc.stop()
 
 		require.NotContains(t, imixLog.String(), "Callback failed", "imix reported callback failures. Log:\n%s", imixLog.String())
-
-		frames := capture.snapshot()
-		require.GreaterOrEqual(t, len(frames), 4, "expected multiple captured ClaimTasks frames, got %d. Tavern log:\n%s\nImix log:\n%s", len(frames), tavernLog.String(), imixLog.String())
 
 		seen := make(map[[32]byte]bool)
 		for _, f := range frames {
 			require.False(t, seen[f.pubKey], "expected a distinct client pubkey on every request with zero rotation interval")
 			seen[f.pubKey] = true
 		}
+		requireAllResponsesOK(t, frames)
 	})
 }
 
-// fmtStringerBuf is a minimal concurrent-safe byte buffer used to capture subprocess
-// stdout/stderr for diagnostics on failure.
 type fmtStringerBuf struct {
 	mu  sync.Mutex
 	buf []byte
