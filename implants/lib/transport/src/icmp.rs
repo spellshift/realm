@@ -534,8 +534,9 @@ impl ICMP {
         // Check for chunked response
         let response_data = if let Ok(metadata) = ResponseMetadata::decode(&fetch_response[..]) {
             if metadata.total_chunks > 0 {
+                let total_chunks = conv::validate_response_metadata(&metadata, ICMP_CHUNK_SIZE)?;
                 let mut full = Vec::new();
-                for chunk_idx in 1..=metadata.total_chunks as usize {
+                for chunk_idx in 1..=total_chunks {
                     let fp = FetchPayload {
                         chunk_index: chunk_idx as u32,
                     };
@@ -551,6 +552,19 @@ impl ICMP {
                         .send_recv_blocking(&fetch_chunk_pkt, seq)
                         .with_context(|| format!("ICMP FETCH chunk {} failed", chunk_idx))?;
                     seq = seq.wrapping_add(1);
+                    if chunk_data.is_empty() {
+                        return Err(anyhow!(
+                            "ICMP FETCH chunk {}/{} returned empty payload",
+                            chunk_idx,
+                            total_chunks
+                        ));
+                    }
+                    if full.len().saturating_add(chunk_data.len()) > conv::MAX_DATA_SIZE {
+                        return Err(anyhow!(
+                            "ICMP response exceeds maximum size {} bytes",
+                            conv::MAX_DATA_SIZE
+                        ));
+                    }
                     full.extend_from_slice(&chunk_data);
                 }
                 // Verify reassembled CRC

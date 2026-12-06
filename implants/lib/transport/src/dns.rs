@@ -908,14 +908,22 @@ impl DNS {
         unreachable!("FETCH loop always returns or errors")
     }
 
-    /// Fetch and reassemble a chunked response from server
+    fn min_response_chunk_size(&self) -> usize {
+        match self.record_type {
+            DnsRecordType::TXT => 400,
+            DnsRecordType::AAAA => 128,
+            DnsRecordType::A => 64,
+        }
+    }
+
     async fn fetch_chunked_response(
         &mut self,
         conv_id: &str,
         base_sequence: usize,
         metadata: &ResponseMetadata,
     ) -> Result<Vec<u8>> {
-        let total_chunks = metadata.total_chunks as usize;
+        let total_chunks =
+            conv::validate_response_metadata(metadata, self.min_response_chunk_size())?;
         let expected_crc = metadata.data_crc32;
         let mut full_response = Vec::new();
 
@@ -950,6 +958,21 @@ impl DNS {
                     chunk_idx, total_chunks, conv_id
                 )
             })?;
+            if chunk_data.is_empty() {
+                return Err(anyhow::anyhow!(
+                    "empty response chunk {}/{} for conv_id={}",
+                    chunk_idx,
+                    total_chunks,
+                    conv_id
+                ));
+            }
+            if full_response.len().saturating_add(chunk_data.len()) > MAX_DATA_SIZE {
+                return Err(anyhow::anyhow!(
+                    "chunked response exceeds maximum size {} bytes for conv_id={}",
+                    MAX_DATA_SIZE,
+                    conv_id
+                ));
+            }
             full_response.extend_from_slice(&chunk_data);
         }
 

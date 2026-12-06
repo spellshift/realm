@@ -118,6 +118,36 @@ pub fn parse_status_response(data: &[u8], max_seq: u32) -> Result<(Vec<u32>, Vec
     Ok((acks, nacks))
 }
 
+pub fn validate_response_metadata(
+    metadata: &ResponseMetadata,
+    min_chunk_size: usize,
+) -> Result<usize> {
+    let total_chunks = metadata.total_chunks as usize;
+    if total_chunks == 0 {
+        return Err(anyhow::anyhow!(
+            "invalid response metadata: total_chunks is 0"
+        ));
+    }
+    let chunk_size = metadata.chunk_size as usize;
+    if chunk_size < min_chunk_size {
+        return Err(anyhow::anyhow!(
+            "invalid response metadata: chunk_size {} below minimum {}",
+            chunk_size,
+            min_chunk_size
+        ));
+    }
+    let max_chunks = MAX_DATA_SIZE.div_ceil(chunk_size);
+    if total_chunks > max_chunks {
+        return Err(anyhow::anyhow!(
+            "response total_chunks {} exceeds maximum {} for chunk_size {}",
+            total_chunks,
+            max_chunks,
+            chunk_size
+        ));
+    }
+    Ok(total_chunks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
