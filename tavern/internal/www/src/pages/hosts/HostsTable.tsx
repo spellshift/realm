@@ -27,6 +27,8 @@ export const HostsTable = ({ hostIds, hasMore = false, onLoadMore }: HostsTableP
         navigate(`/hosts/${hostId}`);
     }, [navigate]);
 
+    const getItemHref = useCallback((id: string) => `/hosts/${id}`, []);
+
     const getVariables = useCallback((id: string) => ({ id }), []);
 
     const extractData = useCallback((response: HostDetailQueryResponse): HostNode | null => {
@@ -151,6 +153,7 @@ export const HostsTable = ({ hostIds, hasMore = false, onLoadMore }: HostsTableP
             getVariables={getVariables}
             extractData={extractData}
             onItemClick={handleRowClick}
+            getItemHref={getItemHref}
             hasMore={hasMore}
             onLoadMore={onLoadMore}
             estimateRowSize={80}

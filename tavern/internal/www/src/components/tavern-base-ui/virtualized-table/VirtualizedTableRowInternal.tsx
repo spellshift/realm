@@ -13,6 +13,7 @@ export function VirtualizedTableRowInternal<TData, TResponse>({
     isVisible,
     pollInterval,
     onRowClick,
+    onRowOpenInNewTab,
     minWidth,
     gridTemplateColumns,
     isExpanded,
@@ -59,6 +60,22 @@ export function VirtualizedTableRowInternal<TData, TResponse>({
         onToggleExpand(itemId);
     };
 
+    const handleClick = (e: React.MouseEvent) => {
+        if (onRowOpenInNewTab && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            onRowOpenInNewTab(itemId);
+            return;
+        }
+        onRowClick?.(itemId, itemData);
+    };
+
+    const handleAuxClick = (e: React.MouseEvent) => {
+        if (onRowOpenInNewTab && e.button === 1) {
+            e.preventDefault();
+            onRowOpenInNewTab(itemId);
+        }
+    };
+
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (onRowClick && (e.key === "Enter" || e.key === " ")) {
             e.preventDefault();
@@ -71,7 +88,8 @@ export function VirtualizedTableRowInternal<TData, TResponse>({
             <div
                 className={`${rowClassName} ${onRowClick ? "cursor-pointer focus:outline-none focus:ring-1 focus:ring-inset focus:ring-purple-500" : ""}`}
                 style={{ gridTemplateColumns: fullGridTemplateColumns, minWidth }}
-                onClick={() => onRowClick?.(itemId, itemData)}
+                onClick={handleClick}
+                onAuxClick={handleAuxClick}
                 onKeyDown={handleKeyDown}
                 tabIndex={onRowClick ? 0 : undefined}
                 role={onRowClick ? "button" : undefined}

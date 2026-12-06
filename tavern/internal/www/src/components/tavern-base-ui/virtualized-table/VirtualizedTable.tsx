@@ -12,6 +12,7 @@ export function VirtualizedTable<TData, TResponse = unknown>({
     extractData,
     pollInterval = 5000,
     onItemClick,
+    getItemHref,
     hasMore = false,
     onLoadMore,
     expandable,
@@ -54,6 +55,12 @@ export function VirtualizedTable<TData, TResponse = unknown>({
             onItemClick(itemId, data);
         }
     }, [onItemClick]);
+
+    const handleOpenInNewTab = useCallback((itemId: string) => {
+        if (getItemHref) {
+            window.open(getItemHref(itemId), '_blank', 'noopener,noreferrer');
+        }
+    }, [getItemHref]);
 
     const handleToggleExpand = useCallback((itemId: string) => {
         setExpandedItems(prev => {
@@ -183,6 +190,7 @@ export function VirtualizedTable<TData, TResponse = unknown>({
                                 isVisible={isVisible}
                                 pollInterval={pollInterval}
                                 onRowClick={onItemClick ? handleItemClick : undefined}
+                                onRowOpenInNewTab={getItemHref ? handleOpenInNewTab : undefined}
                                 minWidth={minWidth}
                                 gridTemplateColumns={gridTemplateColumns}
                                 isExpanded={expandedItems.has(itemId)}
