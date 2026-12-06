@@ -226,7 +226,7 @@ fn rotation_interval_cell() -> &'static Mutex<Duration> {
     static CELL: OnceLock<Mutex<Duration>> = OnceLock::new();
     CELL.get_or_init(|| {
         let interval = match std::env::var(ROTATION_INTERVAL_ENV) {
-            Ok(raw) => match raw.parse::<u64>() {
+            Ok(raw) => match raw.trim().parse::<u64>() {
                 Ok(secs) => Duration::from_secs(secs),
                 Err(_) => {
                     eprintln!(
