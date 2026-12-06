@@ -26,6 +26,8 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
         navigate(`/tasks/${questId}`);
     }, [navigate]);
 
+    const getItemHref = useCallback((id: string) => `/tasks/${id}`, []);
+
     const getVariables = useCallback((id: string): GetQuestDetailQueryVariables => {
         const currentTimestamp = new Date();
         const filterQueryTaskFields = constructTaskFilterQuery(filters, currentTimestamp);
@@ -188,6 +190,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             getVariables={getVariables}
             extractData={extractData}
             onItemClick={handleRowClick}
+            getItemHref={getItemHref}
             hasMore={hasMore}
             onLoadMore={onLoadMore}
             estimateRowSize={73}
