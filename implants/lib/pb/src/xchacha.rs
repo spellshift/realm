@@ -14,14 +14,17 @@ use std::{
     io::{Read, Write},
     marker::PhantomData,
     num::NonZeroUsize,
-    sync::{Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, OnceLock,
+    },
     time::{Duration, Instant},
 };
 use tonic::{
     codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder},
     Status,
 };
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 pub const HDR_HANDSHAKE: u8 = 0x11;
 pub const HDR_SESSION: u8 = 0x12;
@@ -144,19 +147,65 @@ fn server_encapsulation_key() -> Result<EncapsulationKey1024> {
     parse_encapsulation_key(&get_server_pubkey())
 }
 
-#[derive(Clone, Copy)]
 struct SessionKeys {
     k_c2s: [u8; XCHACHA_KEY_SIZE],
     k_s2c: [u8; XCHACHA_KEY_SIZE],
+    seq: u64,
 }
 
-#[allow(dead_code)]
+impl Zeroize for SessionKeys {
+    fn zeroize(&mut self) {
+        self.k_c2s.zeroize();
+        self.k_s2c.zeroize();
+    }
+}
+
+impl Drop for SessionKeys {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
 struct ActiveSession {
     sid: [u8; SESSION_ID_SIZE],
     ticket: [u8; TICKET_SIZE],
     k_c2s: [u8; XCHACHA_KEY_SIZE],
     k_s2c: [u8; XCHACHA_KEY_SIZE],
+    seq: u64,
     acquired_at: Instant,
+}
+
+impl Zeroize for ActiveSession {
+    fn zeroize(&mut self) {
+        self.sid.zeroize();
+        self.ticket.zeroize();
+        self.k_c2s.zeroize();
+        self.k_s2c.zeroize();
+    }
+}
+
+impl Drop for ActiveSession {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+fn next_handshake_seq() -> u64 {
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+    SEQ.fetch_add(1, Ordering::Relaxed)
+}
+
+fn lookup_session(
+    sid: &[u8; SESSION_ID_SIZE],
+) -> Result<([u8; XCHACHA_KEY_SIZE], [u8; XCHACHA_KEY_SIZE], u64)> {
+    if let Some(active) = active_session().lock().unwrap().as_ref() {
+        if active.sid == *sid {
+            return Ok((active.k_c2s, active.k_s2c, active.seq));
+        }
+    }
+    let mut guard = recent_sessions().lock().unwrap();
+    let entry = guard.get(sid).context("no session keys found for sid")?;
+    Ok((entry.k_c2s, entry.k_s2c, entry.seq))
 }
 
 fn active_session() -> &'static Mutex<Option<ActiveSession>> {
@@ -176,13 +225,22 @@ fn recent_sessions() -> &'static Mutex<LruCache<[u8; SESSION_ID_SIZE], SessionKe
 fn rotation_interval_cell() -> &'static Mutex<Duration> {
     static CELL: OnceLock<Mutex<Duration>> = OnceLock::new();
     CELL.get_or_init(|| {
-        let secs = std::env::var(ROTATION_INTERVAL_ENV)
-            .ok()
-            .and_then(|s| s.parse::<u64>().ok());
-        Mutex::new(
-            secs.map(Duration::from_secs)
-                .unwrap_or(DEFAULT_ROTATION_INTERVAL),
-        )
+        let interval = match std::env::var(ROTATION_INTERVAL_ENV) {
+            Ok(raw) => match raw.parse::<u64>() {
+                Ok(secs) => Duration::from_secs(secs),
+                Err(_) => {
+                    eprintln!(
+                        "WARNING: {} is set to {:?} but failed to parse as u64, falling back to {}s",
+                        ROTATION_INTERVAL_ENV,
+                        raw,
+                        DEFAULT_ROTATION_INTERVAL.as_secs()
+                    );
+                    DEFAULT_ROTATION_INTERVAL
+                }
+            },
+            Err(_) => DEFAULT_ROTATION_INTERVAL,
+        };
+        Mutex::new(interval)
     })
 }
 
@@ -194,17 +252,19 @@ fn rotation_interval() -> Duration {
     *rotation_interval_cell().lock().unwrap()
 }
 
-fn new_handshake() -> Result<(Vec<u8>, [u8; XCHACHA_KEY_SIZE])> {
+fn new_handshake() -> Result<(Vec<u8>, Zeroizing<[u8; XCHACHA_KEY_SIZE]>)> {
     let ek = server_encapsulation_key()?;
     let mut rng = rand_pqc::rng();
-    let (ct, ss) = ek.encapsulate_with_rng(&mut rng);
-    let mut secret = [0u8; XCHACHA_KEY_SIZE];
+    let (ct, mut ss) = ek.encapsulate_with_rng(&mut rng);
+    let mut secret = Zeroizing::new([0u8; XCHACHA_KEY_SIZE]);
     secret.copy_from_slice(ss.as_slice());
+    let ss_slice: &mut [u8] = ss.as_mut();
+    ss_slice.zeroize();
     Ok((ct.to_vec(), secret))
 }
 
 fn derive_session_keys(
-    session_secret: &mut [u8; XCHACHA_KEY_SIZE],
+    session_secret: Zeroizing<[u8; XCHACHA_KEY_SIZE]>,
 ) -> Result<(
     [u8; XCHACHA_KEY_SIZE],
     [u8; XCHACHA_KEY_SIZE],
@@ -220,7 +280,6 @@ fn derive_session_keys(
         .map_err(|e| anyhow::anyhow!("hkdf expand s2c failed: {:?}", e))?;
     hk.expand(b"sid", &mut sid)
         .map_err(|e| anyhow::anyhow!("hkdf expand sid failed: {:?}", e))?;
-    session_secret.zeroize();
     Ok((k_c2s, k_s2c, sid))
 }
 
@@ -277,12 +336,13 @@ fn encrypt_impl(pt_vec: Vec<u8>) -> Result<Vec<u8>> {
         header.extend_from_slice(&ticket);
         (header, k_c2s)
     } else {
-        let (kem_ct, mut session_secret) = new_handshake()?;
-        let (k_c2s, k_s2c, sid) = derive_session_keys(&mut session_secret)?;
+        let (kem_ct, session_secret) = new_handshake()?;
+        let (k_c2s, k_s2c, sid) = derive_session_keys(session_secret)?;
+        let seq = next_handshake_seq();
         recent_sessions()
             .lock()
             .unwrap()
-            .put(sid, SessionKeys { k_c2s, k_s2c });
+            .put(sid, SessionKeys { k_c2s, k_s2c, seq });
         let mut header = Vec::with_capacity(1 + MLKEM1024_CIPHERTEXT_SIZE);
         header.push(HDR_HANDSHAKE);
         header.extend_from_slice(&kem_ct);
@@ -302,21 +362,27 @@ fn decrypt_resp_with_ticket(data: &[u8]) -> Result<Vec<u8>> {
     let mut ticket = [0u8; TICKET_SIZE];
     ticket.copy_from_slice(&data[1 + SESSION_ID_SIZE..aad_len]);
 
-    let keys = *recent_sessions()
-        .lock()
-        .unwrap()
-        .get(&sid)
-        .context("no session keys found for sid in RESP_WITH_TICKET")?;
+    let (k_c2s, k_s2c, seq) =
+        lookup_session(&sid).context("no session keys found for sid in RESP_WITH_TICKET")?;
 
-    let plaintext = open(&keys.k_s2c, data, aad_len)?;
+    let plaintext = open(&k_s2c, data, aad_len)?;
 
-    *active_session().lock().unwrap() = Some(ActiveSession {
-        sid,
-        ticket,
-        k_c2s: keys.k_c2s,
-        k_s2c: keys.k_s2c,
-        acquired_at: Instant::now(),
-    });
+    let mut active = active_session().lock().unwrap();
+    let should_promote = match active.as_ref() {
+        None => true,
+        Some(a) => seq > a.seq,
+    };
+    if should_promote {
+        *active = Some(ActiveSession {
+            sid,
+            ticket,
+            k_c2s,
+            k_s2c,
+            seq,
+            acquired_at: Instant::now(),
+        });
+    }
+    drop(active);
 
     Ok(plaintext)
 }
@@ -329,13 +395,10 @@ fn decrypt_resp(data: &[u8]) -> Result<Vec<u8>> {
     let mut sid = [0u8; SESSION_ID_SIZE];
     sid.copy_from_slice(&data[1..aad_len]);
 
-    let keys = *recent_sessions()
-        .lock()
-        .unwrap()
-        .get(&sid)
-        .context("no session keys found for sid in RESP")?;
+    let (_k_c2s, k_s2c, _seq) =
+        lookup_session(&sid).context("no session keys found for sid in RESP")?;
 
-    open(&keys.k_s2c, data, aad_len)
+    open(&k_s2c, data, aad_len)
 }
 
 fn decrypt_impl(data: Vec<u8>) -> Result<Vec<u8>> {
@@ -509,15 +572,24 @@ mod tests {
             .try_into()
             .map_err(|_| anyhow::anyhow!("bad ct"))?;
         let ss = dk.decapsulate(&ct);
-        let mut secret = [0u8; XCHACHA_KEY_SIZE];
+        let mut secret = Zeroizing::new([0u8; XCHACHA_KEY_SIZE]);
         secret.copy_from_slice(ss.as_slice());
-        let (server_k_c2s, server_k_s2c, sid) = derive_session_keys(&mut secret)?;
+        let (server_k_c2s, server_k_s2c, sid) = derive_session_keys(secret)?;
         let plaintext = open(&server_k_c2s, frame, aad_len)?;
         Ok((plaintext, sid, server_k_s2c))
     }
 
+    struct RotationGuard;
+
+    impl Drop for RotationGuard {
+        fn drop(&mut self) {
+            set_rotation_interval(DEFAULT_ROTATION_INTERVAL);
+        }
+    }
+
     #[test]
     fn pqc_handshake_session_and_rotation_contract() {
+        let _rotation_guard = RotationGuard;
         let dk = install_test_server_key();
 
         let client_frame = encrypt_impl(b"hello-handshake".to_vec()).unwrap();
@@ -543,6 +615,20 @@ mod tests {
         let client_plain = decrypt_impl(resp_frame).unwrap();
         assert_eq!(client_plain, b"welcome");
         assert!(active_session().lock().unwrap().is_some());
+        let promoted_seq = active_session().lock().unwrap().as_ref().unwrap().seq;
+
+        let stale_ticket = [9u8; TICKET_SIZE];
+        let mut stale_header = Vec::with_capacity(1 + SESSION_ID_SIZE + TICKET_SIZE);
+        stale_header.push(HDR_RESP_WITH_TICKET);
+        stale_header.extend_from_slice(&sid);
+        stale_header.extend_from_slice(&stale_ticket);
+        let stale_frame = seal(&server_k_s2c, &stale_header, b"stale-replay").unwrap();
+        let stale_plain = decrypt_impl(stale_frame).unwrap();
+        assert_eq!(stale_plain, b"stale-replay");
+        let active_after_replay = active_session().lock().unwrap();
+        assert_eq!(active_after_replay.as_ref().unwrap().seq, promoted_seq);
+        assert_eq!(active_after_replay.as_ref().unwrap().ticket, ticket);
+        drop(active_after_replay);
 
         let session_frame = encrypt_impl(b"second-call".to_vec()).unwrap();
         assert_eq!(session_frame[0], HDR_SESSION);
@@ -553,9 +639,21 @@ mod tests {
         let plain = open(&client_k_c2s, &session_frame, aad_len).unwrap();
         assert_eq!(plain, b"second-call");
 
+        let mut ack_header = Vec::with_capacity(1 + SESSION_ID_SIZE);
+        ack_header.push(HDR_RESP);
+        ack_header.extend_from_slice(&sid);
+        let ack_frame = seal(&server_k_s2c, &ack_header, b"ack").unwrap();
+        assert_eq!(decrypt_impl(ack_frame).unwrap(), b"ack");
+
+        recent_sessions().lock().unwrap().pop(&sid);
+        let ack_frame_active_only = seal(&server_k_s2c, &ack_header, b"ack-active-only").unwrap();
+        assert_eq!(
+            decrypt_impl(ack_frame_active_only).unwrap(),
+            b"ack-active-only"
+        );
+
         set_rotation_interval(Duration::from_secs(0));
         let after_rotation = encrypt_impl(b"rotated".to_vec()).unwrap();
         assert_eq!(after_rotation[0], HDR_HANDSHAKE);
-        set_rotation_interval(DEFAULT_ROTATION_INTERVAL);
     }
 }
