@@ -1,4 +1,5 @@
-import Select, { createFilter, } from "react-select"
+import { createFilter } from "react-select";
+import { Select } from "./tavern-base-ui/Select";
 import { TomeSupportModel, TomeTactic, TomeFilterFieldKind } from "../utils/enums";
 import { mapEnumToUIOptionField } from "../utils/utils";
 
@@ -24,7 +25,7 @@ export const TomeFilterBar = ({ setFiltersSelected, filtersSelected, initialFilt
 
     return (
         <div className="flex flex-col gap-1 z-20">
-            <label className=" font-medium text-gray-700">Tome fields</label>
+            <label className=" font-medium text-gray-300">Tome fields</label>
             <Select
                 isDisabled={isDisabled}
                 isSearchable={true}

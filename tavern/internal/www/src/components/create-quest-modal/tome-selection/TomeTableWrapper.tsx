@@ -52,7 +52,7 @@ export const TomeTableWrapper = ({
                 </div>
             )}
             {tomeIds.length === 0 ? (
-                <div className="flex items-center justify-center py-8 text-gray-500 h-[300px]">
+                <div className="flex items-center justify-center py-8 text-gray-300 h-[300px]">
                     {hasActiveFilters ? "No tomes matching your search." : emptyMessage}
                 </div>
             ) : (

@@ -52,7 +52,7 @@ export const ProcessesTable = ({ hostId, processIds, }: ProcessesTableProps) => 
             },
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-6 bg-gray-200 rounded animate-pulse w-20"></div>
+                    <div className="h-6 bg-gray-700 rounded animate-pulse w-20"></div>
                 </div>
             ),
         },
@@ -86,7 +86,7 @@ export const ProcessesTable = ({ hostId, processIds, }: ProcessesTableProps) => 
             width: 'minmax(200px,4fr)',
             render: (process: ProcessNode) => (
                 <Tooltip label={process.cmd || process.name} isDisabled={!process.cmd && !process.name}>
-                    <div className="truncate text-sm text-gray-600">
+                    <div className="truncate text-sm text-gray-300">
                         {process.cmd || process.name || '-'}
                     </div>
                 </Tooltip>

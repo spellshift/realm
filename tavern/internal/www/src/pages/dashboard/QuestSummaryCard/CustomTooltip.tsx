@@ -17,8 +17,8 @@ export const CustomTooltip: FC<CustomTooltipProps> = ({ active, payload, label }
     if (!sortedPayload.length) return null;
 
     return (
-        <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-3">
-            <p className="font-semibold text-gray-900 mb-2">{label}</p>
+        <div className="bg-gray-800 border border-gray-700 rounded-lg shadow-lg p-3">
+            <p className="font-semibold text-gray-100 mb-2">{label}</p>
             <div className="space-y-1">
                 {sortedPayload.map((entry) => (
                     <div key={entry.name} className="flex items-center gap-2 text-sm">
@@ -26,10 +26,10 @@ export const CustomTooltip: FC<CustomTooltipProps> = ({ active, payload, label }
                             className="w-3 h-3 rounded-sm"
                             style={{ backgroundColor: entry.fill }}
                         />
-                        <span className="text-gray-800">
+                        <span className="text-gray-200">
                             {TomeTactic[entry.name as keyof typeof TomeTactic] || entry.name}:
                         </span>
-                        <span className="font-medium text-gray-900">{entry.value}</span>
+                        <span className="font-medium text-gray-100">{entry.value}</span>
                     </div>
                 ))}
             </div>

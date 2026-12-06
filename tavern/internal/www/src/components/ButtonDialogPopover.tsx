@@ -24,7 +24,7 @@ export const ButtonDialogPopover = ({
     children,
     label,
     leftIcon,
-    theme = "light",
+    theme = "dark",
     buttonClassName,
     buttonTestId,
     panelTestId,
@@ -96,15 +96,15 @@ export const ButtonDialogPopover = ({
     }, [isOpen, isMobile])
 
     const isDark = theme === "dark";
-    const mobilePanelClass = isDark ? "min-h-full bg-gray-900 text-gray-200" : "min-h-full bg-white";
+    const mobilePanelClass = isDark ? "min-h-full bg-gray-800 text-gray-200" : "min-h-full bg-white";
     const mobileHeaderClass = isDark
-        ? "sticky top-0 z-10 bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between"
+        ? "sticky top-0 z-10 bg-gray-800 border-b border-gray-800 px-4 py-3 flex items-center justify-between"
         : "sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between";
     const mobileTitleClass = isDark
         ? "text-lg font-medium text-gray-100"
         : "text-lg font-medium text-gray-900";
     const desktopPanelClass = isDark
-        ? "fixed bg-gray-900 border border-gray-700 text-gray-200 rounded-lg shadow-xl p-4 flex flex-col gap-3"
+        ? "fixed bg-gray-800 border border-gray-700 text-gray-200 rounded-lg shadow-xl p-4 flex flex-col gap-3"
         : "fixed bg-white border rounded-lg shadow-lg p-4 flex flex-col gap-4";
 
     return (
@@ -156,7 +156,7 @@ export const ButtonDialogPopover = ({
                                         </Dialog.Title>
                                         <button
                                             onClick={closeDialog}
-                                            className="text-gray-400 hover:text-gray-500"
+                                            className="text-gray-300 hover:text-gray-300"
                                         >
                                             <XMarkIcon className="h-6 w-6" />
                                         </button>

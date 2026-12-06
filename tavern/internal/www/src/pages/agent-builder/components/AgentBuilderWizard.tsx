@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Heading, useToast } from "@chakra-ui/react";
-import Select, { createFilter, MultiValue } from "react-select";
+import { createFilter, MultiValue } from "react-select";
+import { Select } from "../../../components/tavern-base-ui/Select";
 import Breadcrumbs from "../../../components/Breadcrumbs";
 import Button from "../../../components/tavern-base-ui/button/Button";
 import AlertError from "../../../components/tavern-base-ui/AlertError";
@@ -11,7 +12,7 @@ import FreeTextSearch from "../../../components/tavern-base-ui/FreeTextSearch";
 import { ProfileSelectionTable } from "./ProfileSelectionTable";
 import { TargetSelectionTable } from "./TargetSelectionTable";
 import { EmptyState, EmptyStateType } from "../../../components/tavern-base-ui/EmptyState";
-import CodeBlock from "../../../components/tavern-base-ui/CodeBlock";
+import CodeBlock from "../../../components/tavern-base-ui/code-block/CodeBlock";
 import { FormSteps } from "../../../components/form-steps";
 import { TomeTactic } from "../../../utils/enums";
 import { useAuthorization } from "../../../context/AuthorizationContext";
@@ -211,8 +212,8 @@ export const AgentBuilderWizard = ({
                         {currStep === 0 && (
                             <div className="flex flex-col gap-6">
                                 <div className="flex flex-col gap-1">
-                                    <h2 className="text-xl font-semibold text-gray-900">Select build profile</h2>
-                                    <p className="text-sm text-gray-700 italic">
+                                    <h2 className="text-xl font-semibold text-gray-100">Select build profile</h2>
+                                    <p className="text-sm text-gray-300 italic">
                                         Select a profile to configure your agent build
                                     </p>
                                 </div>
@@ -220,7 +221,7 @@ export const AgentBuilderWizard = ({
                                     <div className="grid grid-cols-2 gap-2">
                                         <div className="flex flex-col gap-1 min-w-0">
                                             <div className="flex items-center justify-between gap-2 min-h-[24px]">
-                                                <label className="font-medium text-gray-700">Search</label>
+                                                <label className="font-medium text-gray-300">Search</label>
                                             </div>
                                             <FreeTextSearch
                                                 key={searchKey}
@@ -232,7 +233,7 @@ export const AgentBuilderWizard = ({
                                         </div>
                                         <div className="relative z-20 flex flex-col gap-1 min-w-0">
                                             <div className="flex items-center justify-between gap-2 min-h-[24px]">
-                                                <label className="font-medium text-gray-700">Profile fields</label>
+                                                <label className="font-medium text-gray-300">Profile fields</label>
                                                 {hasProfileFilters && (
                                                     <Button buttonVariant="ghost" buttonStyle={{ color: "purple", size: "sm" }} onClick={clearProfileFilters}>
                                                         Clear filters
@@ -251,7 +252,7 @@ export const AgentBuilderWizard = ({
                                         </div>
                                     </div>
                                     {filteredProfiles.length === 0 ? (
-                                        <div className="rounded-md border border-gray-200 py-6">
+                                        <div className="rounded-md border border-gray-700 py-6">
                                             <EmptyState
                                                 type={profiles.length ? EmptyStateType.noMatches : EmptyStateType.noData}
                                                 label={profiles.length ? "No matching profiles" : "No build profiles available"}
@@ -303,8 +304,8 @@ export const AgentBuilderWizard = ({
                         {currStep === 1 && selectedProfile && (
                             <div className="flex flex-col gap-6">
                                 <div className="flex flex-col gap-1">
-                                    <h2 className="text-xl font-semibold text-gray-900">Select compilation target</h2>
-                                    <p className="text-sm text-gray-700 italic">
+                                    <h2 className="text-xl font-semibold text-gray-100">Select compilation target</h2>
+                                    <p className="text-sm text-gray-300 italic">
                                         Choose the target operating system and format for the compiled agent.
                                     </p>
                                 </div>
@@ -313,7 +314,7 @@ export const AgentBuilderWizard = ({
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div className="flex flex-col gap-1 min-w-0">
                                             <div className="flex items-center justify-between gap-2 min-h-[24px]">
-                                                <label className="font-medium text-gray-700">Search</label>
+                                                <label className="font-medium text-gray-300">Search</label>
                                             </div>
                                             <FreeTextSearch
                                                 key={targetSearchKey}
@@ -324,7 +325,7 @@ export const AgentBuilderWizard = ({
                                         </div>
                                         <div className="relative z-20 flex flex-col gap-1 min-w-0">
                                             <div className="flex items-center justify-between gap-2 min-h-[24px]">
-                                                <label className="font-medium text-gray-700">Target fields</label>
+                                                <label className="font-medium text-gray-300">Target fields</label>
                                                 {hasTargetFilters && (
                                                     <Button
                                                         buttonVariant="ghost"
@@ -348,7 +349,7 @@ export const AgentBuilderWizard = ({
                                     </div>
 
                                     {filteredTargets.length === 0 ? (
-                                        <div className="rounded-md border border-gray-200 py-6">
+                                        <div className="rounded-md border border-gray-700 py-6">
                                             <EmptyState
                                                 type={EmptyStateType.noMatches}
                                                 label="No matching compilation targets"
@@ -387,34 +388,34 @@ export const AgentBuilderWizard = ({
 
                         {currStep === 2 && selectedProfile && (
                             <div className="flex flex-col gap-6">
-                                <h2 className="text-xl font-semibold text-gray-900">Confirm build details</h2>
+                                <h2 className="text-xl font-semibold text-gray-100">Confirm build details</h2>
 
                                 <div className="flex flex-col gap-3">
                                     <Heading size="sm">Build configuration</Heading>
-                                    <div className="rounded-md border border-gray-200 divide-y divide-gray-200 text-sm">
+                                    <div className="rounded-md border border-gray-700 divide-y divide-gray-700 text-sm">
                                     <div className="p-3 flex justify-between">
-                                        <span className="text-gray-500">Profile</span>
-                                        <span className="font-medium text-gray-900">{selectedProfile.name}</span>
+                                        <span className="text-gray-300">Profile</span>
+                                        <span className="font-medium text-gray-100">{selectedProfile.name}</span>
                                     </div>
                                     <div className="p-3 flex justify-between">
-                                        <span className="text-gray-500">Target</span>
-                                        <span className="font-medium text-gray-900">
+                                        <span className="text-gray-300">Target</span>
+                                        <span className="font-medium text-gray-100">
                                             {selectedTarget.platformLabel} ({selectedTarget.formatLabel})
                                         </span>
                                     </div>
                                     <div className="p-3 flex justify-between">
-                                        <span className="text-gray-500">Build image</span>
-                                        <code className="text-xs font-mono text-gray-900">{selectedProfile.buildImage}</code>
+                                        <span className="text-gray-300">Build image</span>
+                                        <code className="text-xs font-mono text-gray-100">{selectedProfile.buildImage}</code>
                                     </div>
                                     <div className="p-3 flex flex-col gap-2">
                                         <div className="flex justify-between items-center">
-                                            <span className="text-gray-500">Transports</span>
-                                            <span className="text-xs text-gray-500">
+                                            <span className="text-gray-300">Transports</span>
+                                            <span className="text-xs text-gray-300">
                                                 {selectedProfile.transports.length} configured
                                             </span>
                                         </div>
                                         {selectedProfile.transports.length === 0 ? (
-                                            <span className="text-gray-400 text-xs italic">None</span>
+                                            <span className="text-gray-300 text-xs italic">None</span>
                                         ) : (
                                             <div className="max-h-48 overflow-y-auto flex flex-col gap-2 pr-1">
                                                 {selectedProfile.transports.map((transport, idx) => {
@@ -424,20 +425,20 @@ export const AgentBuilderWizard = ({
                                                     return (
                                                         <div
                                                             key={transport.id || idx}
-                                                            className="rounded border border-gray-200 bg-gray-50/50 p-2.5 text-xs flex flex-col gap-1"
+                                                            className="rounded border border-gray-700 bg-gray-800/50 p-2.5 text-xs flex flex-col gap-1"
                                                         >
                                                             <div className="flex items-center justify-between gap-2">
                                                                 <div className="flex items-center gap-2 min-w-0">
-                                                                    <span className="font-semibold text-gray-900">{typeLabel}</span>
-                                                                    <span className="text-gray-500 font-mono break-all">{transport.uri}</span>
+                                                                    <span className="font-semibold text-gray-100">{typeLabel}</span>
+                                                                    <span className="text-gray-300 font-mono break-all">{transport.uri}</span>
                                                                 </div>
-                                                                <span className="text-gray-500 flex-shrink-0 ml-2">
+                                                                <span className="text-gray-300 flex-shrink-0 ml-2">
                                                                     {transport.interval}s interval{transport.jitter ? ` (±${Math.round(transport.jitter * 100)}% jitter)` : ""}
                                                                 </span>
                                                             </div>
-                                                            {transport.extra && <div className="flex gap-2 text-gray-500">
+                                                            {transport.extra && <div className="flex gap-2 text-gray-300">
                                                                 <span className="flex-shrink-0">Extra:</span>
-                                                                <span className="font-mono text-gray-900 break-all">{transport.extra}</span>
+                                                                <span className="font-mono text-gray-100 break-all">{transport.extra}</span>
                                                             </div>}
                                                         </div>
                                                     );
@@ -446,13 +447,13 @@ export const AgentBuilderWizard = ({
                                         )}
                                     </div>
                                     <div className="p-3 flex justify-between">
-                                        <span className="text-gray-500">Embedded tomes</span>
+                                        <span className="text-gray-300">Embedded tomes</span>
                                         <div className="flex flex-col gap-1 items-end">
                                             {selectedProfile.tomes.length === 0 ? (
-                                                <span className="text-gray-400">None</span>
+                                                <span className="text-gray-300">None</span>
                                             ) : (
                                                 selectedProfile.tomes.map((tome) => (
-                                                    <span key={tome.tomeId} className="font-medium text-gray-900">
+                                                    <span key={tome.tomeId} className="font-medium text-gray-100">
                                                         {tome.tomeName}
                                                     </span>
                                                 ))

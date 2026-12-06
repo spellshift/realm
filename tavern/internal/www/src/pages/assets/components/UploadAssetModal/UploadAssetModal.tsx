@@ -62,10 +62,10 @@ const UploadAssetModal: FC<UploadAssetModalProps> = ({ isOpen, setOpen, onUpload
         <Modal setOpen={setOpen} isOpen={isOpen} size="lg">
             <div className="flex flex-col gap-6">
                 <div>
-                    <h3 className="text-xl font-semibold leading-6 text-gray-900">
+                    <h3 className="text-lg font-semibold leading-6 text-gray-100">
                         Upload Assets
                     </h3>
-                    <p className="mt-1 text-sm text-gray-500">
+                    <p className="mt-1 text-sm text-gray-300">
                         Upload files or folders.
                     </p>
                 </div>
@@ -73,14 +73,14 @@ const UploadAssetModal: FC<UploadAssetModalProps> = ({ isOpen, setOpen, onUpload
                 <form onSubmit={formik.handleSubmit} className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">
                         <div className="flex justify-between items-center">
-                            <label className="block text-sm font-medium text-gray-700">
+                            <label className="block text-sm font-medium text-gray-300">
                                 Select Content
                             </label>
                             {formik.values.files.length > 0 && !formik.isSubmitting && (
                                 <button
                                     type="button"
                                     onClick={handleClearAll}
-                                    className="text-sm text-gray-500 hover:text-gray-700 underline"
+                                    className="text-sm text-gray-300 hover:text-gray-200 underline"
                                 >
                                     Clear All
                                 </button>
@@ -145,7 +145,7 @@ const UploadAssetModal: FC<UploadAssetModalProps> = ({ isOpen, setOpen, onUpload
                         </div>
                     )}
 
-                    <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-gray-100">
+                    <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-gray-700">
                         <Button
                             type="button"
                             onClick={() => setOpen(false)}

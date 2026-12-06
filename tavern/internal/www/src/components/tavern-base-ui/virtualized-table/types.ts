@@ -85,6 +85,9 @@ export interface VirtualizedTableProps<TData, TResponse = unknown> {
     /** Callback when a row is clicked. Receives the item ID and the fetched data (null if not loaded). */
     onItemClick?: (id: string, data: TData | null) => void;
 
+    /** Returns the URL for a row. When provided, ctrl/cmd-click or middle-click on a row opens it in a new tab. */
+    getItemHref?: (id: string) => string;
+
     /** Whether there are more items to load */
     hasMore?: boolean;
 
@@ -99,6 +102,9 @@ export interface VirtualizedTableProps<TData, TResponse = unknown> {
 
     /** Estimated height of each row in pixels */
     estimateRowSize?: number;
+
+    /** Measure each row's real height (for rows of varying height). Always on when `expandable` is set. */
+    dynamicRowHeight?: boolean;
 
     /** Number of extra rows to render outside viewport */
     overscan?: number;
@@ -139,6 +145,8 @@ export interface VirtualizedTableRowInternalProps<TData, TResponse> {
     pollInterval: number;
     /** Callback when the row is clicked. Receives the item ID and the fetched data (null if not loaded). */
     onRowClick?: (id: string, data: TData | null) => void;
+    /** Opens the row in a new tab (ctrl/cmd-click or middle-click). Undefined if rows have no URL. */
+    onRowOpenInNewTab?: (id: string) => void;
     /** Minimum width for horizontal scrolling */
     minWidth: string;
     /** Grid template columns for row layout */

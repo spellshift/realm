@@ -36,8 +36,8 @@ interface TriggerStepProps {
 export const ScheduledQuestTriggerStep = ({ trigger, setTrigger, schedule, setSchedule, scheduleError, clearScheduleError, onCancel, onNext }: TriggerStepProps) => (
     <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-1">
-            <h2 className="text-xl font-semibold text-gray-900">Choose a trigger</h2>
-            <p className="text-sm text-gray-700 italic">Choose when this quest should run</p>
+            <h2 className="text-xl font-semibold text-gray-100">Choose a trigger</h2>
+            <p className="text-sm text-gray-300 italic">Choose when this quest should run</p>
         </div>
         <div className="flex gap-2">
             <Button buttonVariant="ghost" onClick={onCancel}>Cancel</Button>
@@ -54,13 +54,13 @@ export const ScheduledQuestTriggerStep = ({ trigger, setTrigger, schedule, setSc
                     onChange={(event) => { setSchedule(event.target.value); clearScheduleError(); }}
                     placeholder="0 * * * *"
                 />
-                <div className="text-sm text-gray-600">
+                <div className="text-sm text-gray-300">
                     <p>Minute, hour, day of month, month, day of week.</p>
-                    <p className="mt-2 font-medium text-gray-700">Examples</p>
+                    <p className="mt-2 font-medium text-gray-300">Examples</p>
                     <ul className="mt-1 space-y-1">
                         {CRON_EXAMPLES.map(({ label, expression }) => (
                             <li key={expression} className="flex flex-wrap gap-x-3">
-                                <code className="w-32 text-gray-900">{expression}</code>
+                                <code className="w-32 text-gray-100">{expression}</code>
                                 <span>{label}</span>
                             </li>
                         ))}
@@ -70,10 +70,10 @@ export const ScheduledQuestTriggerStep = ({ trigger, setTrigger, schedule, setSc
             </div>
         )}
         {trigger === "newHost" && (
-            <p className="text-sm text-gray-700">This quest runs only when a new host checks in for the first time.</p>
+            <p className="text-sm text-gray-300">This quest runs only when a new host checks in for the first time.</p>
         )}
         {trigger === "newBeacon" && (
-            <p className="text-sm text-gray-700">This quest runs only when a new beacon checks in for the first time.</p>
+            <p className="text-sm text-gray-300">This quest runs only when a new beacon checks in for the first time.</p>
         )}
     </div>
 );
@@ -92,7 +92,7 @@ export const ScheduledQuestConfirmStep = ({ formik, trigger, schedule, scheduled
 
     return (
         <div className="flex flex-col gap-6">
-            <h2 className="text-xl font-semibold text-gray-900">Confirm scheduled quest</h2>
+            <h2 className="text-xl font-semibold text-gray-100">Confirm scheduled quest</h2>
             <div className="flex gap-2">
                 <Button buttonVariant="ghost" onClick={onBack} disabled={loading}>Back</Button>
                 <Button type="submit" disabled={loading}>
@@ -102,16 +102,16 @@ export const ScheduledQuestConfirmStep = ({ formik, trigger, schedule, scheduled
             <div className="flex flex-col gap-3">
                 <Heading size="sm">Trigger</Heading>
                 <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-3 text-sm">
-                    <dt className="font-medium text-gray-600">Type</dt>
-                    <dd className="text-gray-900">{triggerLabel}</dd>
+                    <dt className="font-medium text-gray-300">Type</dt>
+                    <dd className="text-gray-100">{triggerLabel}</dd>
                     {trigger === "schedule" && (
                         <>
-                            <dt className="font-medium text-gray-600">Schedule</dt>
-                            <dd className="font-mono text-gray-900">{schedule.trim()}</dd>
+                            <dt className="font-medium text-gray-300">Schedule</dt>
+                            <dd className="font-mono text-gray-100">{schedule.trim()}</dd>
                         </>
                     )}
-                    <dt className="font-medium text-gray-600">Hosts</dt>
-                    <dd className="text-gray-900">{scheduledHost ? scheduledHost.name : "All hosts"}</dd>
+                    <dt className="font-medium text-gray-300">Hosts</dt>
+                    <dd className="text-gray-100">{scheduledHost ? scheduledHost.name : "All hosts"}</dd>
                 </dl>
             </div>
             <div className="flex flex-col gap-3">

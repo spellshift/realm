@@ -1,4 +1,4 @@
-import CodeBlock from "../../tavern-base-ui/CodeBlock";
+import CodeBlock from "../../tavern-base-ui/code-block/CodeBlock";
 
 const TaskResults = ({
     result

@@ -111,7 +111,7 @@ const client = new ApolloClient({
 root.render(
   <React.StrictMode>
     <ApolloProvider client={client}>
-      <ColorModeScript />
+      <ColorModeScript initialColorMode="dark" />
       <App />
     </ApolloProvider>
   </React.StrictMode>,

@@ -43,19 +43,19 @@ export const TagSummaryCard: FC = () => {
     } = useAutoTagHosts(hostCount);
 
     return (
-        <div className="bg-white rounded-lg border border-gray-200 py-2 px-6 flex flex-col gap-4">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 py-2 px-6 flex flex-col gap-4">
             <div className="flex flex-row justify-between items-center">
-                <h3 className="text-lg font-semibold text-gray-900">Access by Tag</h3>
+                <h3 className="text-lg font-semibold text-gray-100">Access by Tag</h3>
 
                 <TabGroup selectedIndex={selectedIndex} onChange={setSelectedIndex}>
-                    <TabList className="flex rounded-lg bg-gray-100 p-1">
+                    <TabList className="flex rounded-lg bg-gray-700 p-1">
                         {TAB_LABELS.map((label) => (
                             <Tab
                                 key={label}
                                 className={({ selected }) =>
-                                    `px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600 focus:ring-offset-2 ${selected
-                                        ? "bg-white text-purple-800 semi-bold shadow-sm"
-                                        : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
+                                    `px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600 ${selected
+                                        ? "bg-gray-900 text-purple-500 semi-bold shadow-sm"
+                                        : "text-gray-300 hover:text-white hover:bg-gray-700"
                                     }`
                                 }
                             >
@@ -98,8 +98,8 @@ export const TagSummaryCard: FC = () => {
                 <Modal isOpen={autoTagOpen} setOpen={setAutoTagOpen} size="sm">
                     <div className="flex h-full flex-col gap-6">
                         <div>
-                            <h2 className="text-lg font-semibold text-gray-700">Auto tagging options</h2>
-                            <p className="mt-1 text-sm text-gray-600">Choose which tags to apply to your hosts.</p>
+                            <h2 className="text-lg font-semibold text-gray-300">Auto tagging options</h2>
+                            <p className="mt-1 text-sm text-gray-300">Choose which tags to apply to your hosts.</p>
                         </div>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <button
@@ -107,7 +107,7 @@ export const TagSummaryCard: FC = () => {
                                 aria-pressed={includeGroups}
                                 onClick={() => setIncludeGroups(!includeGroups)}
                                 disabled={busyAction !== null}
-                                className="relative flex h-full flex-col gap-2 rounded-md border border-gray-200 bg-white p-3 text-left transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-purple-600 focus:ring-offset-2"
+                                className="relative flex h-full flex-col gap-2 rounded-md border border-gray-700 bg-gray-800 p-3 text-left transition-colors hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-600 focus:ring-offset-2"
                             >
                                 <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center text-purple-800" aria-hidden="true">
                                     {includeGroups
@@ -115,7 +115,7 @@ export const TagSummaryCard: FC = () => {
                                         : <span className="w-5 h-5 rounded-full border-2 border-black border-opacity-10" />}
                                 </span>
                                 <span className="flex h-16 items-center justify-center">
-                                    <svg viewBox="0 0 120 45" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-10 w-28 text-gray-500" aria-hidden="true">
+                                    <svg viewBox="0 0 120 45" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-10 w-28 text-gray-300" aria-hidden="true">
                                         <path d="M15 22h28m13 0h26m12 0h12" />
                                         <circle cx="12" cy="22" r="7" fill="white" />
                                         <circle cx="50" cy="22" r="7" fill="white" />
@@ -123,15 +123,15 @@ export const TagSummaryCard: FC = () => {
                                         <circle cx="110" cy="22" r="7" fill="white" />
                                     </svg>
                                 </span>
-                                <span className="text-sm font-medium text-gray-700">Group by subnet</span>
-                                <span className="text-xs text-gray-500">Hosts on the same reported subnet get one group tag.</span>
+                                <span className="text-sm font-medium text-gray-300">Group by subnet</span>
+                                <span className="text-xs text-gray-300">Hosts on the same reported subnet get one group tag.</span>
                             </button>
                             <button
                                 type="button"
                                 aria-pressed={includeServices}
                                 onClick={() => setIncludeServices(!includeServices)}
                                 disabled={busyAction !== null}
-                                className="relative flex h-full flex-col gap-2 rounded-md border border-gray-200 bg-white p-3 text-left transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-purple-600 focus:ring-offset-2"
+                                className="relative flex h-full flex-col gap-2 rounded-md border border-gray-700 bg-gray-800 p-3 text-left transition-colors hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-600 focus:ring-offset-2"
                             >
                                 <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center text-purple-800" aria-hidden="true">
                                     {includeServices
@@ -139,21 +139,21 @@ export const TagSummaryCard: FC = () => {
                                         : <span className="w-5 h-5 rounded-full border-2 border-black border-opacity-10" />}
                                 </span>
                                 <span className="flex h-16 items-center justify-center">
-                                    <svg viewBox="0 0 120 45" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-10 w-28 text-gray-500" aria-hidden="true">
+                                    <svg viewBox="0 0 120 45" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-10 w-28 text-gray-300" aria-hidden="true">
                                         <rect x="5" y="8" width="29" height="29" rx="5" fill="white" />
                                         <rect x="45" y="8" width="29" height="29" rx="5" fill="white" />
                                         <rect x="85" y="8" width="29" height="29" rx="5" fill="white" />
                                         <path d="M13 16h13M13 22h10M53 16h13M53 22h10M93 16h13M93 22h10" />
                                     </svg>
                                 </span>
-                                <span className="text-sm font-medium text-gray-700">Cluster by processes</span>
-                                <span className="text-xs text-gray-500">Process list data creates service tags for similar hosts.</span>
+                                <span className="text-sm font-medium text-gray-300">Cluster by processes</span>
+                                <span className="text-xs text-gray-300">Process list data creates service tags for similar hosts.</span>
                             </button>
                         </div>
                         <div>
                             {includeServices && (
                                 <Field className="flex flex-col gap-1">
-                                    <Label className="text-base font-medium text-gray-700">Number of service tags</Label>
+                                    <Label className="text-base font-medium text-gray-300">Number of service tags</Label>
                                     <Input
                                         id="autoTagServiceCount"
                                         type="number"
@@ -162,7 +162,7 @@ export const TagSummaryCard: FC = () => {
                                         placeholder="Leave blank for automatic"
                                         value={serviceCountInput}
                                         onChange={(event) => setServiceCountInput(event.target.value)}
-                                        className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                                        className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-gray-300 placeholder:text-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-600"
                                     />
                                 </Field>
                             )}

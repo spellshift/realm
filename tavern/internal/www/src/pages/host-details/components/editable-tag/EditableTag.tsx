@@ -1,7 +1,7 @@
 import { PencilSquareIcon } from "@heroicons/react/20/solid";
 import Button from "../../../../components/tavern-base-ui/button/Button";
 import { useAuthorization } from "../../../../context/AuthorizationContext";
-import CreatableSelect from "react-select/creatable";
+import { CreatableSelect } from "../../../../components/tavern-base-ui/Select";
 import { useEditableTag } from "./useEditableTag";
 import { SingleValue } from "react-select";
 import { TagNode } from "../../../../utils/interfacesQuery";
@@ -49,7 +49,7 @@ export default function EditableTag({ kind, tagSaved, hostId }: { kind: KindOfTa
     }
 
     return (
-        <div className="text-gray-600 text-sm ml-6 min-h-[38px] flex flex-col justify-center">
+        <div className="text-gray-300 text-sm ml-6 min-h-[38px] flex flex-col justify-center">
             <div>
                 {canEdit ?
                     <Button

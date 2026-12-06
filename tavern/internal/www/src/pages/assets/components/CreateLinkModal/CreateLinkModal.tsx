@@ -87,10 +87,10 @@ const CreateLinkModal: FC<CreateLinkModalProps> = ({ isOpen, setOpen, assetId, a
         <Modal setOpen={setOpen} isOpen={isOpen} size="md">
             <div className="flex flex-col gap-6">
                 <div>
-                    <h3 className="text-xl font-semibold leading-6 text-gray-900">
+                    <h3 className="text-lg font-semibold leading-6 text-gray-100">
                         Create link for {assetName}
                     </h3>
-                    <p className="mt-1 text-sm text-gray-500 font-normal">
+                    <p className="mt-1 text-sm text-gray-300 font-normal">
                         Create a temporary download link for this asset.
                     </p>
                 </div>

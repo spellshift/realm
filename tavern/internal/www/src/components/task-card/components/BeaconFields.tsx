@@ -18,10 +18,10 @@ const BeaconFields: FC<BeaconFieldsProps> = ({ beacon }) => {
 
     return (
         <div className="flex flex-row gap-2 items-center text-sm flex-wrap">
-            <Bug fill="currentColor" className="w-4 h-4" />
+            <Bug className="text-purple-300 w-4 h-4" />
             <Link
                 to={`/hosts/${host?.id}`}
-                className="text-purple-800 underline font-semibold cursor-pointer pr-2 text-wrap"
+                className="text-purple-300 font-semibold underline cursor-pointer pr-2 text-wrap"
             >
                 {name}@{host?.name}
             </Link>

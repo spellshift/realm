@@ -25,13 +25,7 @@ const TomesHeader = ({ setOpen }: TomesHeaderType) => {
                     </Button>
                 </div>
             </div>
-            <PageHeader title="Tomes">
-                <>
-                    <span>A tome is a prebuilt bundle, which includes execution instructions and files. Tomes are how beacon actions are defined. </span>
-                    <a className="external-link" target="_blank" rel="noreferrer" href="https://docs.realm.pub/user-guide/tomes">Learn more</a>
-                    <span> about how to write, test, and import tome repositories.</span>
-                </>
-            </PageHeader>
+            <PageHeader title="Tomes"/>
         </div>
     );
 }

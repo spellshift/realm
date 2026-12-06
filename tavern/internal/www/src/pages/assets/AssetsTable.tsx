@@ -33,10 +33,10 @@ const AssetBuildStatusIcon = ({ status }: { status: BuildTaskStatus }) => {
     switch (status) {
         case "Queued":
         case "Claimed":
-            return <CirclePause className="w-4 h-4 text-gray-700" />;
+            return <CirclePause className="w-4 h-4 text-gray-300" />;
         case "Building":
         case "Awaiting artifact":
-            return <Clock className="w-4 h-4 text-gray-700" />;
+            return <Clock className="w-4 h-4 text-gray-300" />;
         case "Failed":
             return <CircleX className="w-4 h-4 text-red-600" />;
         default:
@@ -135,19 +135,19 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
                         {isAgent ? (
                             <Tooltip label="Built agent artifact">
                                 <div className="shrink-0" data-testid="agent-bug-icon">
-                                    <BugAntIcon className="w-4 h-4 text-black" />
+                                    <BugAntIcon className="w-4 h-4 text-gray-300" />
                                 </div>
                             </Tooltip>
                         ) : hasTomes ? (
                             <Tooltip label={`${asset.tomes.totalCount} associated tome(s)`}>
                                 <div className="shrink-0">
-                                    <BookOpen className="w-4 h-4 text-gray-500" />
+                                    <BookOpen className="w-4 h-4 text-gray-300" />
                                 </div>
                             </Tooltip>
                         ) : (
                             <Tooltip label="Asset is not referenced by any tomes">
                                 <div className="shrink-0">
-                                    <FilePlus className="w-4 h-4 text-gray-400" />
+                                    <FilePlus className="w-4 h-4 text-gray-300" />
                                 </div>
                             </Tooltip>
                         )}
@@ -158,7 +158,7 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
                             <Tooltip label={asset.name}>
                                 <span>{truncatedName}</span>
                             </Tooltip>
-                            <Copy className="w-3 h-3 text-gray-400 hover:text-purple-600" data-testid="asset-copy-icon" />
+                            <Copy className="w-3 h-3 text-gray-300 hover:text-purple-600" data-testid="asset-copy-icon" />
                         </div>
                         {buildStatus && buildStatus.status !== "Built" && (
                             <Tooltip label={buildStatusLabel(buildStatus)}>
@@ -179,8 +179,8 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
             },
             renderSkeleton: () => (
                 <div className="flex items-center gap-4">
-                    <div className="h-4 w-4 bg-gray-200 rounded animate-pulse"></div>
-                    <div className="h-4 bg-gray-200 rounded animate-pulse w-3/4"></div>
+                    <div className="h-4 w-4 bg-gray-700 rounded animate-pulse"></div>
+                    <div className="h-4 bg-gray-700 rounded animate-pulse w-3/4"></div>
                 </div>
             ),
         },
@@ -195,8 +195,8 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
             ),
             renderSkeleton: () => (
                 <div className="flex items-center gap-2">
-                    <div className="h-8 w-8 bg-gray-200 rounded-full animate-pulse"></div>
-                    <div className="h-4 bg-gray-200 rounded animate-pulse w-24"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded-full animate-pulse"></div>
+                    <div className="h-4 bg-gray-700 rounded animate-pulse w-24"></div>
                 </div>
             ),
         },
@@ -206,7 +206,7 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
             width: 'minmax(100px,1fr)',
             render: (asset) => <span>{isPendingArtifact(asset) ? "—" : formatBytes(asset.size)}</span>,
             renderSkeleton: () => (
-                <div className="h-4 bg-gray-200 rounded animate-pulse w-16"></div>
+                <div className="h-4 bg-gray-700 rounded animate-pulse w-16"></div>
             ),
         },
         {
@@ -229,7 +229,7 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
                 );
             },
             renderSkeleton: () => (
-                <div className="h-4 bg-gray-200 rounded animate-pulse w-24 font-mono"></div>
+                <div className="h-4 bg-gray-700 rounded animate-pulse w-24 font-mono"></div>
             ),
         },
         {
@@ -240,7 +240,7 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
                 <span>{moment(asset.lastModifiedAt).fromNow()}</span>
             ),
             renderSkeleton: () => (
-                <div className="h-4 bg-gray-200 rounded animate-pulse w-20"></div>
+                <div className="h-4 bg-gray-700 rounded animate-pulse w-20"></div>
             ),
         },
         {
@@ -251,7 +251,7 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
                 <span>{format(new Date(asset.createdAt), "yyyy-MM-dd HH:mm")}</span>
             ),
             renderSkeleton: () => (
-                <div className="h-4 bg-gray-200 rounded animate-pulse w-32"></div>
+                <div className="h-4 bg-gray-700 rounded animate-pulse w-32"></div>
             ),
         },
         {
@@ -297,8 +297,8 @@ export const AssetsTable = ({ assetIds, hasMore = false, onLoadMore, onCreateLin
             },
             renderSkeleton: () => (
                 <div className="flex flex-row gap-2">
-                    <div className="h-8 w-8 bg-gray-200 rounded animate-pulse"></div>
-                    <div className="h-8 w-8 bg-gray-200 rounded animate-pulse"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded animate-pulse"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded animate-pulse"></div>
                 </div>
             ),
         },

@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Accordion, AccordionButton, AccordionIcon, AccordionItem, AccordionPanel } from "@chakra-ui/react";
-import CodeBlock from "./tavern-base-ui/CodeBlock";
+import CodeBlock from "./tavern-base-ui/code-block/CodeBlock";
 import { TomeNode } from "../utils/interfacesQuery";
 import { FieldInputParams } from "../utils/interfacesUI";
 import { toDisplayString } from "../utils/utils";
@@ -25,7 +25,7 @@ const ParamValuesDisplay = ({ params }: ParamDisplayProps) => (
             const displayValue = toDisplayString(paramDef.value);
             if (!displayValue) return null;
             return (
-                <div className="flex flex-row gap-1 text-sm text-gray-600" key={paramDef.name}>
+                <div className="flex flex-row gap-1 text-sm text-gray-300" key={paramDef.name}>
                     <div className="capitalize">{paramDef.name}:</div>
                     <div className="break-all">{displayValue}</div>
                 </div>
@@ -40,7 +40,7 @@ const ParamCodeBlock = ({ params }: ParamDisplayProps) => (
             const displayValue = toDisplayString(paramDef.value);
             if (!displayValue) return null;
             return (
-                <div className="flex flex-row items-center justify-left text-gray-800" key={paramDef.name}>
+                <div className="flex flex-row items-center justify-left text-gray-200" key={paramDef.name}>
                     <div className="capitalize text-sm">{paramDef.name}:</div>
                     <CodeBlock inlineButton code={displayValue} language="md" showCopyButton/>
                 </div>
@@ -50,7 +50,7 @@ const ParamCodeBlock = ({ params }: ParamDisplayProps) => (
 );
 
 const ParamLabelsDisplay = ({ params }: ParamDisplayProps) => (
-    <div className="flex flex-row flex-wrap gap-1 text-sm text-gray-600">
+    <div className="flex flex-row flex-wrap gap-1 text-sm text-gray-300">
         Parameters:
         {params.map((element: FieldInputParams, index: number) => (
             <div key={`${index}_${element.name}`}>
@@ -89,13 +89,13 @@ const TomeAccordion = (props: Props) => {
                         <div className="flex flex-row gap-4 w-full justify-between items-center">
                             {leftContent}
                             <div className="flex-1 text-left flex flex-col w-full gap-1">
-                                <div className="text-gray-600 break-all">
+                                <div className="text-gray-300 break-all">
                                     {tome.name}
                                 </div>
                                 {showParamValues && hasParams && <ParamValuesDisplay params={params} />}
                                 {!showParamValues && hasParams && <ParamLabelsDisplay params={params} />}
                                 {hasTactic && (
-                                    <div className="text-sm text-gray-600 gap-2">
+                                    <div className="text-sm text-gray-300 gap-2">
                                         Tactic: <span className="lowercase">{tome.tactic}</span>
                                     </div>
                                 )}
@@ -109,7 +109,7 @@ const TomeAccordion = (props: Props) => {
                     </AccordionButton>
                 </h2>
                 {tome.eldritch && (
-                    <AccordionPanel pb={2} pl={10} pr={4}>
+                    <AccordionPanel pb={2} pl={10} pr={4} className="bg-gray-900">
                         <>
                             {showParamValues && hasParams && <ParamCodeBlock params={params} />}
                             <CodeBlock code={tome.eldritch} language="python" />

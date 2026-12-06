@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 
-import CodeBlock from "../../tavern-base-ui/CodeBlock";
+import CodeBlock from "../../tavern-base-ui/code-block/CodeBlock";
 import { VirtualizedTable } from "../../tavern-base-ui/virtualized-table/VirtualizedTable";
 import { ExpandableConfig, VirtualizedTableColumn } from "../../tavern-base-ui/virtualized-table/types";
 import { TomeNode, TomeDetailQueryResponse } from "../../../utils/interfacesQuery";
@@ -41,7 +41,7 @@ export const TomeTable = ({
             render: (tome) => (
                 <div className="p-4">
                     {tome.description && (
-                        <div className="line-clamp-2 break-all text-sm text-gray-600 mx-3">{tome.description}</div>
+                        <div className="line-clamp-2 break-all text-sm text-gray-300 mx-3">{tome.description}</div>
                     )}
                     <CodeBlock code={tome.eldritch} language="python" />
                 </div>
@@ -78,8 +78,8 @@ export const TomeTable = ({
                             ? TomeTactic[tome.tactic as keyof typeof TomeTactic]
                             : null;
                     return (
-                        <div className="text-gray-600">
-                            {tacticLabel || <span className="text-gray-400">-</span>}
+                        <div className="text-gray-300">
+                            {tacticLabel || <span className="text-gray-300">-</span>}
                         </div>
                     );
                 },
@@ -94,7 +94,7 @@ export const TomeTable = ({
                 render: (tome) => {
                     if (selectedTomeId === tome.id) {
                         return (
-                            <div className="flex items-center justify-center h-full items-center text-purple-800">
+                            <div className="flex items-center justify-center h-full items-center text-purple-600">
                                 <CheckCircleIcon className="w-6 h-6" />
                             </div>
                         );

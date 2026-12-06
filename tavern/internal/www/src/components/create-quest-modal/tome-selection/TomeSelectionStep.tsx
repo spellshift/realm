@@ -43,8 +43,8 @@ export const TomeSelectionStep = ({
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <h2 className="text-xl font-semibold text-gray-900">Select a tome</h2>
-                <p className="text-sm text-gray-700 italic">
+                <h2 className="text-xl font-semibold text-gray-100">Select a tome</h2>
+                <p className="text-sm text-gray-300 italic">
                     {subtitle}
                 </p>
             </div>

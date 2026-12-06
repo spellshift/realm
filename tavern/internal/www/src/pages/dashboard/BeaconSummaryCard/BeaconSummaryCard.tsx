@@ -17,19 +17,19 @@ export const BeaconSummaryCard: FC = () => {
     } = useBeaconTimelineChart();
 
     return (
-        <div className="bg-white rounded-lg border border-gray-200 py-2 px-6 flex flex-col gap-4">
+        <div className="bg-gray-800 rounded-lg border border-gray-700 py-2 px-6 flex flex-col gap-4">
             <div className="flex flex-row justify-between items-center">
-                <h3 className="text-lg font-semibold text-gray-900">Beacon Timeline</h3>
+                <h3 className="text-lg font-semibold text-gray-100">Beacon Timeline</h3>
 
                 <TabGroup selectedIndex={selectedIndex} onChange={handleTabChange}>
-                    <TabList className="flex rounded-lg bg-gray-100 p-1">
+                    <TabList className="flex rounded-lg bg-gray-700 p-1">
                         {TIME_RANGES.map((range) => (
                             <Tab
                                 key={range}
                                 className={({ selected }) =>
-                                    `px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600 focus:ring-offset-2 ${selected
-                                        ? "bg-white text-purple-800 semi-bold shadow-sm"
-                                        : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
+                                    `px-4 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-purple-600 ${selected
+                                        ? "bg-gray-900 text-purple-500 semi-bold shadow-sm"
+                                        : "text-gray-300 hover:text-white hover:bg-gray-700"
                                     }`
                                 }
                             >
