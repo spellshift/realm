@@ -16,7 +16,7 @@ function getFilterFields(pathname: string): FilterFieldType[] | null {
     if (pathname.startsWith('/hosts/')) {
         return [FilterFieldType.TOME_FIELDS, FilterFieldType.TOME_MULTI_SEARCH, FilterFieldType.USER, FilterFieldType.QUEST_NAME, FilterFieldType.TASK_OUTPUT];
     }
-    if (pathname === '/hosts') {
+    if (pathname === '/hosts' || pathname === '/shells') {
         return [FilterFieldType.BEACON_FIELDS];
     }
     if (pathname === '/quests' || pathname.startsWith('/quests/')) {
