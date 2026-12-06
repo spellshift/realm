@@ -576,35 +576,18 @@ impl DNS {
         seq_num: u32,
         total_chunks: usize,
     ) -> Result<(Vec<u32>, Vec<u32>)> {
-        let mut acks = Vec::new();
-        let mut nacks = Vec::new();
-
-        if let Ok(status_packet) = ConvPacket::decode(response_data) {
-            if status_packet.r#type == PacketType::Status as i32 {
-                // Process ACKs - collect acknowledged sequences
-                for ack_range in &status_packet.acks {
-                    for ack_seq in ack_range.start_seq..=ack_range.end_seq {
-                        acks.push(ack_seq);
-                    }
-                }
-
-                // Process NACKs - collect sequences needing retransmission
-                for &nack_seq in &status_packet.nacks {
-                    if nack_seq >= 1 && nack_seq <= total_chunks as u32 {
-                        nacks.push(nack_seq);
-                    }
-                }
+        let max_seq = u32::try_from(total_chunks).unwrap_or(u32::MAX);
+        match conv::parse_status_response(response_data, max_seq) {
+            Ok((acks, nacks)) => Ok((acks, nacks)),
+            Err(_) => {
+                #[cfg(feature = "print_debug")]
+                log::debug!(
+                    "DNS: Unknown response format ({} bytes), retrying chunk",
+                    response_data.len()
+                );
+                Ok((Vec::new(), vec![seq_num]))
             }
-        } else {
-            #[cfg(feature = "print_debug")]
-            log::debug!(
-                "DNS: Unknown response format ({} bytes), retrying chunk",
-                response_data.len()
-            );
-            nacks.push(seq_num);
         }
-
-        Ok((acks, nacks))
     }
 
     /// Send data chunks concurrently with windowed transmission

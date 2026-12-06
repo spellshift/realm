@@ -479,7 +479,10 @@ impl ICMP {
                     response.len()
                 );
 
-                match conv::parse_status_response(&response) {
+                match conv::parse_status_response(
+                    &response,
+                    u32::try_from(total).unwrap_or(u32::MAX),
+                ) {
                     Ok((acks, nacks)) => {
                         debug!(
                             "[icmp] conv_id={} RETRY STATUS chunk={} try={} acks={:?} nacks={:?}",
@@ -591,7 +594,10 @@ impl ICMP {
                     total,
                     response.len()
                 );
-                match conv::parse_status_response(&response) {
+                match conv::parse_status_response(
+                    &response,
+                    u32::try_from(total).unwrap_or(u32::MAX),
+                ) {
                     Ok((acks, nacks)) => {
                         debug!(
                             "[icmp] conv_id={} STATUS chunk={} acks={:?} nacks={:?}",
