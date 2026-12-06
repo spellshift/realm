@@ -12,7 +12,7 @@ import (
 
 func TestStatusHandler(t *testing.T) {
 	// Setup Dependencies
-	handler := newStatusHandler()
+	handler := newStatusHandler("dGVzdC1wdWJrZXk=")
 
 	// Test Cases
 	tests := []struct {
@@ -43,5 +43,6 @@ func TestStatusHandler(t *testing.T) {
 		assert.Equal(t, tc.wantCode, tc.w.Code)
 		assert.Contains(t, string(body), tc.wantBody)
 		assert.Contains(t, string(body), "\"version\":\""+Version+"\"")
+		assert.Contains(t, string(body), "\"Pubkey\":\"dGVzdC1wdWJrZXk=\"")
 	}
 }

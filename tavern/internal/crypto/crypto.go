@@ -103,11 +103,13 @@ func DeriveServerKeys(privKey ed25519.PrivateKey) (*ServerKeys, error) {
 		return nil, fmt.Errorf("invalid ED25519 private key size: got %d, expected %d", len(privKey), ed25519.PrivateKeySize)
 	}
 	seed := privKey.Seed()
+	defer clear(seed)
 
 	mlkemSeed, err := hkdf.Key(sha512.New384, seed, []byte(serverKDFSalt), mlkemSeedInfo, MLKEM1024SeedSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to derive ML-KEM-1024 seed: %w", err)
 	}
+	defer clear(mlkemSeed)
 	ticketKey, err := hkdf.Key(sha512.New384, seed, []byte(serverKDFSalt), ticketKeyInfo, TicketKeySize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to derive ticket key: %w", err)

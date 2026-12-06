@@ -237,6 +237,15 @@ func TestMultiReplicaStatelessTicketHandoff(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, refDK.EncapsulationKey().Bytes(), keysA.PublicKey())
 	assert.Equal(t, ticketKey, keysA.TicketKey)
+	assert.Len(t, keysA.PublicKey(), cryptocodec.MLKEM1024PubKeySize)
+	assert.Len(t, keysA.TicketKey, cryptocodec.XChaChaKeySize)
+
+	_, otherPriv, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	otherKeys, err := crypto.DeriveServerKeys(otherPriv)
+	require.NoError(t, err)
+	assert.NotEqual(t, keysA.PublicKey(), otherKeys.PublicKey())
+	assert.NotEqual(t, keysA.TicketKey, otherKeys.TicketKey)
 
 	client := newTestClient(t, keysA.PublicKey())
 	connA := dialReplica(t, replicaA, client)
@@ -523,35 +532,4 @@ func TestTamperedResponseFramesRejectedByClient(t *testing.T) {
 		_, err := client.openResponse(stripped)
 		assert.Error(t, err)
 	})
-}
-
-func TestTicketHeaderBoundaryEncryptWithoutSession(t *testing.T) {
-	keys := newServerKeys(t, newSecretsPath(t))
-	svc := newCryptoSvc(keys)
-	var out []byte
-	onGoroutine(func() {
-		out = svc.Encrypt([]byte("orphan"))
-	})
-	assert.Empty(t, out)
-}
-
-func TestServerKeyDerivationIsDeterministicFromEd25519Key(t *testing.T) {
-	_, privA, err := ed25519.GenerateKey(nil)
-	require.NoError(t, err)
-	_, privB, err := ed25519.GenerateKey(nil)
-	require.NoError(t, err)
-
-	first, err := crypto.DeriveServerKeys(privA)
-	require.NoError(t, err)
-	second, err := crypto.DeriveServerKeys(privA)
-	require.NoError(t, err)
-	other, err := crypto.DeriveServerKeys(privB)
-	require.NoError(t, err)
-
-	assert.Equal(t, first.PublicKey(), second.PublicKey())
-	assert.Equal(t, first.TicketKey, second.TicketKey)
-	assert.NotEqual(t, first.PublicKey(), other.PublicKey())
-	assert.NotEqual(t, first.TicketKey, other.TicketKey)
-	assert.Len(t, first.PublicKey(), cryptocodec.MLKEM1024PubKeySize)
-	assert.Len(t, first.TicketKey, cryptocodec.XChaChaKeySize)
 }

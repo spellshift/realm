@@ -544,7 +544,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	// Route Map
 	routes := tavernhttp.RouteMap{
 		"/status": tavernhttp.Endpoint{
-			Handler:              newStatusHandler(),
+			Handler:              newStatusHandler(serverPubkeyB64),
 			AllowUnauthenticated: true,
 			AllowUnactivated:     true,
 		},
@@ -585,7 +585,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			AllowUnactivated:     true,
 		},
 		"/c2.C2/": tavernhttp.Endpoint{
-			Handler:              newGRPCHandler(client, grpcShellMux, portalMux),
+			Handler:              newGRPCHandler(client, grpcShellMux, portalMux, serverKeys),
 			AllowUnauthenticated: true,
 			AllowUnactivated:     true,
 		},
@@ -832,14 +832,6 @@ func newSecretsManager() (secrets.SecretsManager, error) {
 	return secrets.NewDebugFileSecrets(EnvSecretsManagerPath.String())
 }
 
-func GetPubKey() ([]byte, error) {
-	keys, err := getServerKeys()
-	if err != nil {
-		return nil, err
-	}
-	return keys.PublicKey(), nil
-}
-
 func getServerKeys() (*crypto.ServerKeys, error) {
 	secretsManager, err := newSecretsManager()
 	if err != nil {
@@ -947,11 +939,7 @@ func newBuilderGRPCHandler(client *ent.Client, caCert *x509.Certificate, serverP
 	})
 }
 
-func newGRPCHandler(client *ent.Client, grpcShellMux *stream.Mux, portalMux *mux.Mux, c2Opts ...c2.Option) http.Handler {
-	serverKeys, err := getServerKeys()
-	if err != nil {
-		panic(err)
-	}
+func newGRPCHandler(client *ent.Client, grpcShellMux *stream.Mux, portalMux *mux.Mux, serverKeys *crypto.ServerKeys, c2Opts ...c2.Option) http.Handler {
 	startupLog.Info("c2 server ml-kem-1024 public key initialized", "pubkey_sha256", serverKeys.Fingerprint())
 
 	// Get ED25519 private key for JWT signing

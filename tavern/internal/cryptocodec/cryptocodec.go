@@ -173,6 +173,7 @@ func deriveSessionKeys(sessionSecret []byte) (c2s []byte, s2c []byte, sid []byte
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	defer clear(prk)
 	c2s, err = hkdf.Expand(sha512.New384, prk, infoC2S, XChaChaKeySize)
 	if err != nil {
 		return nil, nil, nil, err
@@ -235,6 +236,7 @@ func (csvc *CryptoSvc) openHandshake(frame []byte) ([]byte, *ReplySession, error
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to decapsulate: %w", err)
 	}
+	defer clear(sessionSecret)
 	c2sKey, s2cKey, sid, err := deriveSessionKeys(sessionSecret)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to derive session keys: %w", err)
@@ -259,6 +261,7 @@ func (csvc *CryptoSvc) openSession(frame []byte) ([]byte, *ReplySession, error) 
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to open ticket: %w", err)
 	}
+	defer clear(sessionSecret)
 	c2sKey, s2cKey, sid, err := deriveSessionKeys(sessionSecret)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to derive session keys: %w", err)
@@ -296,6 +299,11 @@ func (csvc *CryptoSvc) Decrypt(in_arr []byte) ([]byte, *ReplySession) {
 	if err != nil {
 		log.Error("failed to inspect goroutine id", "error", err)
 		return FAILURE_BYTES, nil
+	}
+
+	if in_arr[0] != HdrSession {
+		reply_sessions.Store(ids.Id, session)
+		return plaintext, session
 	}
 
 	existing, ok := reply_sessions.Load(ids.Id)
@@ -386,10 +394,15 @@ func goAllIds() (GoidTrace, error) {
 			ids = append(ids, id)
 		}
 	}
-	res := GoidTrace{
-		Id:       ids[0],
-		ParentId: ids[1],
-		Others:   ids[2:],
+	if len(ids) == 0 {
+		return GoidTrace{}, errors.New("no goroutine id found in stack trace")
+	}
+	res := GoidTrace{Id: ids[0]}
+	if len(ids) > 1 {
+		res.ParentId = ids[1]
+	}
+	if len(ids) > 2 {
+		res.Others = ids[2:]
 	}
 	return res, nil
 }

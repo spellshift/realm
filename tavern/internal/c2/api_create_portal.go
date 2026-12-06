@@ -134,7 +134,10 @@ func (srv *Server) CreatePortal(gstream c2pb.C2_CreatePortalServer) error {
 	// Start goroutine to subscribe to portal input and send to gRPC stream
 	ctx, cancel := context.WithCancel(ctx)
 
-	replySession, _ := cryptocodec.GetReplySession()
+	replySession, ok := cryptocodec.GetReplySession()
+	if !ok {
+		portalLog.ErrorContext(ctx, "no reply session found for portal stream, outbound motes cannot be encrypted", "portal_id", portalID, "beacon_id", beaconID)
+	}
 
 	// Dedicated channel for sending motes to the agent over the gRPC stream.
 	// Using a channel and sending from the main CreatePortal handler goroutine ensures:

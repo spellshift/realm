@@ -49,7 +49,7 @@ type Server struct {
 }
 
 // New creates a new Builder gRPC server.
-// serverPubkey is the base64-encoded X25519 server public key embedded into agent builds.
+// serverPubkey is the base64-encoded ML-KEM-1024 server public key embedded into agent builds.
 func New(graph *ent.Client, serverPubkey string) *Server {
 	return &Server{
 		graph:        graph,
