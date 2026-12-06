@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
-import Select, { createFilter, MultiValue } from "react-select";
+import { createFilter, MultiValue } from "react-select";
+import { Select } from "../tavern-base-ui/Select";
 import { FilterBarOption } from "../../utils/interfacesUI";
 import { useAssetFilterBar } from "./useAssetFilterBar";
 import { AssetFilterBarProps } from "./types";
@@ -33,7 +34,7 @@ export function AssetFilterBar({ userId, agentOnly, onChange, isDisabled }: Asse
 
     return (
         <div className="flex flex-col gap-1">
-            <label className="font-medium text-gray-700">Asset fields</label>
+            <label className="font-medium text-gray-300">Asset fields</label>
             <Select
                 isDisabled={isDisabled}
                 isLoading={isLoading}

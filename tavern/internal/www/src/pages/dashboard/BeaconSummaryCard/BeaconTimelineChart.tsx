@@ -73,6 +73,7 @@ export const BeaconTimelineChart: FC<BeaconTimelineChartProps> = ({ loading, cha
                     contentStyle={{ borderRadius: "8px", border: "1px solid #e5e7eb" }}
                     labelStyle={{ fontWeight: 600, color: "#111827" }}
                     labelFormatter={(label, payload) => payload?.[0]?.payload?.tooltipLabel ?? label}
+                    cursor={{ stroke: "#374151" }}
                 />
                 <Line
                     type="monotone"

@@ -13,7 +13,7 @@ export const Tomes = (): ReactElement => {
     return (
         <>
             <TomesHeader setOpen={setOpen} />
-            <div>
+            <div className="text-sm">
                 {loading ? (
                     <EmptyState type={EmptyStateType.loading} label="Loading quest repositories..." />
                 ) : error ? (

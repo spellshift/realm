@@ -6,7 +6,7 @@ import { Globe, Network } from "lucide-react";
 
 const HostTile = ({ data }: { data: HostNode }) => {
     return (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 pb-2">
             <div>{data.name}</div>
             <div className="flex flex-row flex-wrap gap-1">
                 {data?.primaryIP && (

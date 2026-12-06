@@ -98,12 +98,12 @@ export const VirtualizedCardListWrapper: React.FC<VirtualizedCardListWrapperProp
 
     return (
         <div className={`flex flex-col w-full ${className} gap-2`}>
-            <div className="flex flex-row justify-between items-center border-b border-gray-200 bg-white gap-2 py-2 sticky top-0 z-5 shadow-sm">
+            <div className="flex flex-row justify-between items-center border-b border-gray-700 gap-2 py-2 sticky top-0 z-5 shadow-sm">
                 <div className='flex flex-row gap-2 items-center'>
-                    <h3 className="text-xl font-semibold leading-6 text-gray-900 md:visible invisible">
+                    <h3 className="text-lg font-semibold leading-6 text-gray-100 md:visible invisible">
                         {title}
                     </h3>
-                    <p className='text-md text-gray-600'>{totalItems !== undefined && `(${totalItems})`}</p>
+                    <p className='text-md text-gray-300'>{totalItems !== undefined && `(${totalItems})`}</p>
                 </div>
                 <div className="flex flex-row justify-end gap-2 w-full md:w-auto">
                     {sortType && <SortingControls sortType={sortType} />}

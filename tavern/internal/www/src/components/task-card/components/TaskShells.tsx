@@ -23,14 +23,14 @@ const TaskShells = ({ shells }: { shells: Array<ShellEdge> }) => {
                         <CommandLineIcon className="h-5 w-5 mt-1" />
                         <div className="flex flex-col gap-1">
                             <div className="flex flex-row gap-4 items-center">
-                                <div className="text-gray-600">
+                                <div className="text-gray-300">
                                     Shell Id: {shell?.id}
                                 </div>
                             </div>
-                            {shell.closedAt ? <div className="text-sm text-gray-500">{`Shell closed at: $${closeAtTime.toLocaleTimeString()} on ${closeAtTime.toDateString()}`}</div>
+                            {shell.closedAt ? <div className="text-sm text-gray-300">{`Shell closed at: $${closeAtTime.toLocaleTimeString()} on ${closeAtTime.toDateString()}`}</div>
                                 : (
                                     <>
-                                        <div className="flex flex-row gap-4 text-sm text-gray-500">
+                                        <div className="flex flex-row gap-4 text-sm text-gray-300">
                                             <div className="flex flex-row gap-1 items-center ">
                                                 Active users:
                                             </div>

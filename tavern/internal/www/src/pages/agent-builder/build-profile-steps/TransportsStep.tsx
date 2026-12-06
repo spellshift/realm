@@ -49,13 +49,20 @@ type FieldProps = {
 
 const TransportField = ({ id, label, value, onChange, onBlur, error, placeholder, type, min, max, step, required, suffix }: FieldProps) => (
     <FormControl isInvalid={!!error} className="min-w-0">
-        <FormLabel htmlFor={id} className="mb-1 text-sm font-medium text-gray-700">{label}{required && <RequiredMark />}</FormLabel>
+        <FormLabel htmlFor={id} className="mb-1 text-sm font-medium text-gray-300">{label}{required && <RequiredMark />}</FormLabel>
         <InputGroup size="sm">
             <Input
                 id={id}
                 name={id}
                 size="sm"
                 colorScheme="purple"
+                // Match FormTextField: gray border, purple on focus, darker gray on hover.
+                color="gray.100"
+                _placeholder={{ color: "gray.500" }}
+                borderColor="#4b5563"
+                boxShadow="none"
+                _hover={{ borderColor: "#374151" }}
+                _focusVisible={{ borderColor: "#7429C6", boxShadow: "none" }}
                 value={value}
                 placeholder={placeholder}
                 type={type}
@@ -66,7 +73,7 @@ const TransportField = ({ id, label, value, onChange, onBlur, error, placeholder
                 onChange={(event) => onChange(event.target.value)}
                 onBlur={onBlur}
             />
-            {suffix && <InputRightElement pointerEvents="none" className="text-sm text-gray-500" width="2.25rem">{suffix}</InputRightElement>}
+            {suffix && <InputRightElement pointerEvents="none" className="text-sm text-gray-300" width="2.25rem">{suffix}</InputRightElement>}
         </InputGroup>
         {error && <FormErrorMessage>{error}</FormErrorMessage>}
     </FormControl>
@@ -101,15 +108,15 @@ const TransportEditor = ({ form, editing, error, setForm, onTypeChange, onCancel
     const supportsProxy = type === SupportedTransports.GRPC || type === SupportedTransports.HTTP1;
 
     return (
-        <section className="flex flex-col gap-4 rounded-lg border border-gray-200 bg-white p-5 shadow-sm" aria-label={editing ? "Edit transport" : "New transport"}>
-            <h3 className="text-base font-semibold text-gray-900">
+        <section className="flex flex-col gap-4 rounded-lg border border-gray-700 bg-gray-800 p-5 shadow-sm" aria-label={editing ? "Edit transport" : "New transport"}>
+            <h3 className="text-base font-semibold text-gray-100">
                 {editing ? `Edit ${transportLabel(type)} transport` : "New transport"}
             </h3>
 
             <div>
-                <span className="mb-1 block text-sm font-medium text-gray-700">Transport type<RequiredMark /></span>
+                <span className="mb-1 block text-sm font-medium text-gray-300">Transport type<RequiredMark /></span>
                 <SegmentedControl label="Transport type" options={TRANSPORT_TYPES} value={type} onChange={onTypeChange} />
-                {type === SupportedTransports.TCP_BIND && <p className="mt-2 text-sm text-gray-600">The agent listens at this address for an upstream agent to connect.</p>}
+                {type === SupportedTransports.TCP_BIND && <p className="mt-2 text-sm text-gray-300">The agent listens at this address for an upstream agent to connect.</p>}
             </div>
 
             <div className={isDNS ? "grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_7rem]" : "grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_7rem_7rem]"}>
@@ -135,14 +142,14 @@ const TransportEditor = ({ form, editing, error, setForm, onTypeChange, onCancel
             </div>
 
             {isDNS && <div>
-                <span className="mb-1 block text-sm font-medium text-gray-700">Record type<RequiredMark /></span>
+                <span className="mb-1 block text-sm font-medium text-gray-300">Record type<RequiredMark /></span>
                 <SegmentedControl label="DNS record type" options={recordTypes} value={form.recordType}
                     onChange={(value) => update((current) => ({ ...current, recordType: value }))} />
             </div>}
 
             {supportsProxy && <div className="grid grid-cols-1 gap-4">
                 <div>
-                    <span className="mb-1 block text-sm font-medium text-gray-700">DNS over HTTPS</span>
+                    <span className="mb-1 block text-sm font-medium text-gray-300">DNS over HTTPS</span>
                     <SegmentedControl label="DNS over HTTPS" options={type === SupportedTransports.GRPC ? dohOptions : dohOptions.slice(0, 2)}
                         value={form.doh} onChange={(value) => update((current) => ({ ...current, doh: value }))} />
                 </div>
@@ -178,8 +185,8 @@ export const TransportsStep = ({ transports, setTransports, onBack, onNext }: Pr
     return (
         <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1">
-                <h2 className="text-xl font-semibold text-gray-900">Transports</h2>
-                <p className="text-sm text-gray-700 italic">Configure how agents built from this profile call back.</p>
+                <h2 className="text-xl font-semibold text-gray-100">Transports</h2>
+                <p className="text-sm text-gray-300 italic">Configure how agents built from this profile call back.</p>
             </div>
 
             <div className="flex flex-col gap-3">

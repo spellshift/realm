@@ -17,12 +17,12 @@ export const TargetSelectionTable = ({ targets, selectedTargetId, onSelectTarget
         {
             accessorKey: "description",
             header: "Description",
-            cell: ({ row }) => <span className="text-sm font-medium text-gray-900">{row.original.description}</span>,
+            cell: ({ row }) => <span className="text-sm font-medium text-gray-100">{row.original.description}</span>,
         },
         {
             accessorKey: "formatLabel",
             header: "Format",
-            cell: ({ row }) => <span className="text-sm text-gray-700">{row.original.formatLabel}</span>,
+            cell: ({ row }) => <span className="text-sm text-gray-300">{row.original.formatLabel}</span>,
         },
         {
             accessorKey: "platformLabel",
@@ -43,7 +43,7 @@ export const TargetSelectionTable = ({ targets, selectedTargetId, onSelectTarget
     ], [selectedTargetId]);
 
     return (
-        <div className="rounded-md border border-gray-200 overflow-y-auto max-h-[280px]">
+        <div className="rounded-md border border-gray-700 overflow-y-auto max-h-[280px]">
             <Table
                 data={targets}
                 columns={columns}

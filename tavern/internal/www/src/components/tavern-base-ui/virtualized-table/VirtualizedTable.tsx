@@ -12,21 +12,21 @@ export function VirtualizedTable<TData, TResponse = unknown>({
     extractData,
     pollInterval = 5000,
     onItemClick,
+    getItemHref,
     hasMore = false,
     onLoadMore,
     expandable,
     minWidth = "800px",
     estimateRowSize = 73,
     overscan = 5,
+    dynamicRowHeight = false,
     height = "calc(100vh - 180px)",
     minHeight = "400px",
     headerVisible = true,
-    growWithContent = false,
-    theme = "light"
+    growWithContent = false
 }: VirtualizedTableProps<TData, TResponse>) {
-    const isDark = theme === "dark";
     const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
-    const useDynamicSizing = expandable !== undefined;
+    const useDynamicSizing = expandable !== undefined || dynamicRowHeight;
     const parentRef = useRef<HTMLDivElement>(null);
     const [visibleItemIds, setVisibleItemIds] = useState<Set<string>>(new Set());
 
@@ -55,6 +55,12 @@ export function VirtualizedTable<TData, TResponse = unknown>({
             onItemClick(itemId, data);
         }
     }, [onItemClick]);
+
+    const handleOpenInNewTab = useCallback((itemId: string) => {
+        if (getItemHref) {
+            window.open(getItemHref(itemId), '_blank', 'noopener,noreferrer');
+        }
+    }, [getItemHref]);
 
     const handleToggleExpand = useCallback((itemId: string) => {
         setExpandedItems(prev => {
@@ -128,11 +134,7 @@ export function VirtualizedTable<TData, TResponse = unknown>({
     return (
         <div
             ref={parentRef}
-            className={
-                isDark
-                    ? "overflow-auto border border-gray-800 rounded-lg bg-[#151821] shell-scrollbar"
-                    : "overflow-auto border border-gray-200 rounded-lg"
-            }
+            className="overflow-auto"
             style={{
                 height: growWithContent ? 'auto' : height,
                 maxHeight: growWithContent ? height : undefined,
@@ -143,11 +145,7 @@ export function VirtualizedTable<TData, TResponse = unknown>({
             {/* Header */}
             {headerVisible && 
                 <div
-                    className={
-                        isDark
-                            ? "bg-[#1a1f2b] sticky top-0 grid gap-2 px-4 py-3 border-b border-gray-800 z-10"
-                            : "bg-gray-50 sticky top-0 grid gap-2 px-4 py-3 border-b border-gray-200 z-10"
-                    }
+                    className="bg-gray-800 sticky top-0 grid gap-2 px-4 py-3 border-b-2 border-gray-800 rounded z-10"
                     style={{
                         gridTemplateColumns: headerGridTemplateColumns,
                         minWidth,
@@ -157,9 +155,7 @@ export function VirtualizedTable<TData, TResponse = unknown>({
                     {columns.map((column) => (
                         <div
                             key={column.key}
-                            className={`text-left text-xs font-medium uppercase tracking-wider ${
-                                isDark ? "text-gray-400" : "text-gray-500"
-                            }`}
+                            className="text-left text-xs font-medium text-gray-200 uppercase tracking-wider"
                         >
                             {column.label}
                         </div>
@@ -194,12 +190,12 @@ export function VirtualizedTable<TData, TResponse = unknown>({
                                 isVisible={isVisible}
                                 pollInterval={pollInterval}
                                 onRowClick={onItemClick ? handleItemClick : undefined}
+                                onRowOpenInNewTab={getItemHref ? handleOpenInNewTab : undefined}
                                 minWidth={minWidth}
                                 gridTemplateColumns={gridTemplateColumns}
                                 isExpanded={expandedItems.has(itemId)}
                                 onToggleExpand={handleToggleExpand}
                                 expandable={expandable}
-                                theme={theme}
                             />
                         </div>
                     );

@@ -24,8 +24,8 @@ const StepCreateRepository: FC<StepCreateRepositoryProps> = ({ setCurrStep, setN
     return (
         <form className="flex flex-col gap-6">
             <div>
-                <h3 className="font-bold text-lg">Link repository</h3>
-                <p className="text-sm">
+                <h3 className="font-bold text-lg text-gray-200">Link repository</h3>
+                <p className="text-sm text-gray-300">
                     Provide a valid ssh path to a remote repository that contains tomes. <a className="external-link" rel="noreferrer" target="_blank" href="https://docs.realm.pub/user-guide/tomes">Learn more</a> about how to structure a tome repository.
                 </p>
             </div>

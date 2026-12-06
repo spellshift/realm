@@ -26,6 +26,8 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
         navigate(`/tasks/${questId}`);
     }, [navigate]);
 
+    const getItemHref = useCallback((id: string) => `/tasks/${id}`, []);
+
     const getVariables = useCallback((id: string): GetQuestDetailQueryVariables => {
         const currentTimestamp = new Date();
         const filterQueryTaskFields = constructTaskFilterQuery(filters, currentTimestamp);
@@ -64,15 +66,15 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             render: (quest) => (
                 <div className="flex flex-col min-w-0">
                     <div className="truncate" title={quest.name ?? 'N/A'}>{quest.name ?? 'N/A'}</div>
-                    <div className="text-sm flex flex-row gap-1 items-center text-gray-500 truncate" title={quest.tome?.name ?? 'N/A'}>
+                    <div className="text-sm flex flex-row gap-1 items-center text-gray-300 truncate" title={quest.tome?.name ?? 'N/A'}>
                         {quest.tome?.name ?? 'N/A'}
                     </div>
                 </div>
             ),
             renderSkeleton: () => (
                 <div className="flex flex-col min-w-0 space-y-2">
-                    <div className="h-4 bg-gray-200 rounded animate-pulse w-3/4"></div>
-                    <div className="h-3 bg-gray-200 rounded animate-pulse w-1/2"></div>
+                    <div className="h-4 bg-gray-700 rounded animate-pulse w-3/4"></div>
+                    <div className="h-3 bg-gray-700 rounded animate-pulse w-1/2"></div>
                 </div>
             ),
         },
@@ -98,7 +100,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             },
             renderSkeleton: () => (
                 <div className="flex items-center min-w-0">
-                    <div className="h-4 bg-gray-200 rounded animate-pulse w-20"></div>
+                    <div className="h-4 bg-gray-700 rounded animate-pulse w-20"></div>
                 </div>
             ),
         },
@@ -119,7 +121,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             },
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-6 bg-gray-200 rounded animate-pulse w-12"></div>
+                    <div className="h-6 bg-gray-700 rounded animate-pulse w-12"></div>
                 </div>
             ),
         },
@@ -139,7 +141,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             },
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-6 bg-gray-200 rounded animate-pulse w-8"></div>
+                    <div className="h-6 bg-gray-700 rounded animate-pulse w-8"></div>
                 </div>
             ),
         },
@@ -159,7 +161,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             },
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-6 bg-gray-200 rounded animate-pulse w-8"></div>
+                    <div className="h-6 bg-gray-700 rounded animate-pulse w-8"></div>
                 </div>
             ),
         },
@@ -174,7 +176,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             ),
             renderSkeleton: () => (
                 <div className="flex items-center">
-                    <div className="h-8 w-8 bg-gray-200 rounded-full animate-pulse"></div>
+                    <div className="h-8 w-8 bg-gray-700 rounded-full animate-pulse"></div>
                 </div>
             ),
         },
@@ -188,6 +190,7 @@ export const QuestsTable = ({ questIds, hasMore = false, onLoadMore }: QuestsTab
             getVariables={getVariables}
             extractData={extractData}
             onItemClick={handleRowClick}
+            getItemHref={getItemHref}
             hasMore={hasMore}
             onLoadMore={onLoadMore}
             estimateRowSize={73}

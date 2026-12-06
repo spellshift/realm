@@ -57,7 +57,7 @@ const RepositoryTable = ({ repositories }: {
                     <div className="flex flex-row gap-2 items-center" >
                         {row.getIsExpanded() ? <div><ChevronDownIcon className="w-4 h-4" /></div> : <div><ChevronRightIcon className="w-4 h-4" /></div>}
                         <div className="flex flex-row gap-2 flex-wrap">
-                            {hasLink ? <a href={url} target="_blank" rel="noreferrer" className="external-link">{url}</a> : <div className="break-all">{url}</div>}
+                            {hasLink ? <a href={url} target="_blank" rel="noreferrer" className="external-link text-purple-300">{url}</a> : <div className="break-all text-purple-300">{url}</div>}
                             {row?.original?.node?.repoType === "FIRST_PARTY" &&
                                 (
                                     <div><Badge badgeStyle={{ color: "purple" }}>First Party</Badge></div>

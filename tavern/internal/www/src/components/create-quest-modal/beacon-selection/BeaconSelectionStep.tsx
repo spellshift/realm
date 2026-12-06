@@ -84,8 +84,8 @@ export const BeaconSelectionStep = ({ setCurrStep, formik, setOpen, initialFilte
         return (
             <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-1">
-                    <h2 className="text-xl font-semibold text-gray-900">Select agent beacons</h2>
-                    <p className="text-sm text-gray-700 italic">
+                    <h2 className="text-xl font-semibold text-gray-100">Select agent beacons</h2>
+                    <p className="text-sm text-gray-300 italic">
                         Only active beacons are available for selection
                     </p>
                 </div>
@@ -97,8 +97,8 @@ export const BeaconSelectionStep = ({ setCurrStep, formik, setOpen, initialFilte
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <h2 className="text-xl font-semibold text-gray-900">Select agent beacons</h2>
-                <p className="text-sm text-gray-700 italic">
+                <h2 className="text-xl font-semibold text-gray-100">Select agent beacons</h2>
+                <p className="text-sm text-gray-300 italic">
                     Only active beacons are available for selection
                 </p>
             </div>
@@ -115,7 +115,7 @@ export const BeaconSelectionStep = ({ setCurrStep, formik, setOpen, initialFilte
                     <div className="flex-1 flex md:flex-col gap-2 flex-row">
                         <div className="flex flex-row-reverse md:flex-row gap-1 justify-end">
                             <FormLabel htmlFor="isSelected" className="mt-1">
-                                <Heading size="sm">Only selected</Heading>
+                                <Heading color="gray.400" size="sm">Only selected</Heading>
                             </FormLabel>
                             <Switch
                                 id="isSelected"
@@ -135,7 +135,7 @@ export const BeaconSelectionStep = ({ setCurrStep, formik, setOpen, initialFilte
                         >
                             <div className="flex flex-row-reverse md:flex-row gap-1 justify-end">
                                 <FormLabel htmlFor="onePerHost" className="mt-1">
-                                    <Heading size="sm">One per host</Heading>
+                                    <Heading color="gray.400" size="sm">One per host</Heading>
                                 </FormLabel>
                                 <Switch
                                     id="onePerHost"
