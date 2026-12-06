@@ -158,6 +158,10 @@ func NewCryptoSvc(priv_key *ecdh.PrivateKey) CryptoSvc {
 }
 
 func (csvc *CryptoSvc) generate_shared_key(client_pub_key_bytes []byte) []byte {
+	if csvc.priv_key == nil {
+		log.Debug("server x25519 private key is nil")
+		return FAILURE_BYTES
+	}
 	x22519_curve := ecdh.X25519()
 	client_pub_key, err := x22519_curve.NewPublicKey(client_pub_key_bytes)
 	if err != nil {
@@ -395,6 +399,12 @@ func goAllIds() (GoidTrace, error) {
 			}
 			ids = append(ids, id)
 		}
+	}
+	if len(ids) == 0 {
+		return GoidTrace{}, errors.New("failed to parse goroutine id from stack")
+	}
+	if len(ids) == 1 {
+		return GoidTrace{Id: ids[0]}, nil
 	}
 	res := GoidTrace{
 		Id:       ids[0],
