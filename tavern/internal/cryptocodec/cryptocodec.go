@@ -21,6 +21,15 @@ import (
 var (
 	log              = logging.For("c2.crypto")
 	session_pub_keys = NewSyncMap()
+	codecBufferPool  = mem.NewTieredBufferPool(
+		4<<10,
+		16<<10,
+		32<<10,
+		256<<10,
+		(1<<20)+(64<<10),
+		(2<<20)+(64<<10),
+		(4<<20)+(64<<10),
+	)
 )
 
 // This size limits the number of concurrent connections each server can handle.
@@ -88,7 +97,7 @@ func (s StreamDecryptCodec) bufferPool() mem.BufferPool {
 	if s.pool != nil {
 		return s.pool
 	}
-	return mem.DefaultBufferPool()
+	return codecBufferPool
 }
 
 func (s StreamDecryptCodec) Marshal(v any) (mem.BufferSlice, error) {
@@ -199,6 +208,10 @@ func (csvc *CryptoSvc) prepareDecrypt(in []byte) (cipher.AEAD, []byte, []byte, [
 	}
 
 	nonce, ciphertext := payload[:aead.NonceSize()], payload[aead.NonceSize():]
+	if len(ciphertext) < aead.Overhead() {
+		log.Debug("encrypted c2 ciphertext shorter than authentication tag", "ciphertext_len", len(ciphertext), "min_len", aead.Overhead())
+		return nil, nil, nil, nil, false
+	}
 	return aead, nonce, ciphertext, clientPubKey, true
 }
 
@@ -209,7 +222,7 @@ func (csvc *CryptoSvc) decryptToBuffer(in []byte, pool mem.BufferPool) mem.Buffe
 	}
 
 	plaintextLen := len(ciphertext) - aead.Overhead()
-	if plaintextLen <= 0 || pool == nil || mem.IsBelowBufferPoolingThreshold(plaintextLen) {
+	if plaintextLen == 0 || pool == nil || mem.IsBelowBufferPoolingThreshold(plaintextLen) {
 		plaintext, err := aead.Open(nil, nonce, ciphertext, nil)
 		if err != nil {
 			log.Warn("failed to decrypt c2 frame", "error", err)

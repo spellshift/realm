@@ -5,8 +5,10 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -23,22 +25,31 @@ import (
 )
 
 type trackingBufferPool struct {
-	inner mem.BufferPool
-	gets  atomic.Int64
-	puts  atomic.Int64
+	inner       mem.BufferPool
+	gets        atomic.Int64
+	puts        atomic.Int64
+	invalidGets atomic.Int64
+	invalidPuts atomic.Int64
 }
 
 func newTrackingBufferPool() *trackingBufferPool {
-	return &trackingBufferPool{inner: mem.DefaultBufferPool()}
+	return &trackingBufferPool{inner: codecBufferPool}
 }
 
 func (p *trackingBufferPool) Get(length int) *[]byte {
 	p.gets.Add(1)
-	return p.inner.Get(length)
+	buf := p.inner.Get(length)
+	if buf == nil || len(*buf) != length || cap(*buf) < length {
+		p.invalidGets.Add(1)
+	}
+	return buf
 }
 
 func (p *trackingBufferPool) Put(buf *[]byte) {
 	p.puts.Add(1)
+	if buf == nil || cap(*buf) == 0 {
+		p.invalidPuts.Add(1)
+	}
 	p.inner.Put(buf)
 }
 
@@ -249,6 +260,222 @@ func TestStreamDecryptCodec_GRPCStreamingIntegration(t *testing.T) {
 
 	assert.Greater(t, pool.gets.Load(), int64(0))
 	assert.Equal(t, pool.gets.Load(), pool.puts.Load())
+	assert.Zero(t, pool.invalidGets.Load())
+	assert.Zero(t, pool.invalidPuts.Load())
+}
+
+type concurrentC2Server struct {
+	c2pb.UnimplementedC2Server
+	mu       sync.Mutex
+	uploads  map[int64][][]byte
+	toSendBy map[string][][]byte
+}
+
+func (s *concurrentC2Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
+	var taskID int64
+	var chunks [][]byte
+	for {
+		req, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			s.mu.Lock()
+			s.uploads[taskID] = chunks
+			s.mu.Unlock()
+			return stream.SendAndClose(&c2pb.ReportFileResponse{})
+		}
+		if err != nil {
+			return err
+		}
+		if tc := req.GetTaskContext(); tc != nil {
+			taskID = tc.TaskId
+		}
+		var chunk []byte
+		if req.Chunk != nil {
+			chunk = req.Chunk.Chunk
+		}
+		chunks = append(chunks, chunk)
+	}
+}
+
+func (s *concurrentC2Server) FetchAsset(req *c2pb.FetchAssetRequest, stream c2pb.C2_FetchAssetServer) error {
+	for _, chunk := range s.toSendBy[req.Name] {
+		if err := stream.Send(&c2pb.FetchAssetResponse{Chunk: chunk}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestStreamDecryptCodec_GRPCConcurrentMultiClientStreams(t *testing.T) {
+	serverPriv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+
+	makeChunk := func(size int) []byte {
+		b := make([]byte, size)
+		_, err := rand.Read(b)
+		require.NoError(t, err)
+		return b
+	}
+
+	const numClients = 6
+	clientPrivs := make([]*ecdh.PrivateKey, numClients)
+	uploadByClient := make([][][]byte, numClients)
+	downloadByName := make(map[string][][]byte, numClients)
+
+	for i := 0; i < numClients; i++ {
+		priv, err := ecdh.X25519().GenerateKey(rand.Reader)
+		require.NoError(t, err)
+		clientPrivs[i] = priv
+		uploadByClient[i] = [][]byte{
+			nil,
+			makeChunk(64),
+			makeChunk(1 << 20),
+			makeChunk(1 << 20),
+		}
+		downloadByName[fmt.Sprintf("asset-%d", i)] = [][]byte{
+			nil,
+			makeChunk(64),
+			makeChunk(1 << 20),
+			makeChunk(1 << 20),
+		}
+	}
+
+	pool := newTrackingBufferPool()
+	serverCodec := StreamDecryptCodec{
+		Csvc: NewCryptoSvc(serverPriv),
+		pool: pool,
+	}
+	srvImpl := &concurrentC2Server{
+		uploads:  make(map[int64][][]byte, numClients),
+		toSendBy: downloadByName,
+	}
+
+	lis := bufconn.Listen(4 << 20)
+	grpcSrv := grpc.NewServer(grpc.ForceServerCodecV2(serverCodec))
+	c2pb.RegisterC2Server(grpcSrv, srvImpl)
+	go func() {
+		_ = grpcSrv.Serve(lis)
+	}()
+
+	var wg sync.WaitGroup
+	errs := make(chan error, numClients*2)
+
+	for i := 0; i < numClients; i++ {
+		clientIdx := i
+		taskID := int64(100 + clientIdx)
+		assetName := fmt.Sprintf("asset-%d", clientIdx)
+
+		conn, err := grpc.NewClient(
+			"passthrough:///bufnet",
+			grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) {
+				return lis.Dial()
+			}),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			grpc.WithDefaultCallOptions(grpc.ForceCodecV2(clientCryptoCodec{
+				clientPriv: clientPrivs[clientIdx],
+				serverPub:  serverPriv.PublicKey(),
+			})),
+		)
+		require.NoError(t, err)
+
+		client := c2pb.NewC2Client(conn)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { _ = conn.Close() }()
+
+			ctx := context.Background()
+			var streamWG sync.WaitGroup
+			streamWG.Add(2)
+
+			go func() {
+				defer streamWG.Done()
+				reportStream, err := client.ReportFile(ctx)
+				if err != nil {
+					errs <- err
+					return
+				}
+				for j, chunk := range uploadByClient[clientIdx] {
+					req := &c2pb.ReportFileRequest{
+						Context: &c2pb.ReportFileRequest_TaskContext{
+							TaskContext: &c2pb.TaskContext{TaskId: taskID},
+						},
+					}
+					if chunk != nil {
+						req.Chunk = &epb.File{
+							Metadata: &epb.FileMetadata{
+								Path: fmt.Sprintf("/tmp/client-%d/part-%d.bin", clientIdx, j),
+								Size: uint64(len(chunk)),
+							},
+							Chunk: chunk,
+						}
+					}
+					if err := reportStream.Send(req); err != nil {
+						errs <- err
+						return
+					}
+				}
+				if _, err := reportStream.CloseAndRecv(); err != nil {
+					errs <- err
+				}
+			}()
+
+			go func() {
+				defer streamWG.Done()
+				fetchStream, err := client.FetchAsset(ctx, &c2pb.FetchAssetRequest{Name: assetName})
+				if err != nil {
+					errs <- err
+					return
+				}
+				var got [][]byte
+				for {
+					resp, err := fetchStream.Recv()
+					if errors.Is(err, io.EOF) {
+						break
+					}
+					if err != nil {
+						errs <- err
+						return
+					}
+					got = append(got, resp.Chunk)
+				}
+				expected := downloadByName[assetName]
+				if len(got) != len(expected) {
+					errs <- fmt.Errorf("client %d: got %d chunks, want %d", clientIdx, len(got), len(expected))
+					return
+				}
+				for j := range expected {
+					if string(got[j]) != string(expected[j]) {
+						errs <- fmt.Errorf("client %d chunk %d mismatch", clientIdx, j)
+						return
+					}
+				}
+			}()
+
+			streamWG.Wait()
+		}()
+	}
+
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		require.NoError(t, err)
+	}
+
+	grpcSrv.GracefulStop()
+	_ = lis.Close()
+
+	for i := 0; i < numClients; i++ {
+		got := srvImpl.uploads[int64(100+i)]
+		require.Len(t, got, len(uploadByClient[i]))
+		for j := range uploadByClient[i] {
+			assert.Equal(t, uploadByClient[i][j], got[j])
+		}
+	}
+
+	assert.Greater(t, pool.gets.Load(), int64(0))
+	assert.Equal(t, pool.gets.Load(), pool.puts.Load())
+	assert.Zero(t, pool.invalidGets.Load())
+	assert.Zero(t, pool.invalidPuts.Load())
 }
 
 func TestStreamDecryptCodec_ErrorPathsReturnPooledBuffers(t *testing.T) {
@@ -290,9 +517,16 @@ func TestStreamDecryptCodec_ErrorPathsReturnPooledBuffers(t *testing.T) {
 	require.NoError(t, codec.Unmarshal(multiBuf, &out))
 	assert.Empty(t, out.Chunk)
 
+	shortCiphertext := make([]byte, len(pubBytes)+aead.NonceSize()+aead.Overhead()-1)
+	copy(shortCiphertext, pubBytes)
+	require.NoError(t, codec.Unmarshal(mem.BufferSlice{mem.SliceBuffer(shortCiphertext)}, &out))
+	assert.Empty(t, out.Chunk)
+
 	require.NoError(t, codec.Unmarshal(mem.BufferSlice{}, &out))
 	assert.Empty(t, out.Chunk)
 
 	assert.Greater(t, pool.gets.Load(), int64(0))
 	assert.Equal(t, pool.gets.Load(), pool.puts.Load())
+	assert.Zero(t, pool.invalidGets.Load())
+	assert.Zero(t, pool.invalidPuts.Load())
 }
