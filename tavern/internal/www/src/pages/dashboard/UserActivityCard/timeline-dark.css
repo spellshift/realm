@@ -1,0 +1,77 @@
+/*
+ * Dark-theme overrides for react-calendar-timeline, scoped to this card so
+ * they don't leak into any other consumer of the library.
+ */
+.ua-timeline.react-calendar-timeline .rct-sidebar {
+    border-right: 1px solid #374151; /* gray-700 */
+    background: #1f2937; /* gray-800 */
+}
+.ua-timeline.react-calendar-timeline .rct-sidebar .rct-sidebar-row {
+    border-bottom: 1px solid #374151;
+    padding: 0;
+}
+.ua-timeline.react-calendar-timeline .rct-sidebar .rct-sidebar-row.rct-sidebar-row-odd,
+.ua-timeline.react-calendar-timeline .rct-sidebar .rct-sidebar-row.rct-sidebar-row-even {
+    background: transparent;
+}
+
+.ua-timeline.react-calendar-timeline .rct-horizontal-lines .rct-hl-even,
+.ua-timeline.react-calendar-timeline .rct-horizontal-lines .rct-hl-odd {
+    border-bottom: 1px solid #374151;
+    background: transparent;
+}
+
+.ua-timeline.react-calendar-timeline .rct-vertical-lines .rct-vl {
+    border-left: 1px solid rgba(55, 65, 81, 0.6); /* gray-700/60 */
+}
+.ua-timeline.react-calendar-timeline .rct-vertical-lines .rct-vl.rct-day-6,
+.ua-timeline.react-calendar-timeline .rct-vertical-lines .rct-vl.rct-day-0 {
+    background: transparent;
+}
+
+.ua-timeline.react-calendar-timeline .rct-header-root {
+    background: #1f2937;
+    border-bottom: 1px solid #374151;
+}
+.ua-timeline.react-calendar-timeline .rct-dateHeader {
+    background-color: #1f2937;
+    border-bottom: 1px solid #374151;
+    border-left: 1px solid #374151;
+    color: #d1d5db; /* gray-300 */
+}
+.ua-timeline.react-calendar-timeline .rct-dateHeader-primary {
+    background-color: #1f2937;
+    border-left: 1px solid #374151;
+    border-right: 1px solid #374151;
+    color: #f3f4f6; /* gray-100 */
+}
+
+.ua-timeline.react-calendar-timeline .rct-cursor-line {
+    background: #a855f7; /* purple-500, matches the app's accent */
+}
+
+.ua-timeline.react-calendar-timeline .rct-calendar-header {
+    border: 1px solid #374151;
+}
+
+.ua-timeline.react-calendar-timeline .rct-outer {
+    background: #1f2937;
+}
+
+.ua-timeline.react-calendar-timeline .rct-item {
+    background: transparent;
+    border: none;
+}
+
+/*
+ * The selected range is a fixed window, so nothing in the timeline may scroll.
+ * `overflow: hidden` is not enough: browsers still scroll hidden containers to
+ * reveal a focused element, a selection drag, or scrollIntoView(), which moves
+ * the grid while the header stays put. `clip` forbids scrolling entirely.
+ */
+.ua-timeline.react-calendar-timeline .rct-outer,
+.ua-timeline.react-calendar-timeline .rct-scroll,
+.ua-timeline.react-calendar-timeline .rct-header-root,
+.ua-timeline.react-calendar-timeline .rct-calendar-header {
+    overflow: clip !important;
+}

@@ -3,6 +3,7 @@ import { CreateQuestDropdown } from "../../components/create-quest-modal/CreateQ
 import { QuestSummaryCard } from "./QuestSummaryCard";
 import { BeaconSummaryCard } from "./BeaconSummaryCard";
 import { TagSummaryCard } from "./TagSummaryCard";
+import { UserActivityCard } from "./UserActivityCard";
 import { ErrorBoundary } from "../../components/ErrorBoundary";
 
 export const Dashboard = () => {
@@ -18,6 +19,7 @@ export const Dashboard = () => {
                 </div>
             </div>
             <div className="flex flex-col gap-2">
+                <ErrorBoundary><UserActivityCard /></ErrorBoundary>
                 <ErrorBoundary><QuestSummaryCard /></ErrorBoundary>
                 <ErrorBoundary><BeaconSummaryCard /></ErrorBoundary>
                 <ErrorBoundary><TagSummaryCard /></ErrorBoundary>
