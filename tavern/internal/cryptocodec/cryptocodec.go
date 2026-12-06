@@ -2,6 +2,7 @@ package cryptocodec
 
 import (
 	"bytes"
+	"crypto/cipher"
 	"crypto/ecdh"
 	"crypto/rand"
 	"errors"
@@ -76,39 +77,60 @@ func init() {
 
 type StreamDecryptCodec struct {
 	Csvc CryptoSvc
+	pool mem.BufferPool
 }
 
 func NewStreamDecryptCodec() StreamDecryptCodec {
 	return StreamDecryptCodec{}
 }
 
+func (s StreamDecryptCodec) bufferPool() mem.BufferPool {
+	if s.pool != nil {
+		return s.pool
+	}
+	return mem.DefaultBufferPool()
+}
+
 func (s StreamDecryptCodec) Marshal(v any) (mem.BufferSlice, error) {
 	proto := encoding.GetCodecV2("proto")
+	if proto == nil {
+		log.Error("proto codec is not registered")
+		return nil, errors.New("'proto' codec is not registered")
+	}
+
 	res, err := proto.Marshal(v)
 	if err != nil {
+		res.Free()
 		log.Error("failed to marshal protobuf message", "error", err)
-		return res, err
+		return nil, err
 	}
-	enc_res := s.Csvc.Encrypt(res.Materialize())
-	byte_enc_res, err := castBytesToBufSlice(enc_res)
+	defer res.Free()
 
-	return byte_enc_res, err
+	pool := s.bufferPool()
+	matBuf := res.MaterializeToBuffer(pool)
+	defer matBuf.Free()
+
+	return s.Csvc.encryptToBuffer(matBuf.ReadOnlyData(), pool), nil
 }
 
 func (s StreamDecryptCodec) Unmarshal(buf mem.BufferSlice, v any) error {
-	dec_buf, _ := s.Csvc.Decrypt(buf.Materialize())
-
 	proto := encoding.GetCodecV2("proto")
 	if proto == nil {
 		log.Error("proto codec is not registered")
 		return errors.New("'proto' codec is not registered")
 	}
-	dec_mem_slice, err := castBytesToBufSlice(dec_buf)
-	if err != nil {
-		log.Error("failed to cast decrypted bytes to buffer slice", "error", err)
-		return err
+
+	pool := s.bufferPool()
+	matBuf := buf.MaterializeToBuffer(pool)
+	defer matBuf.Free()
+
+	decBuf := s.Csvc.decryptToBuffer(matBuf.ReadOnlyData(), pool)
+	if decBuf == nil {
+		return proto.Unmarshal(mem.BufferSlice{}, v)
 	}
-	return proto.Unmarshal(dec_mem_slice, v)
+	defer decBuf.Free()
+
+	return proto.Unmarshal(mem.BufferSlice{decBuf}, v)
 }
 
 func (s StreamDecryptCodec) Name() string {
@@ -143,56 +165,86 @@ func (csvc *CryptoSvc) generate_shared_key(client_pub_key_bytes []byte) []byte {
 	return shared_key
 }
 
-func (csvc *CryptoSvc) Decrypt(in_arr []byte) ([]byte, []byte) {
-	if len(in_arr) == 0 {
+func (csvc *CryptoSvc) prepareDecrypt(in []byte) (cipher.AEAD, []byte, []byte, []byte, bool) {
+	if len(in) == 0 {
 		log.Trace("received empty encrypted c2 frame")
-		return FAILURE_BYTES, FAILURE_BYTES
+		return nil, nil, nil, nil, false
 	}
-	if len(in_arr) < x25519.Size {
-		log.Debug("encrypted c2 frame shorter than x25519 public key", "input_len", len(in_arr), "min_len", x25519.Size)
-		return FAILURE_BYTES, FAILURE_BYTES
+	if len(in) < x25519.Size {
+		log.Debug("encrypted c2 frame shorter than x25519 public key", "input_len", len(in), "min_len", x25519.Size)
+		return nil, nil, nil, nil, false
 	}
 
-	// CRITICAL FIX: Make a distinct copy of the public key.
-	// Previously, 'in_arr[:32]' retained the capacity of the entire 'in_arr'.
-	// This caused the subsequent 'Encrypt' to append into shared memory (Data Race).
-	client_pub_key_bytes := make([]byte, x25519.Size)
-	copy(client_pub_key_bytes, in_arr[:x25519.Size])
+	clientPubKey := make([]byte, x25519.Size)
+	copy(clientPubKey, in[:x25519.Size])
 
 	ids, err := goAllIds()
 	if err != nil {
 		log.Error("failed to inspect goroutine id", "error", err)
-		return FAILURE_BYTES, FAILURE_BYTES
+		return nil, nil, nil, nil, false
 	}
-	session_pub_keys.Store(ids.Id, client_pub_key_bytes)
+	session_pub_keys.Store(ids.Id, clientPubKey)
 
-	// Generate shared secret
-	derived_key := csvc.generate_shared_key(client_pub_key_bytes)
-
-	aead, err := chacha20poly1305.NewX(derived_key)
+	derivedKey := csvc.generate_shared_key(clientPubKey)
+	aead, err := chacha20poly1305.NewX(derivedKey)
 	if err != nil {
 		log.Debug("failed to initialize xchacha20-poly1305 cipher", "error", err)
+		return nil, nil, nil, nil, false
+	}
+
+	payload := in[x25519.Size:]
+	if len(payload) < aead.NonceSize() {
+		log.Debug("encrypted c2 payload shorter than nonce", "payload_len", len(payload), "min_len", aead.NonceSize())
+		return nil, nil, nil, nil, false
+	}
+
+	nonce, ciphertext := payload[:aead.NonceSize()], payload[aead.NonceSize():]
+	return aead, nonce, ciphertext, clientPubKey, true
+}
+
+func (csvc *CryptoSvc) decryptToBuffer(in []byte, pool mem.BufferPool) mem.Buffer {
+	aead, nonce, ciphertext, _, ok := csvc.prepareDecrypt(in)
+	if !ok {
+		return nil
+	}
+
+	plaintextLen := len(ciphertext) - aead.Overhead()
+	if plaintextLen <= 0 || pool == nil || mem.IsBelowBufferPoolingThreshold(plaintextLen) {
+		plaintext, err := aead.Open(nil, nonce, ciphertext, nil)
+		if err != nil {
+			log.Warn("failed to decrypt c2 frame", "error", err)
+			return nil
+		}
+		if len(plaintext) == 0 {
+			return nil
+		}
+		return mem.SliceBuffer(plaintext)
+	}
+
+	bufPtr := pool.Get(plaintextLen)
+	plaintext, err := aead.Open((*bufPtr)[:0], nonce, ciphertext, nil)
+	if err != nil {
+		pool.Put(bufPtr)
+		log.Warn("failed to decrypt c2 frame", "error", err)
+		return nil
+	}
+	*bufPtr = plaintext
+	return mem.NewBuffer(bufPtr, pool)
+}
+
+func (csvc *CryptoSvc) Decrypt(in_arr []byte) ([]byte, []byte) {
+	aead, nonce, ciphertext, clientPubKey, ok := csvc.prepareDecrypt(in_arr)
+	if !ok {
 		return FAILURE_BYTES, FAILURE_BYTES
 	}
 
-	// Progress in_arr buf
-	in_arr = in_arr[x25519.Size:]
-
-	// Read nonce & cipher text
-	if len(in_arr) < aead.NonceSize() {
-		log.Debug("encrypted c2 payload shorter than nonce", "payload_len", len(in_arr), "min_len", aead.NonceSize())
-		return FAILURE_BYTES, FAILURE_BYTES
-	}
-	nonce, ciphertext := in_arr[:aead.NonceSize()], in_arr[aead.NonceSize():]
-
-	// Decrypt
 	plaintext, err := aead.Open(nil, nonce, ciphertext, nil)
 	if err != nil {
 		log.Warn("failed to decrypt c2 frame", "error", err)
 		return FAILURE_BYTES, FAILURE_BYTES
 	}
 
-	return plaintext, client_pub_key_bytes
+	return plaintext, clientPubKey
 }
 
 // RegisterCurrentGoroutine associates the current goroutine ID with client public key bytes.
@@ -225,47 +277,90 @@ func GetSessionPubKey() ([]byte, bool) {
 	return nil, false
 }
 
-// TODO: Don't use [] ref.
-func (csvc *CryptoSvc) Encrypt(in_arr []byte) []byte {
+func (csvc *CryptoSvc) prepareEncrypt() ([]byte, cipher.AEAD, bool) {
 	ids, err := goAllIds()
 	if err != nil {
 		log.Error("failed to inspect goroutine id", "error", err)
-		return FAILURE_BYTES
+		return nil, nil, false
 	}
 
-	var client_pub_key_bytes []byte
+	var clientPubKey []byte
 	ok := false
 	candidateIDs := append([]int{ids.Id, ids.ParentId}, ids.Others...)
 	for _, candID := range candidateIDs {
 		if candID == 0 {
 			continue
 		}
-		client_pub_key_bytes, ok = session_pub_keys.Load(candID)
+		clientPubKey, ok = session_pub_keys.Load(candID)
 		if ok {
 			break
 		}
 	}
-
 	if !ok {
 		log.Debug("session public key not found for goroutine", "goid", ids.Id, "parent_goid", ids.ParentId)
-		return FAILURE_BYTES
+		return nil, nil, false
 	}
 
-	// Generate shared secret
-	shared_key := csvc.generate_shared_key(client_pub_key_bytes)
-	aead, err := chacha20poly1305.NewX(shared_key)
+	sharedKey := csvc.generate_shared_key(clientPubKey)
+	aead, err := chacha20poly1305.NewX(sharedKey)
 	if err != nil {
 		log.Error("failed to initialize xchacha20-poly1305 cipher", "error", err)
+		return nil, nil, false
+	}
+
+	return clientPubKey, aead, true
+}
+
+func sealInto(dst, clientPubKey []byte, aead cipher.AEAD, plaintext []byte) ([]byte, bool) {
+	headerLen := len(clientPubKey) + aead.NonceSize()
+	copy(dst[:len(clientPubKey)], clientPubKey)
+	nonce := dst[len(clientPubKey):headerLen]
+	if _, err := rand.Read(nonce); err != nil {
+		log.Error("failed to generate xchacha20-poly1305 nonce", "error", err)
+		return nil, false
+	}
+	return aead.Seal(dst[:headerLen], nonce, plaintext, nil), true
+}
+
+func (csvc *CryptoSvc) encryptToBuffer(plaintext []byte, pool mem.BufferPool) mem.BufferSlice {
+	clientPubKey, aead, ok := csvc.prepareEncrypt()
+	if !ok {
+		return mem.BufferSlice{}
+	}
+
+	totalLen := len(clientPubKey) + aead.NonceSize() + len(plaintext) + aead.Overhead()
+	if pool == nil || mem.IsBelowBufferPoolingThreshold(totalLen) {
+		out := make([]byte, totalLen)
+		sealed, ok := sealInto(out, clientPubKey, aead, plaintext)
+		if !ok {
+			return mem.BufferSlice{}
+		}
+		return mem.BufferSlice{mem.SliceBuffer(sealed)}
+	}
+
+	bufPtr := pool.Get(totalLen)
+	sealed, ok := sealInto(*bufPtr, clientPubKey, aead, plaintext)
+	if !ok {
+		pool.Put(bufPtr)
+		return mem.BufferSlice{}
+	}
+	*bufPtr = sealed
+	return mem.BufferSlice{mem.NewBuffer(bufPtr, pool)}
+}
+
+func (csvc *CryptoSvc) Encrypt(in_arr []byte) []byte {
+	clientPubKey, aead, ok := csvc.prepareEncrypt()
+	if !ok {
 		return FAILURE_BYTES
 	}
 
-	nonce := make([]byte, aead.NonceSize(), aead.NonceSize()+len(in_arr)+aead.Overhead())
-	if _, err := rand.Read(nonce); err != nil {
-		log.Error("failed to generate xchacha20-poly1305 nonce", "error", err)
+	totalLen := len(clientPubKey) + aead.NonceSize() + len(in_arr) + aead.Overhead()
+	out := make([]byte, totalLen)
+	sealed, ok := sealInto(out, clientPubKey, aead, in_arr)
+	if !ok {
 		return FAILURE_BYTES
 	}
-	encryptedMsg := aead.Seal(nonce, nonce, in_arr, nil)
-	return append(client_pub_key_bytes, encryptedMsg...)
+	return sealed
 }
 
 type GoidTrace struct {
