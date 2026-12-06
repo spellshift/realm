@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -142,13 +143,11 @@ func ensurePQCBinaries(t *testing.T) (string, string, string) {
 			return
 		}
 		pqcImixBin = filepath.Join(pqcRepoRoot, "implants", "target", "debug", "imix")
-		if _, err := os.Stat(pqcImixBin); os.IsNotExist(err) {
-			cmd := exec.Command("cargo", "build", "--bin", "imix", "--manifest-path", filepath.Join(pqcRepoRoot, "implants", "imix", "Cargo.toml"))
-			cmd.Dir = pqcRepoRoot
-			if out, err := cmd.CombinedOutput(); err != nil {
-				pqcBinErr = fmt.Errorf("failed to build imix: %w: %s", err, string(out))
-				return
-			}
+		imixBuild := exec.Command("cargo", "build", "-p", "imix", "--bin", "imix")
+		imixBuild.Dir = filepath.Join(pqcRepoRoot, "implants")
+		if out, err := imixBuild.CombinedOutput(); err != nil {
+			pqcBinErr = fmt.Errorf("failed to build imix: %w: %s", err, string(out))
+			return
 		}
 	})
 	require.NoError(t, pqcBinErr)
@@ -224,9 +223,10 @@ func startTavernInstance(t *testing.T, tavernBin, repoRoot, secretsPath, pubsubA
 	t.Cleanup(proc.stop)
 
 	var pubkey string
+	statusClient := &http.Client{Timeout: 2 * time.Second}
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(url + "/status")
+		resp, err := statusClient.Get(url + "/status")
 		if err == nil && resp.StatusCode == http.StatusOK {
 			var statusResp struct {
 				Pubkey string `json:"Pubkey"`
@@ -676,7 +676,7 @@ type inspectingProxy struct {
 	streams atomic.Int64
 }
 
-func startInspectingProxy(t *testing.T, targets map[string]string, choose func(streamIdx int64, method string, firstClientFrame []byte) string) *inspectingProxy {
+func startInspectingProxy(t *testing.T, targets map[string]string, choose func(p *inspectingProxy, method string, firstClientFrame []byte) string) *inspectingProxy {
 	t.Helper()
 	conns := make(map[string]*grpc.ClientConn, len(targets))
 	for name, addr := range targets {
@@ -695,8 +695,8 @@ func startInspectingProxy(t *testing.T, targets map[string]string, choose func(s
 		if err := ss.RecvMsg(&firstMsg); err != nil {
 			return err
 		}
-		idx := p.streams.Add(1)
-		targetName := choose(idx, method, firstMsg)
+		p.streams.Add(1)
+		targetName := choose(p, method, firstMsg)
 		conn, exists := p.conns[targetName]
 		if !exists {
 			return fmt.Errorf("unknown proxy target %q", targetName)
@@ -707,7 +707,10 @@ func startInspectingProxy(t *testing.T, targets map[string]string, choose func(s
 		if md, ok := metadata.FromIncomingContext(outCtx); ok {
 			outCtx = metadata.NewOutgoingContext(outCtx, md.Copy())
 		}
-		cs, err := conn.NewStream(outCtx, &grpc.StreamDesc{
+		relayCtx, relayCancel := context.WithCancel(outCtx)
+		defer relayCancel()
+
+		cs, err := conn.NewStream(relayCtx, &grpc.StreamDesc{
 			StreamName:    method,
 			ServerStreams: true,
 			ClientStreams: true,
@@ -716,11 +719,16 @@ func startInspectingProxy(t *testing.T, targets map[string]string, choose func(s
 			return err
 		}
 		if err := cs.SendMsg(firstMsg); err != nil {
+			_ = cs.CloseSend()
+			relayCancel()
 			return err
 		}
 
 		errCh := make(chan error, 2)
+		var wg sync.WaitGroup
+		wg.Add(2)
 		go func() {
+			defer wg.Done()
 			for {
 				var msg []byte
 				err := ss.RecvMsg(&msg)
@@ -730,17 +738,22 @@ func startInspectingProxy(t *testing.T, targets map[string]string, choose func(s
 					return
 				}
 				if err != nil {
+					_ = cs.CloseSend()
+					relayCancel()
 					errCh <- err
 					return
 				}
 				p.record(targetName, method, "c2s", msg)
 				if err := cs.SendMsg(msg); err != nil {
+					_ = cs.CloseSend()
+					relayCancel()
 					errCh <- err
 					return
 				}
 			}
 		}()
 		go func() {
+			defer wg.Done()
 			for {
 				var msg []byte
 				err := cs.RecvMsg(&msg)
@@ -749,11 +762,15 @@ func startInspectingProxy(t *testing.T, targets map[string]string, choose func(s
 					return
 				}
 				if err != nil {
+					_ = cs.CloseSend()
+					relayCancel()
 					errCh <- err
 					return
 				}
 				p.record(targetName, method, "s2c", msg)
 				if err := ss.SendMsg(msg); err != nil {
+					_ = cs.CloseSend()
+					relayCancel()
 					errCh <- err
 					return
 				}
@@ -761,12 +778,18 @@ func startInspectingProxy(t *testing.T, targets map[string]string, choose func(s
 		}()
 
 		err = <-errCh
-		if errors.Is(err, io.EOF) {
-			err = <-errCh
-		}
 		if err != nil && !errors.Is(err, io.EOF) {
+			_ = cs.CloseSend()
+			relayCancel()
 			return err
 		}
+		err = <-errCh
+		if err != nil && !errors.Is(err, io.EOF) {
+			_ = cs.CloseSend()
+			relayCancel()
+			return err
+		}
+		wg.Wait()
 		return nil
 	}
 
@@ -815,6 +838,17 @@ func (p *inspectingProxy) snapshot() []observedFrame {
 	out := make([]observedFrame, len(p.frames))
 	copy(out, p.frames)
 	return out
+}
+
+func (p *inspectingProxy) hasObserved(target, direction string, hdr byte) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, f := range p.frames {
+		if f.target == target && f.direction == direction && f.hdr == hdr {
+			return true
+		}
+	}
+	return false
 }
 
 func TestPQC_RPCPatterns(t *testing.T) {
@@ -896,6 +930,8 @@ print("reported-cred-and-procs")`
 		require.NotEmpty(t, task.ReportedFiles.Edges)
 		assert.Equal(t, srcPath, task.ReportedFiles.Edges[0].Node.Path)
 		assert.Equal(t, uint64(reportSize), task.ReportedFiles.Edges[0].Node.Size)
+		expectedFileHash := sha1.Sum(reportData)
+		assert.Equal(t, hex.EncodeToString(expectedFileHash[:]), task.ReportedFiles.Edges[0].Node.Hash)
 	})
 
 	t.Run("BidiStreaming_CreatePortal", func(t *testing.T) {
@@ -923,8 +959,8 @@ func TestPQC_MultiReplicaStatelessHandoff(t *testing.T) {
 	proxy := startInspectingProxy(t, map[string]string{
 		"A": replicaA.addr,
 		"B": replicaB.addr,
-	}, func(streamIdx int64, _ string, _ []byte) string {
-		if streamIdx == 1 {
+	}, func(p *inspectingProxy, _ string, firstClientFrame []byte) string {
+		if len(firstClientFrame) > 0 && firstClientFrame[0] == pqcHdrHandshake && !p.hasObserved("A", "s2c", pqcHdrRespWithTicket) {
 			return "A"
 		}
 		return "B"
@@ -994,7 +1030,7 @@ func TestPQC_SessionRotationAndActiveStreamContinuity(t *testing.T) {
 
 	proxy := startInspectingProxy(t, map[string]string{
 		"primary": tavern.addr,
-	}, func(_ int64, _ string, _ []byte) string {
+	}, func(_ *inspectingProxy, _ string, _ []byte) string {
 		return "primary"
 	})
 
@@ -1028,35 +1064,53 @@ func TestPQC_SessionRotationAndActiveStreamContinuity(t *testing.T) {
 	for time.Now().Before(rotDeadline) {
 		frames := proxy.snapshot()
 		seenTicketSIDs := make([]string, 0, 4)
-		sawSessionUnderSecond := false
 		for _, f := range frames {
 			if f.direction == "s2c" && f.hdr == pqcHdrRespWithTicket && f.sidHex != "" {
 				if len(seenTicketSIDs) == 0 || seenTicketSIDs[len(seenTicketSIDs)-1] != f.sidHex {
 					seenTicketSIDs = append(seenTicketSIDs, f.sidHex)
 				}
 			}
-			if len(seenTicketSIDs) >= 2 && f.direction == "s2c" && f.hdr == pqcHdrResp && f.sidHex == seenTicketSIDs[1] {
-				sawSessionUnderSecond = true
-			}
 		}
-		if len(seenTicketSIDs) >= 2 && sawSessionUnderSecond {
+		if len(seenTicketSIDs) >= 2 {
 			firstSID = seenTicketSIDs[0]
 			secondSID = seenTicketSIDs[1]
 			break
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 	}
 	require.NotEmpty(t, firstSID, "never observed first handshake ticket")
-	require.NotEmpty(t, secondSID, "never observed proactive rotation handshake and steady-state session")
+	require.NotEmpty(t, secondSID, "never observed proactive rotation handshake")
 	require.NotEqual(t, firstSID, secondSID)
 
+	beforePortalIdx := len(proxy.snapshot())
 	portalTCPEchoRoundTrip(t, portalStream, "rot-stream", 1, echoPort, "after-rotation-msg", 10*time.Second)
+	afterPortalFrames := proxy.snapshot()[beforePortalIdx:]
 
+	sawPortalOldSID := false
+	for _, f := range afterPortalFrames {
+		if f.method == "/c2.C2/CreatePortal" && f.direction == "s2c" {
+			require.Equal(t, pqcHdrResp, f.hdr)
+			require.Equal(t, firstSID, f.sidHex)
+			sawPortalOldSID = true
+		}
+	}
+	require.True(t, sawPortalOldSID, "expected post-rotation CreatePortal s2c frame carrying oldSID %s", firstSID)
+
+	beforeUnaryIdx := len(proxy.snapshot())
 	postTomeID := createCustomTome(t, tavern.url, uniqueID("post-rot"), `print("post-rotation-rpc-ok")`, nil)
 	postQuestID := submitQuest(t, tavern.url, beaconID, uniqueID("q-post-rot"), postTomeID)
 	postTask := waitForQuestTask(t, tavern.url, postQuestID, 20*time.Second, imix.log, tavern.proc.log)
 	require.Empty(t, postTask.Error)
 	require.Contains(t, postTask.Output, "post-rotation-rpc-ok")
+
+	postUnaryFrames := proxy.snapshot()[beforeUnaryIdx:]
+	sawReportOutputNewSID := false
+	for _, f := range postUnaryFrames {
+		if f.method == "/c2.C2/ReportOutput" && f.direction == "s2c" && f.hdr == pqcHdrResp && f.sidHex == secondSID {
+			sawReportOutputNewSID = true
+		}
+	}
+	require.True(t, sawReportOutputNewSID, "expected post-rotation ReportOutput s2c 0x14 frame carrying newSID %s", secondSID)
 
 	frames := proxy.snapshot()
 	handshakes := 0

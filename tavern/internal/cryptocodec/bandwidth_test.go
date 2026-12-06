@@ -107,6 +107,40 @@ func TestPQC_BandwidthUnder110Percent(t *testing.T) {
 	}
 	reportOutputResp := &c2pb.ReportOutputResponse{}
 
+	reportCredReq := &c2pb.ReportCredentialRequest{
+		Context: &c2pb.ReportCredentialRequest_TaskContext{
+			TaskContext: &c2pb.TaskContext{TaskId: 1004, Jwt: sampleJWT},
+		},
+		Credential: &epb.Credential{
+			Principal: "svc_backup",
+			Secret:    "P@ssw0rd-2026-Prod!",
+			Kind:      epb.Credential_KIND_PASSWORD,
+		},
+	}
+	reportCredResp := &c2pb.ReportCredentialResponse{}
+
+	procs := make([]*epb.Process, 25)
+	for i := range procs {
+		procs[i] = &epb.Process{
+			Pid:       uint64(1000 + i),
+			Ppid:      1,
+			Name:      fmt.Sprintf("worker-%02d", i),
+			Principal: "root",
+			Path:      fmt.Sprintf("/usr/local/bin/worker-%02d", i),
+			Cmd:       fmt.Sprintf("/usr/local/bin/worker-%02d --serve", i),
+			Cwd:       "/var/lib/worker",
+			Status:    epb.Process_STATUS_RUN,
+			StartTime: 1735689600,
+		}
+	}
+	reportProcListReq := &c2pb.ReportProcessListRequest{
+		Context: &c2pb.ReportProcessListRequest_TaskContext{
+			TaskContext: &c2pb.TaskContext{TaskId: 1005, Jwt: sampleJWT},
+		},
+		List: &epb.ProcessList{List: procs},
+	}
+	reportProcListResp := &c2pb.ReportProcessListResponse{}
+
 	fetchAssetReq := &c2pb.FetchAssetRequest{
 		Context: &c2pb.FetchAssetRequest_TaskContext{
 			TaskContext: &c2pb.TaskContext{TaskId: 1002, Jwt: sampleJWT},
@@ -164,9 +198,12 @@ func TestPQC_BandwidthUnder110Percent(t *testing.T) {
 		heartbeats   int
 		taskClaims   int
 		outputs      int
+		creds        int
+		procLists    int
 		assetFetches int
 		assetChunks  int
 		portalMotes  int
+		rotations    int
 	}
 
 	scenarios := []scenarioSpec{
@@ -183,18 +220,24 @@ func TestPQC_BandwidthUnder110Percent(t *testing.T) {
 			heartbeats:   1440,
 			taskClaims:   48,
 			outputs:      48,
+			creds:        12,
+			procLists:    24,
 			assetFetches: 2,
 			assetChunks:  4,
 			portalMotes:  500,
+			rotations:    1,
 		},
 		{
 			name:         "24h_Interactive_5s",
 			heartbeats:   17280,
 			taskClaims:   120,
 			outputs:      120,
+			creds:        24,
+			procLists:    48,
 			assetFetches: 4,
 			assetChunks:  2,
 			portalMotes:  2000,
+			rotations:    1,
 		},
 		{
 			name:         "FetchAsset_8MB_Stream",
@@ -216,7 +259,14 @@ func TestPQC_BandwidthUnder110Percent(t *testing.T) {
 		client := newTestClient(t, keys.PublicKey())
 		var acc bwAccumulator
 
+		rotateAt := -1
+		if sc.rotations > 0 && sc.heartbeats > 1 {
+			rotateAt = sc.heartbeats / 2
+		}
 		for i := 0; i < sc.heartbeats; i++ {
+			if i == rotateAt {
+				client.forceNewHandshake()
+			}
 			acc.exchange(t, client, &srv, claimReq, claimEmptyResp)
 		}
 		for i := 0; i < sc.taskClaims; i++ {
@@ -224,6 +274,12 @@ func TestPQC_BandwidthUnder110Percent(t *testing.T) {
 		}
 		for i := 0; i < sc.outputs; i++ {
 			acc.exchange(t, client, &srv, reportOutputReq, reportOutputResp)
+		}
+		for i := 0; i < sc.creds; i++ {
+			acc.exchange(t, client, &srv, reportCredReq, reportCredResp)
+		}
+		for i := 0; i < sc.procLists; i++ {
+			acc.exchange(t, client, &srv, reportProcListReq, reportProcListResp)
 		}
 		for i := 0; i < sc.assetFetches; i++ {
 			chunks := make([]proto.Message, sc.assetChunks)
