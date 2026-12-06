@@ -1,51 +1,22 @@
 package crypto
 
 import (
-	"crypto/ecdh"
 	"crypto/ed25519"
+	"crypto/hkdf"
+	"crypto/mlkem"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/sha512"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 
-	"filippo.io/edwards25519"
 	"realm.pub/tavern/internal/logging"
 	"realm.pub/tavern/internal/secrets"
 )
 
 var cryptoLog = logging.For("c2.crypto")
-
-// https://github.com/openssl/openssl/discussions/23905
-// ed25519ToX25519PrivateKey converts an ED25519 private key to X25519
-func ed25519ToX25519PrivateKey(edPrivKey ed25519.PrivateKey) ([]byte, error) {
-	// ED25519 private key is 64 bytes: [32-byte seed || 32-byte public key]
-	// The seed is the first 32 bytes
-	seed := edPrivKey.Seed()
-
-	// Hash the seed to get the scalar
-	h := sha512.Sum512(seed)
-	// Clamp the scalar as per Curve25519 spec
-	h[0] &= 248
-	h[31] &= 127
-	h[31] |= 64
-
-	// The first 32 bytes of the hash is the X25519 private key
-	x25519PrivKey := h[:32]
-	return x25519PrivKey, nil
-}
-
-// ed25519ToX25519PublicKey converts an ED25519 public key to X25519
-func ed25519ToX25519PublicKey(edPubKey ed25519.PublicKey) ([]byte, error) {
-	// Convert the ED25519 public key point to Montgomery form (X25519)
-	point, err := (&edwards25519.Point{}).SetBytes(edPubKey)
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse ED25519 public key: %w", err)
-	}
-
-	// Convert to Montgomery form for X25519
-	x25519PubKey := point.BytesMontgomery()
-	return x25519PubKey, nil
-}
 
 // generateKeyPair generates an ED25519 key pair
 func generateKeyPair() (ed25519.PublicKey, ed25519.PrivateKey, error) {
@@ -114,44 +85,57 @@ func GetPrivKeyED25519(secretsManager secrets.SecretsManager) (ed25519.PrivateKe
 	return priv, nil
 }
 
-// GetPubKeyX25519 returns the server's X25519 public key (derived from ED25519)
-func GetPubKeyX25519(secretsManager secrets.SecretsManager) (*ecdh.PublicKey, error) {
-	edPub, _, err := getKeyPair(secretsManager)
-	if err != nil {
-		return nil, err
-	}
+const (
+	serverKDFSalt     = "realm-pqc-v1-server"
+	mlkemSeedInfo     = "mlkem1024-seed"
+	ticketKeyInfo     = "ticket-key"
+	MLKEM1024SeedSize = 64
+	TicketKeySize     = 32
+)
 
-	x25519PubBytes, err := ed25519ToX25519PublicKey(edPub)
-	if err != nil {
-		return nil, fmt.Errorf("failed to convert ED25519 to X25519 public key: %w", err)
-	}
-
-	curve := ecdh.X25519()
-	x25519Pub, err := curve.NewPublicKey(x25519PubBytes)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create X25519 public key: %w", err)
-	}
-
-	return x25519Pub, nil
+type ServerKeys struct {
+	DecapsulationKey *mlkem.DecapsulationKey1024
+	TicketKey        []byte
 }
 
-// GetPrivKeyX25519 returns the server's X25519 private key (derived from ED25519)
-func GetPrivKeyX25519(secretsManager secrets.SecretsManager) (*ecdh.PrivateKey, error) {
-	_, edPriv, err := getKeyPair(secretsManager)
+func DeriveServerKeys(privKey ed25519.PrivateKey) (*ServerKeys, error) {
+	if len(privKey) != ed25519.PrivateKeySize {
+		return nil, fmt.Errorf("invalid ED25519 private key size: got %d, expected %d", len(privKey), ed25519.PrivateKeySize)
+	}
+	seed := privKey.Seed()
+
+	mlkemSeed, err := hkdf.Key(sha512.New384, seed, []byte(serverKDFSalt), mlkemSeedInfo, MLKEM1024SeedSize)
+	if err != nil {
+		return nil, fmt.Errorf("failed to derive ML-KEM-1024 seed: %w", err)
+	}
+	ticketKey, err := hkdf.Key(sha512.New384, seed, []byte(serverKDFSalt), ticketKeyInfo, TicketKeySize)
+	if err != nil {
+		return nil, fmt.Errorf("failed to derive ticket key: %w", err)
+	}
+	dk, err := mlkem.NewDecapsulationKey1024(mlkemSeed)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create ML-KEM-1024 decapsulation key: %w", err)
+	}
+	return &ServerKeys{DecapsulationKey: dk, TicketKey: ticketKey}, nil
+}
+
+func GetServerKeys(secretsManager secrets.SecretsManager) (*ServerKeys, error) {
+	privKey, err := GetPrivKeyED25519(secretsManager)
 	if err != nil {
 		return nil, err
 	}
+	return DeriveServerKeys(privKey)
+}
 
-	x25519PrivBytes, err := ed25519ToX25519PrivateKey(edPriv)
-	if err != nil {
-		return nil, fmt.Errorf("failed to convert ED25519 to X25519 private key: %w", err)
-	}
+func (k *ServerKeys) PublicKey() []byte {
+	return k.DecapsulationKey.EncapsulationKey().Bytes()
+}
 
-	curve := ecdh.X25519()
-	x25519Priv, err := curve.NewPrivateKey(x25519PrivBytes)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create X25519 private key: %w", err)
-	}
+func (k *ServerKeys) PublicKeyBase64() string {
+	return base64.StdEncoding.EncodeToString(k.PublicKey())
+}
 
-	return x25519Priv, nil
+func (k *ServerKeys) Fingerprint() string {
+	sum := sha256.Sum256(k.PublicKey())
+	return hex.EncodeToString(sum[:])
 }

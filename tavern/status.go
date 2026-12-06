@@ -21,7 +21,7 @@ func newStatusHandler() http.HandlerFunc {
 		pubStr := NOPUBKEY
 		pub, err := GetPubKey()
 		if err == nil {
-			pubStr = base64.StdEncoding.EncodeToString(pub.Bytes())
+			pubStr = base64.StdEncoding.EncodeToString(pub)
 		}
 
 		res, err := json.Marshal(Status{

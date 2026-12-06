@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -418,13 +416,12 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		return nil, fmt.Errorf("failed to initialize builder CA: %w", err)
 	}
 
-	// Get server X25519 public key for agent builds
-	serverX25519PubKey, err := GetPubKey()
+	serverKeys, err := getServerKeys()
 	if err != nil {
 		client.Close()
-		return nil, fmt.Errorf("failed to get server X25519 public key: %w", err)
+		return nil, fmt.Errorf("failed to get server ML-KEM-1024 public key: %w", err)
 	}
-	serverPubkeyB64 := base64.StdEncoding.EncodeToString(serverX25519PubKey.Bytes())
+	serverPubkeyB64 := serverKeys.PublicKeyBase64()
 
 	// Initialize Test Data
 	if cfg.IsTestDataEnabled() {
@@ -835,29 +832,20 @@ func newSecretsManager() (secrets.SecretsManager, error) {
 	return secrets.NewDebugFileSecrets(EnvSecretsManagerPath.String())
 }
 
-func GetPubKey() (*ecdh.PublicKey, error) {
-	pub, _, err := getKeyPairX25519()
-	return pub, err
+func GetPubKey() ([]byte, error) {
+	keys, err := getServerKeys()
+	if err != nil {
+		return nil, err
+	}
+	return keys.PublicKey(), nil
 }
 
-// getKeyPairX25519 returns the server's X25519 key pair (derived from ED25519)
-func getKeyPairX25519() (pubKey *ecdh.PublicKey, privKey *ecdh.PrivateKey, err error) {
+func getServerKeys() (*crypto.ServerKeys, error) {
 	secretsManager, err := newSecretsManager()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-
-	pubKey, err = crypto.GetPubKeyX25519(secretsManager)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	privKey, err = crypto.GetPrivKeyX25519(secretsManager)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return pubKey, privKey, nil
+	return crypto.GetServerKeys(secretsManager)
 }
 
 // getKeyPairEd25519 returns the server's ED25519 key pair
@@ -960,11 +948,11 @@ func newBuilderGRPCHandler(client *ent.Client, caCert *x509.Certificate, serverP
 }
 
 func newGRPCHandler(client *ent.Client, grpcShellMux *stream.Mux, portalMux *mux.Mux, c2Opts ...c2.Option) http.Handler {
-	pub, priv, err := getKeyPairX25519()
+	serverKeys, err := getServerKeys()
 	if err != nil {
 		panic(err)
 	}
-	startupLog.Info("c2 server public key initialized", "server_pubkey", base64.StdEncoding.EncodeToString(pub.Bytes()))
+	startupLog.Info("c2 server ml-kem-1024 public key initialized", "pubkey_sha256", serverKeys.Fingerprint())
 
 	// Get ED25519 private key for JWT signing
 	ed25519PubKey, ed25519PrivKey, err := getKeyPairEd25519()
@@ -974,7 +962,7 @@ func newGRPCHandler(client *ent.Client, grpcShellMux *stream.Mux, portalMux *mux
 
 	c2srv := c2.New(client, grpcShellMux, portalMux, ed25519PubKey, ed25519PrivKey, c2Opts...)
 	xchacha := cryptocodec.StreamDecryptCodec{
-		Csvc: cryptocodec.NewCryptoSvc(priv),
+		Csvc: cryptocodec.NewCryptoSvc(serverKeys.DecapsulationKey, serverKeys.TicketKey),
 	}
 	grpcSrv := grpc.NewServer(
 		grpc.ForceServerCodecV2(xchacha),
