@@ -20,6 +20,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"realm.pub/tavern/internal/c2"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/http/stream"
 	"realm.pub/tavern/internal/logging"
@@ -154,7 +155,19 @@ var (
 	EnvSecretsManagerPath = EnvString{"SECRETS_FILE_PATH", ""}
 	// EnvBuilderEnrollmentTokens seeds one-time builder enrollment tokens at startup.
 	EnvBuilderEnrollmentTokens = EnvString{"REALM_BUILDER_ENROLLMENT_TOKENS", ""}
+
+	// EnvMaxFileUploadSize defines the maximum allowed total size (in bytes) of a single file reported via C2 ReportFile.
+	// 0 disables the upper limit.
+	EnvMaxFileUploadSize = EnvInteger{"MAX_FILE_UPLOAD_SIZE_BYTES", int(c2.DefaultMaxFileUploadSize)}
 )
+
+func parseMaxFileUploadSize() (uint64, error) {
+	val := EnvMaxFileUploadSize.Int()
+	if val < 0 {
+		return 0, fmt.Errorf("%s must be greater than or equal to 0, got %d", EnvMaxFileUploadSize.Key, val)
+	}
+	return uint64(val), nil
+}
 
 // Config holds information that controls the behaviour of Tavern
 type Config struct {

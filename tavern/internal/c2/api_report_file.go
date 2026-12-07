@@ -3,6 +3,7 @@ package c2
 import (
 	"fmt"
 	"io"
+	"math"
 	"unicode/utf8"
 
 	"google.golang.org/grpc/codes"
@@ -25,6 +26,9 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		size        uint64
 		hash        string
 		kind        c2pb.ReportFileKind
+
+		jwtValidated bool
+		beaconID     int
 
 		content []byte
 	)
@@ -56,17 +60,49 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 			}
 		}
 
-		if req.Chunk != nil {
-			if path == "" && req.Chunk.Metadata != nil {
-				path = req.Chunk.Metadata.GetPath()
-				owner = req.Chunk.Metadata.GetOwner()
-				group = req.Chunk.Metadata.GetGroup()
-				permissions = req.Chunk.Metadata.GetPermissions()
-				size = req.Chunk.Metadata.GetSize()
-				hash = req.Chunk.Metadata.GetSha3_256Hash()
+		// Validate the JWT as soon as a task/shell task context is observed,
+		// before buffering or preallocating any chunk data.
+		if (taskID != 0 || shellTaskID != 0) && !jwtValidated {
+			ctx, beaconID, err = srv.ValidateJWTContext(ctx, jwtToken)
+			if err != nil {
+				return err
 			}
-			content = append(content, req.Chunk.GetChunk()...)
+			jwtValidated = true
 		}
+
+		if req.Chunk == nil {
+			continue
+		}
+
+		if path == "" && req.Chunk.Metadata != nil {
+			path = req.Chunk.Metadata.GetPath()
+			owner = req.Chunk.Metadata.GetOwner()
+			group = req.Chunk.Metadata.GetGroup()
+			permissions = req.Chunk.Metadata.GetPermissions()
+			size = req.Chunk.Metadata.GetSize()
+			hash = req.Chunk.Metadata.GetSha3_256Hash()
+
+			if srv.MaxFileUploadSize > 0 && size > srv.MaxFileUploadSize {
+				return status.Errorf(codes.ResourceExhausted, "file size %d exceeds maximum allowed %d bytes", size, srv.MaxFileUploadSize)
+			}
+		}
+
+		if jwtValidated && size > 0 && content == nil {
+			prealloc := size
+			if srv.MaxFileUploadSize == 0 && prealloc > DefaultMaxFileUploadSize {
+				prealloc = DefaultMaxFileUploadSize
+			}
+			if prealloc <= uint64(math.MaxInt) {
+				content = make([]byte, 0, int(prealloc))
+			}
+		}
+
+		chunk := req.Chunk.GetChunk()
+		chunkLen := uint64(len(chunk))
+		if srv.MaxFileUploadSize > 0 && (chunkLen > srv.MaxFileUploadSize || uint64(len(content)) > srv.MaxFileUploadSize-chunkLen) {
+			return status.Errorf(codes.ResourceExhausted, "file size exceeds maximum allowed %d bytes", srv.MaxFileUploadSize)
+		}
+		content = append(content, chunk...)
 	}
 
 	// Input Validation
@@ -77,9 +113,12 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		return status.Errorf(codes.InvalidArgument, "must provide valid path")
 	}
 
-	ctx, beaconID, err := srv.ValidateJWTContext(ctx, jwtToken)
-	if err != nil {
-		return err
+	if !jwtValidated {
+		var err error
+		ctx, beaconID, err = srv.ValidateJWTContext(ctx, jwtToken)
+		if err != nil {
+			return err
+		}
 	}
 
 	var host *ent.Host
@@ -121,6 +160,7 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	// Load Existing Files (only for HostFile)
 	var existingFiles []*ent.HostFile
 	if !isScreenshot {
+		var err error
 		existingFiles, err = host.QueryFiles().
 			Where(
 				hostfile.Path(path),

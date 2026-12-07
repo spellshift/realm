@@ -14,6 +14,7 @@ pub struct MockAgent {
     pub assets: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
     pub should_fail_fetch: AtomicBool,
     pub reported_processes: Arc<Mutex<Vec<Process>>>,
+    pub reported_files: Arc<Mutex<Vec<c2::ReportFileRequest>>>,
 }
 
 impl MockAgent {
@@ -26,6 +27,7 @@ impl MockAgent {
             assets: Arc::new(Mutex::new(BTreeMap::new())),
             should_fail_fetch: AtomicBool::new(false),
             reported_processes: Arc::new(Mutex::new(Vec::new())),
+            reported_files: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -81,8 +83,10 @@ impl Agent for MockAgent {
 
     fn report_file(
         &self,
-        _req: std::sync::mpsc::Receiver<c2::ReportFileRequest>,
+        req: std::sync::mpsc::Receiver<c2::ReportFileRequest>,
     ) -> Result<c2::ReportFileResponse, String> {
+        let files: Vec<_> = req.iter().collect();
+        self.reported_files.lock().unwrap().extend(files);
         Ok(c2::ReportFileResponse::default())
     }
 

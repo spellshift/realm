@@ -90,11 +90,12 @@ pub fn file(agent: Arc<dyn Agent>, context: Context, path: String) -> Result<(),
             let file_res = std::fs::File::open(&path_clone).map_err(|e| e.to_string());
             match file_res {
                 Ok(mut file) => {
-                    let fs_metadata = std::fs::metadata(&path_clone).ok();
+                    let fs_metadata = file.metadata().ok();
                     let (permissions, owner, group) = fs_metadata
                         .as_ref()
                         .map(get_file_metadata_fields)
                         .unwrap_or_default();
+                    let file_size = fs_metadata.as_ref().map(|m| m.len()).unwrap_or(0);
 
                     let mut metadata_sent = false;
                     let chunk_size = 1024 * 1024; // 1MB
@@ -116,6 +117,7 @@ pub fn file(agent: Arc<dyn Agent>, context: Context, path: String) -> Result<(),
                                         permissions: permissions.clone(),
                                         owner: owner.clone(),
                                         group: group.clone(),
+                                        size: file_size,
                                         ..Default::default()
                                     })
                                 } else {
@@ -159,4 +161,39 @@ pub fn file(agent: Arc<dyn Agent>, context: Context, path: String) -> Result<(),
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eldritch_mockagent::MockAgent;
+    use std::io::Write;
+
+    #[test]
+    fn test_file_metadata_size_matches_file_length() {
+        let mut tmp = std::env::temp_dir();
+        tmp.push(format!("eldritch-libreport-test-{}", std::process::id()));
+        let contents = b"hello eldritch report file size test";
+        {
+            let mut f = std::fs::File::create(&tmp).unwrap();
+            f.write_all(contents).unwrap();
+        }
+
+        let agent = Arc::new(MockAgent::new());
+        let context = Context::Task(pb::c2::TaskContext {
+            task_id: 1,
+            jwt: "testjwt".to_string(),
+        });
+
+        let res = file(agent.clone(), context, tmp.to_string_lossy().into_owned());
+        std::fs::remove_file(&tmp).ok();
+        res.unwrap();
+
+        let reported = agent.reported_files.lock().unwrap();
+        let metadata = reported
+            .iter()
+            .find_map(|req| req.chunk.as_ref().and_then(|c| c.metadata.as_ref()))
+            .expect("expected at least one reported file chunk with metadata");
+        assert_eq!(metadata.size, contents.len() as u64);
+    }
 }

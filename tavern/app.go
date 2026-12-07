@@ -361,6 +361,10 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	maxFileUploadSize, err := parseMaxFileUploadSize()
+	if err != nil {
+		return nil, err
+	}
 	// Get server key pair from secrets manager (for OAuth)
 	pubKey, privKey, err := getKeyPairEd25519()
 	if err != nil {
@@ -588,7 +592,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			AllowUnactivated:     true,
 		},
 		"/c2.C2/": tavernhttp.Endpoint{
-			Handler:              newGRPCHandler(client, grpcShellMux, portalMux),
+			Handler:              newGRPCHandler(client, grpcShellMux, portalMux, c2.WithMaxFileUploadSize(maxFileUploadSize)),
 			AllowUnauthenticated: true,
 			AllowUnactivated:     true,
 		},

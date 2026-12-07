@@ -127,6 +127,7 @@ impl FromValue for FileWrapper {
                 // Construct FileMetadata
                 let metadata = eldritch::FileMetadata {
                     path,
+                    size: chunk.len() as u64,
                     // other metadata fields ignored/defaulted
                     ..Default::default()
                 };
@@ -195,5 +196,29 @@ impl ToValue for CredentialWrapper {
     // Not needed usually for return
     fn to_value(self) -> Value {
         Value::None
+    }
+}
+
+#[cfg(all(test, feature = "stdlib"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_file_wrapper_from_value_sets_size_to_chunk_len() {
+        let mut dict = BTreeMap::new();
+        dict.insert(
+            Value::String("path".to_string()),
+            Value::String("/test/path".to_string()),
+        );
+        dict.insert(
+            Value::String("content".to_string()),
+            Value::Bytes(b"some file contents".to_vec()),
+        );
+        let value = Value::Dictionary(Arc::new(RwLock::new(dict)));
+
+        let wrapper = FileWrapper::from_value(&value).unwrap();
+        let metadata = wrapper.0.metadata.expect("expected metadata to be set");
+        assert_eq!(metadata.size, wrapper.0.chunk.len() as u64);
+        assert_eq!(metadata.size, "some file contents".len() as u64);
     }
 }
