@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use pb::portal::{Mote, mote::Payload};
+use pb::portal::{BytesPayloadKind, Mote, mote::Payload};
 use portal_stream::PayloadSequencer;
 use std::sync::Arc;
 use tokio::net::UdpSocket;
@@ -80,20 +80,26 @@ pub async fn handle_udp(
         }
     });
 
-    // Write Loop (C2 -> Socket)
+    // Write Loop (C2 -> Socket) or exit when the stream is closed
     while let Some(mote) = rx.recv().await {
-        if let Some(Payload::Udp(udp)) = mote.payload
-            && !udp.data.is_empty()
-        {
-            match socket.send(&udp.data).await {
-                Ok(_) => {}
-                Err(_e) => {
-                    #[cfg(feature = "print_debug")]
-                    log::error!("failed to write udp to {}: {_e:?}", target_addr);
+        match mote.payload {
+            Some(Payload::Udp(udp)) if !udp.data.is_empty() => {
+                match socket.send(&udp.data).await {
+                    Ok(_) => {}
+                    Err(_e) => {
+                        #[cfg(feature = "print_debug")]
+                        log::error!("failed to write udp to {}: {_e:?}", target_addr);
 
-                    break;
+                        break;
+                    }
                 }
             }
+            Some(Payload::Bytes(bytes))
+                if bytes.kind == BytesPayloadKind::Close as i32 =>
+            {
+                break;
+            }
+            _ => {}
         }
     }
 
