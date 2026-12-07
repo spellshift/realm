@@ -13,6 +13,7 @@ import (
 )
 
 func main() {
+	configureMemoryLimit()
 	ctx := context.Background()
 	app := newApp(ctx)
 	if err := app.Run(os.Args); err != nil && !errors.Is(err, http.ErrServerClosed) {

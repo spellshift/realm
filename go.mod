@@ -11,6 +11,7 @@ require (
 	entgo.io/ent v0.14.1
 	filippo.io/edwards25519 v1.1.0
 	github.com/99designs/gqlgen v0.17.89
+	github.com/KimMachineGun/automemlimit v1.0.2
 	github.com/caddyserver/certmagic v0.25.2
 	github.com/cloudflare/circl v1.6.1
 	github.com/docker/docker v28.5.2+incompatible
@@ -89,6 +90,7 @@ require (
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
+	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58 // indirect
 	github.com/pjbgf/sha1cd v0.3.2 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/prometheus/statsd_exporter v0.22.7 // indirect
