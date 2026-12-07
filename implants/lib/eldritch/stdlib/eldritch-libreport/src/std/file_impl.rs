@@ -168,16 +168,14 @@ mod tests {
     use super::*;
     use eldritch_mockagent::MockAgent;
     use std::io::Write;
+    use tempfile::NamedTempFile;
 
     #[test]
     fn test_file_metadata_size_matches_file_length() {
-        let mut tmp = std::env::temp_dir();
-        tmp.push(format!("eldritch-libreport-test-{}", std::process::id()));
+        let mut tmp = NamedTempFile::new().unwrap();
         let contents = b"hello eldritch report file size test";
-        {
-            let mut f = std::fs::File::create(&tmp).unwrap();
-            f.write_all(contents).unwrap();
-        }
+        tmp.write_all(contents).unwrap();
+        tmp.flush().unwrap();
 
         let agent = Arc::new(MockAgent::new());
         let context = Context::Task(pb::c2::TaskContext {
@@ -185,15 +183,60 @@ mod tests {
             jwt: "testjwt".to_string(),
         });
 
-        let res = file(agent.clone(), context, tmp.to_string_lossy().into_owned());
-        std::fs::remove_file(&tmp).ok();
-        res.unwrap();
+        file(
+            agent.clone(),
+            context,
+            tmp.path().to_string_lossy().into_owned(),
+        )
+        .unwrap();
 
         let reported = agent.reported_files.lock().unwrap();
-        let metadata = reported
-            .iter()
-            .find_map(|req| req.chunk.as_ref().and_then(|c| c.metadata.as_ref()))
-            .expect("expected at least one reported file chunk with metadata");
+        assert_eq!(reported.len(), 1);
+        let metadata = reported[0]
+            .chunk
+            .as_ref()
+            .and_then(|c| c.metadata.as_ref())
+            .expect("expected first reported file chunk to include metadata");
         assert_eq!(metadata.size, contents.len() as u64);
+    }
+
+    #[test]
+    fn test_file_metadata_size_multi_chunk() {
+        let mut tmp = NamedTempFile::new().unwrap();
+        let total_len = 1024 * 1024 + 42;
+        let contents = vec![0xABu8; total_len];
+        tmp.write_all(&contents).unwrap();
+        tmp.flush().unwrap();
+
+        let agent = Arc::new(MockAgent::new());
+        let context = Context::Task(pb::c2::TaskContext {
+            task_id: 2,
+            jwt: "testjwt".to_string(),
+        });
+
+        file(
+            agent.clone(),
+            context,
+            tmp.path().to_string_lossy().into_owned(),
+        )
+        .unwrap();
+
+        let reported = agent.reported_files.lock().unwrap();
+        assert_eq!(reported.len(), 2);
+
+        let chunk0 = reported[0].chunk.as_ref().expect("expected chunk 0");
+        let metadata0 = chunk0
+            .metadata
+            .as_ref()
+            .expect("expected metadata on chunk 0");
+        assert_eq!(metadata0.size, total_len as u64);
+
+        let chunk1 = reported[1].chunk.as_ref().expect("expected chunk 1");
+        assert!(chunk1.metadata.is_none());
+
+        let mut reassembled = Vec::with_capacity(total_len);
+        reassembled.extend_from_slice(&chunk0.chunk);
+        reassembled.extend_from_slice(&chunk1.chunk);
+        assert_eq!(reassembled, contents);
     }
 }

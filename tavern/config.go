@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -162,11 +164,15 @@ var (
 )
 
 func parseMaxFileUploadSize() (uint64, error) {
-	val := EnvMaxFileUploadSize.Int()
-	if val < 0 {
-		return 0, fmt.Errorf("%s must be greater than or equal to 0, got %d", EnvMaxFileUploadSize.Key, val)
+	raw := os.Getenv(EnvMaxFileUploadSize.Key)
+	if raw == "" {
+		return c2.DefaultMaxFileUploadSize, nil
 	}
-	return uint64(val), nil
+	val, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid %s value %q: %w", EnvMaxFileUploadSize.Key, raw, err)
+	}
+	return val, nil
 }
 
 // Config holds information that controls the behaviour of Tavern

@@ -33,3 +33,4 @@ fake_bindings = []
 [dev-dependencies]
 eldritch-libprocess = { path = "../eldritch-libprocess" }
 eldritch-mockagent = { workspace = true }
+tempfile = { workspace = true }

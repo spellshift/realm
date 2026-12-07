@@ -252,13 +252,15 @@ func TestMaxFileUploadSizeFromEnv(t *testing.T) {
 		assert.Equal(t, uint64(0), size)
 	})
 
-	t.Run("NegativeRejected", func(t *testing.T) {
-		t.Setenv(EnvMaxFileUploadSize.Key, "-1")
-		_, err := parseMaxFileUploadSize()
-		require.ErrorContains(t, err, EnvMaxFileUploadSize.Key)
+	t.Run("InvalidValuesRejected", func(t *testing.T) {
+		for _, invalid := range []string{"-1", "abc", "12.5", "99999999999999999999999999"} {
+			t.Setenv(EnvMaxFileUploadSize.Key, invalid)
+			_, err := parseMaxFileUploadSize()
+			require.ErrorContains(t, err, EnvMaxFileUploadSize.Key, "value=%q", invalid)
 
-		srv, err := NewServer(context.Background())
-		require.Nil(t, srv)
-		require.ErrorContains(t, err, EnvMaxFileUploadSize.Key)
+			srv, err := NewServer(context.Background())
+			require.Nil(t, srv)
+			require.ErrorContains(t, err, EnvMaxFileUploadSize.Key, "value=%q", invalid)
+		}
 	})
 }

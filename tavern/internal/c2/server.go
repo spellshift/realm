@@ -61,7 +61,9 @@ func New(graph *ent.Client, mux *stream.Mux, portalMux *mux.Mux, jwtPublicKey ed
 		jwtPublicKey:      jwtPublicKey,
 	}
 	for _, opt := range opts {
-		opt(srv)
+		if opt != nil {
+			opt(srv)
+		}
 	}
 	return srv
 }

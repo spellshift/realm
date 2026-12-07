@@ -1,6 +1,7 @@
 package c2
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"math"
@@ -29,6 +30,9 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 
 		jwtValidated bool
 		beaconID     int
+		host         *ent.Host
+		task         *ent.Task
+		shellTask    *ent.ShellTask
 
 		content []byte
 	)
@@ -60,9 +64,12 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 			}
 		}
 
-		// Validate the JWT as soon as a task/shell task context is observed,
-		// before buffering or preallocating any chunk data.
-		if (taskID != 0 || shellTaskID != 0) && !jwtValidated {
+		if taskID == 0 && shellTaskID == 0 {
+			return status.Errorf(codes.InvalidArgument, "must provide valid task id or shell task id")
+		}
+
+		// Validate the JWT on the first message before buffering or preallocating any chunk data.
+		if !jwtValidated {
 			ctx, beaconID, err = srv.ValidateJWTContext(ctx, jwtToken)
 			if err != nil {
 				return err
@@ -74,7 +81,7 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 			continue
 		}
 
-		if path == "" && req.Chunk.Metadata != nil {
+		if path == "" && req.Chunk.Metadata != nil && req.Chunk.Metadata.GetPath() != "" {
 			path = req.Chunk.Metadata.GetPath()
 			owner = req.Chunk.Metadata.GetOwner()
 			group = req.Chunk.Metadata.GetGroup()
@@ -87,11 +94,15 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 			}
 		}
 
-		if jwtValidated && size > 0 && content == nil {
-			prealloc := size
-			if srv.MaxFileUploadSize == 0 && prealloc > DefaultMaxFileUploadSize {
-				prealloc = DefaultMaxFileUploadSize
+		if host == nil && path != "" {
+			host, task, shellTask, err = srv.loadReportFileOwner(ctx, taskID, shellTaskID, beaconID)
+			if err != nil {
+				return err
 			}
+		}
+
+		if host != nil && size > 0 && content == nil {
+			prealloc := min(size, DefaultMaxFileUploadSize)
 			if prealloc <= uint64(math.MaxInt) {
 				content = make([]byte, 0, int(prealloc))
 			}
@@ -111,48 +122,6 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	}
 	if path == "" {
 		return status.Errorf(codes.InvalidArgument, "must provide valid path")
-	}
-
-	if !jwtValidated {
-		var err error
-		ctx, beaconID, err = srv.ValidateJWTContext(ctx, jwtToken)
-		if err != nil {
-			return err
-		}
-	}
-
-	var host *ent.Host
-	var task *ent.Task
-	var shellTask *ent.ShellTask
-
-	if taskID != 0 {
-		t, err := srv.loadTaskForBeacon(ctx, int(taskID), beaconID)
-		if ent.IsNotFound(err) {
-			return status.Errorf(codes.NotFound, "failed to find related task")
-		}
-		if err != nil {
-			return status.Errorf(codes.Internal, "failed to load task: %v", err)
-		}
-		task = t
-		h, err := t.QueryBeacon().QueryHost().Only(ctx)
-		if err != nil {
-			return status.Errorf(codes.Internal, "failed to load host from task: %v", err)
-		}
-		host = h
-	} else {
-		st, err := srv.loadShellTaskForBeacon(ctx, int(shellTaskID), beaconID)
-		if ent.IsNotFound(err) {
-			return status.Errorf(codes.NotFound, "failed to find related shell task")
-		}
-		if err != nil {
-			return status.Errorf(codes.Internal, "failed to load shell task: %v", err)
-		}
-		shellTask = st
-		h, err := st.QueryShell().QueryBeacon().QueryHost().Only(ctx)
-		if err != nil {
-			return status.Errorf(codes.Internal, "failed to load host from shell task: %v", err)
-		}
-		host = h
 	}
 
 	isScreenshot := kind == c2pb.ReportFileKind_REPORT_FILE_KIND_SCREENSHOT
@@ -289,4 +258,34 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	logging.Audit(ctx, "c2", "c2.file_reported", "beacon reported file", auditAttrs...)
 
 	return stream.SendAndClose(&c2pb.ReportFileResponse{})
+}
+
+func (srv *Server) loadReportFileOwner(ctx context.Context, taskID, shellTaskID int64, beaconID int) (*ent.Host, *ent.Task, *ent.ShellTask, error) {
+	if taskID != 0 {
+		t, err := srv.loadTaskForBeacon(ctx, int(taskID), beaconID)
+		if ent.IsNotFound(err) {
+			return nil, nil, nil, status.Errorf(codes.NotFound, "failed to find related task")
+		}
+		if err != nil {
+			return nil, nil, nil, status.Errorf(codes.Internal, "failed to load task: %v", err)
+		}
+		h, err := t.QueryBeacon().QueryHost().Only(ctx)
+		if err != nil {
+			return nil, nil, nil, status.Errorf(codes.Internal, "failed to load host from task: %v", err)
+		}
+		return h, t, nil, nil
+	}
+
+	st, err := srv.loadShellTaskForBeacon(ctx, int(shellTaskID), beaconID)
+	if ent.IsNotFound(err) {
+		return nil, nil, nil, status.Errorf(codes.NotFound, "failed to find related shell task")
+	}
+	if err != nil {
+		return nil, nil, nil, status.Errorf(codes.Internal, "failed to load shell task: %v", err)
+	}
+	h, err := st.QueryShell().QueryBeacon().QueryHost().Only(ctx)
+	if err != nil {
+		return nil, nil, nil, status.Errorf(codes.Internal, "failed to load host from shell task: %v", err)
+	}
+	return h, nil, st, nil
 }

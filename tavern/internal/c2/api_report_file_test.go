@@ -629,17 +629,161 @@ func TestReportFile_MaxUploadSizeAndPreallocation(t *testing.T) {
 				Chunk:    bytes.Repeat([]byte("z"), 600),
 			},
 		}))
-		_ = rClient.Send(&c2pb.ReportFileRequest{
-			Chunk: &epb.File{Chunk: bytes.Repeat([]byte("z"), 600)},
-		})
 
+		// Do not call CloseSend; server must reject missing task context immediately on message 1.
+		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
+		require.Equal(t, codes.InvalidArgument.String(), status.Code(err).String(), err)
+	})
+
+	t.Run("EmptyPathWithHugeSize", func(t *testing.T) {
+		rClient, err := client.ReportFile(ctx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "",
+					Size: 1 << 60,
+				},
+			},
+		}))
+
+		_, err = rClient.CloseAndRecv()
+		require.Equal(t, codes.InvalidArgument.String(), status.Code(err).String(), err)
+	})
+
+	t.Run("GrowingFileWithinLimit", func(t *testing.T) {
+		chunk1 := bytes.Repeat([]byte("g"), 100)
+		chunk2 := bytes.Repeat([]byte("h"), 200)
+		wantContent := append(append([]byte(nil), chunk1...), chunk2...)
+		wantHash := fmt.Sprintf("%x", sha1.Sum(wantContent))
+
+		rClient, err := client.ReportFile(ctx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/growing/file.bin",
+					Size: 100,
+				},
+				Chunk: chunk1,
+			},
+		}))
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Chunk: &epb.File{Chunk: chunk2},
+		}))
+
+		resp, err := rClient.CloseAndRecv()
+		require.NoError(t, err)
+		require.NotNil(t, resp)
+
+		saved, err := host.QueryFiles().Where(hostfile.Path("/growing/file.bin")).Only(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, wantContent, saved.Content)
+		assert.Equal(t, uint64(len(wantContent)), saved.Size)
+		assert.Equal(t, wantHash, saved.Hash)
+	})
+
+	t.Run("FailFast_ForeignBeaconWithLargeDeclaredSize", func(t *testing.T) {
+		otherBeacon := c2test.NewRandomBeacon(ctx, graph)
+		otherToken := mintJWT(otherBeacon.ID)
+
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		rClient, err := client.ReportFile(callCtx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: otherToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/foreign/large.bin",
+					Size: maxUploadSize,
+				},
+				Chunk: []byte("nope"),
+			},
+		}))
+
+		// Do not call CloseSend; ownership must fail fast before preallocation.
+		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
+		require.Equal(t, codes.NotFound.String(), status.Code(err).String(), err)
+	})
+
+	t.Run("ShellTaskContext_SizeLimit", func(t *testing.T) {
+		user := graph.User.Create().
+			SetOauthID("report-file-shell-user").
+			SetName("report-file-shell-user").
+			SetPhotoURL("https://example.com/photo.png").
+			SaveX(ctx)
+		shell := graph.Shell.Create().
+			SetBeacon(beacon).
+			SetOwner(user).
+			SetData([]byte{}).
+			SaveX(ctx)
+		shellTask := graph.ShellTask.Create().
+			SetShell(shell).
+			SetCreator(user).
+			SetInput("report").
+			SetStreamID("report-file-stream").
+			SetSequenceID(1).
+			SaveX(ctx)
+
+		// Oversized declared metadata fails fast on chunk 1.
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		rClient, err := client.ReportFile(callCtx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_ShellTaskContext{
+				ShellTaskContext: &c2pb.ShellTaskContext{ShellTaskId: int64(shellTask.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/shell/too-big.bin",
+					Size: maxUploadSize + 1,
+				},
+				Chunk: []byte("a"),
+			},
+		}))
 		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
 		require.Equal(t, codes.ResourceExhausted.String(), status.Code(err).String(), err)
+
+		// Within-limit ShellTaskContext upload succeeds.
+		payload := bytes.Repeat([]byte("s"), 512)
+		rClient, err = client.ReportFile(ctx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_ShellTaskContext{
+				ShellTaskContext: &c2pb.ShellTaskContext{ShellTaskId: int64(shellTask.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/shell/ok.bin",
+					Size: uint64(len(payload)),
+				},
+				Chunk: payload,
+			},
+		}))
+		resp, err := rClient.CloseAndRecv()
+		require.NoError(t, err)
+		require.NotNil(t, resp)
+
+		saved, err := host.QueryFiles().Where(hostfile.Path("/shell/ok.bin")).Only(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, payload, saved.Content)
+		assert.Equal(t, uint64(len(payload)), saved.Size)
 	})
 }
 
 func TestReportFile_UnlimitedMaxUploadSizeCapsPreallocation(t *testing.T) {
-	client, graph, closeSrv, mintJWT := c2test.New(t, c2.WithMaxFileUploadSize(0))
+	client, graph, closeSrv, mintJWT := c2test.New(t, nil, c2.WithMaxFileUploadSize(0))
 	defer closeSrv()
 	ctx := context.Background()
 
