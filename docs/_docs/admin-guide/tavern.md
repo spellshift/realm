@@ -58,7 +58,7 @@ And that's it! In the below sections on deployment, please ensure you properly c
 
 **This is an internal development tool, not a supported production setup.**
 
-Google OAuth clients can't have redirect URIs managed via an API/Terraform and don't support wildcards, so registering every Tavern deployment's domain by hand doesn't scale. The `oauthproxy` service (image `ghcr.io/spellshift/realm/oauthproxy`) is a small Cloud Run app that owns one shared Google OAuth client with a single redirect URI (its own `/oauth/callback`) and relays the verified identity back to whichever Tavern started the login.
+Google OAuth clients can't have redirect URIs managed via an API/Terraform and don't support wildcards, so registering every Tavern deployment's domain by hand doesn't scale. The `oauthproxy` service (image `ghcr.io/spellshift/realm/oauthproxy`) is a small Cloud Run app that owns one shared Google OAuth client with a single redirect URI (its own `/oauth/callback`) and relays the verified identity back to whichever Tavern started the login. The assertion is delivered as an auto-submitting form POST to the Tavern's `/oauth/complete` (never as a URL query parameter), so it cannot end up in browser history, load-balancer access logs, or Referer headers.
 
 Create the signing-key secret container (which `oauthproxy` populates with an Ed25519 key on first boot), store the Google OAuth client secret in Secret Manager, grant the Cloud Run service account access to both, and deploy the proxy once:
 
@@ -92,6 +92,8 @@ gcloud run deploy oauthproxy \
 ```
 
 Register `https://<PROXY_DOMAIN>/oauth/callback` as the Authorized redirect URI on the Google OAuth client, then deploy each Tavern with `oauth_proxy_url=https://<PROXY_DOMAIN>` (`oauth_client_id`/`oauth_client_secret` are not needed, and `oauth_domain` is optional: it defaults to the deployment's Cloud Run URL, `<resource_prefix>-tavern-<project number>.<region>.run.app`). The proxy only accepts return URLs of the form `https://<tenant>/oauth/complete`, and each login assertion is only valid for the Tavern that started the login. By default `OAUTH_PROXY_ALLOWED_SUFFIXES` is scoped to `*-tavern-749076704275.us-east4.run.app`; when deploying for another GCP project or region, you must set `OAUTH_PROXY_ALLOWED_SUFFIXES` (comma-separated exact hosts, dot-prefixed multi-label domain suffixes, or leading-`*` single-label wildcards, such as `*-tavern-<TENANT_PROJECT_NUMBER>.<TENANT_REGION>.run.app`). When passing multiple comma-separated patterns via `gcloud --set-env-vars`, use gcloud's custom delimiter syntax (e.g. `--set-env-vars='^:^...'`) or `--env-vars-file`.
+
+> **Note:** The form-post completion flow is version-coupled: a new `oauthproxy` is incompatible with old Tavern tenants and vice versa (login will fail until both are updated). Deploy the `oauthproxy` service and the Tavern instances from the same release in the same window.
 
 ### 3. Google Cloud CLI
 

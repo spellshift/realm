@@ -4,9 +4,11 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,12 @@ import (
 	"golang.org/x/oauth2"
 	"realm.pub/tavern/internal/oauthproxy"
 )
+
+// formPostAssertionRe extracts the assertion hidden input rendered by the form post response.
+var formPostAssertionRe = regexp.MustCompile(`name="assertion" value="([^"]+)"`)
+
+// formPostActionRe extracts the form's target URL rendered by the form post response.
+var formPostActionRe = regexp.MustCompile(`method="POST" action="([^"]+)"`)
 
 func mustTestKeyPair(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
 	t.Helper()
@@ -169,13 +177,22 @@ func TestCallbackHandlerEndToEnd(t *testing.T) {
 
 	h := newCallbackHandler(cfg, priv)
 
-	t.Run("happy path mints verifiable assertion and clears state cookie", func(t *testing.T) {
+	t.Run("happy path mints verifiable assertion via form post and clears state cookie", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/oauth/callback?state="+url.QueryEscape(state)+"&code=auth-code", nil)
 		req.AddCookie(&http.Cookie{Name: stateCookieName, Value: stateNonce})
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 
-		require.Equal(t, http.StatusFound, rec.Code)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, "", rec.Header().Get("Location"), "assertion must not be delivered via redirect URL")
+		assert.Contains(t, rec.Header().Get("Content-Type"), "text/html")
+		// The page embeds a live one-use assertion: it must never be cached, framed, or sent as
+		// a Referer to the tenant.
+		assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+		assert.Equal(t, "no-referrer", rec.Header().Get("Referrer-Policy"))
+		assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
+		assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
+		assert.Contains(t, rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'")
 
 		cleared := findRespCookie(rec.Result().Cookies(), stateCookieName)
 		require.NotNil(t, cleared)
@@ -186,20 +203,24 @@ func TestCallbackHandlerEndToEnd(t *testing.T) {
 		assert.Equal(t, http.SameSiteLaxMode, cleared.SameSite)
 		assert.True(t, cleared.Expires.Equal(time.Unix(0, 0).UTC()))
 
-		loc, err := url.Parse(rec.Header().Get("Location"))
-		require.NoError(t, err)
-		assert.Equal(t, "abc123-tavern-749076704275.us-east4.run.app", loc.Host)
-		assert.Equal(t, "/oauth/complete", loc.Path)
+		// The form posts to the tenant's return_to URL, with the assertion in the body.
+		body := html.UnescapeString(rec.Body.String())
+		actionMatches := formPostActionRe.FindStringSubmatch(body)
+		require.Len(t, actionMatches, 2, "form post response must render a POST form")
+		assert.Equal(t, returnTo, actionMatches[1], "form action must be the tenant return_to")
 
-		assertion := loc.Query().Get("assertion")
-		require.NotEmpty(t, assertion)
-		claims, err := oauthproxy.VerifyAssertion(pub, assertion, returnTo)
+		assertionMatches := formPostAssertionRe.FindStringSubmatch(body)
+		require.Len(t, assertionMatches, 2, "form post response must embed the assertion")
+		claims, err := oauthproxy.VerifyAssertion(pub, assertionMatches[1], returnTo)
 		require.NoError(t, err)
 		assert.Equal(t, "sub-42", claims.OAuthID)
 		assert.Equal(t, "Operator", claims.Name)
 		assert.Equal(t, "op@example.com", claims.Email)
 		assert.True(t, claims.EmailVerified)
 		assert.Equal(t, clientNonce, claims.Nonce)
+
+		// The assertion itself must never appear in a URL anywhere in the response.
+		assert.NotContains(t, rec.Header().Get("Location"), "assertion=")
 	})
 
 	t.Run("invalid state does not clear state cookie", func(t *testing.T) {
