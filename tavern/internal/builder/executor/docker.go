@@ -20,6 +20,7 @@ import (
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/google/uuid"
+	"realm.pub"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -78,6 +79,13 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 	}
 	defer os.RemoveAll(tmpDir)
 
+	// Stage the embedded agent source inside tmpDir so it lands at
+	// /mnt/realm-src ($REALM_SOURCE_DIR) without colliding with legacy or
+	// custom profiles that git clone into /tmp/realm-build/realm.
+	if err := realm.ExtractAgentSource(filepath.Join(tmpDir, "realm-src")); err != nil {
+		return nil, fmt.Errorf("failed to extract agent source: %w", err)
+	}
+
 	uncachedSpec := spec
 	hostConfig, cacheEnv, cachedSpec, cacheErr := prepareBuildCache(spec)
 	if cacheErr != nil {
@@ -101,6 +109,7 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 		Env: append(append(slices.Clone(spec.Env),
 			"REALM_WORKSPACE_DIR=/mnt",
 			"REALM_TOMES_DIR=/mnt/tomes",
+			"REALM_SOURCE_DIR=/mnt/realm-src",
 		), cacheEnv...),
 	}
 	resp, err := d.client.ContainerCreate(ctx, containerConfig, hostConfig, nil, nil, "")
@@ -109,7 +118,10 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 			"task_id", spec.TaskID, "cache_dir", spec.CacheDir, "error", err)
 		spec = uncachedSpec
 		containerConfig.Env = append(slices.Clone(spec.Env),
-			"REALM_WORKSPACE_DIR=/mnt", "REALM_TOMES_DIR=/mnt/tomes")
+			"REALM_WORKSPACE_DIR=/mnt",
+			"REALM_TOMES_DIR=/mnt/tomes",
+			"REALM_SOURCE_DIR=/mnt/realm-src",
+		)
 		resp, err = d.client.ContainerCreate(ctx, containerConfig, nil, nil, nil, "")
 	}
 	if err != nil {
@@ -125,7 +137,7 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 		}
 	}()
 
-	// Copy the prepared tmp dir contents into /mnt inside the container.
+	// Copy the prepared tmp dir contents (/scripts, /tomes, /realm-src) into /mnt inside the container.
 	if err := d.copyDirToContainer(ctx, containerID, tmpDir, "/mnt"); err != nil {
 		return nil, fmt.Errorf("failed to copy build dir to container: %w", err)
 	}
@@ -215,10 +227,12 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 	return &buildResult, nil
 }
 
-// copyDirToContainer creates a tar archive from a local directory and copies
-// it into the container at the specified path. The directory contents are placed
-// directly under destPath (i.e. the top-level dir itself is not nested).
-func (d *DockerExecutor) copyDirToContainer(ctx context.Context, containerID, localDir, destPath string) error {
+// tarDirectory archives localDir's contents into a tar buffer with widened
+// permissions (0o777 for directories, at least 0o666 for files) and normalized
+// slash paths so non-root build container users (e.g. vscode in
+// spellshift/devcontainer) can read and modify staged files regardless of the
+// host process UID.
+func tarDirectory(localDir string) (*bytes.Buffer, error) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 
@@ -240,7 +254,16 @@ func (d *DockerExecutor) copyDirToContainer(ctx context.Context, containerID, lo
 		if err != nil {
 			return err
 		}
-		header.Name = relPath
+		header.Name = filepath.ToSlash(relPath)
+		header.Uid = 0
+		header.Gid = 0
+		header.Uname = ""
+		header.Gname = ""
+		if info.IsDir() {
+			header.Mode = 0o777
+		} else {
+			header.Mode = (header.Mode & 0o777) | 0o666
+		}
 
 		if err := tw.WriteHeader(header); err != nil {
 			return err
@@ -254,20 +277,34 @@ func (d *DockerExecutor) copyDirToContainer(ctx context.Context, containerID, lo
 		if err != nil {
 			return err
 		}
-		defer f.Close()
-
-		_, err = io.Copy(tw, f)
-		return err
+		_, copyErr := io.Copy(tw, f)
+		closeErr := f.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		return closeErr
 	})
 	if err != nil {
-		return fmt.Errorf("walking local dir %q: %w", localDir, err)
+		return nil, fmt.Errorf("walking local dir %q: %w", localDir, err)
 	}
 
 	if err := tw.Close(); err != nil {
-		return fmt.Errorf("closing tar writer: %w", err)
+		return nil, fmt.Errorf("closing tar writer: %w", err)
 	}
 
-	return d.client.CopyToContainer(ctx, containerID, destPath, &buf, container.CopyToContainerOptions{})
+	return &buf, nil
+}
+
+// copyDirToContainer creates a tar archive from a local directory and copies
+// it into the container at the specified path. The directory contents are placed
+// directly under destPath (i.e. the top-level dir itself is not nested).
+func (d *DockerExecutor) copyDirToContainer(ctx context.Context, containerID, localDir, destPath string) error {
+	buf, err := tarDirectory(localDir)
+	if err != nil {
+		return err
+	}
+
+	return d.client.CopyToContainer(ctx, containerID, destPath, buf, container.CopyToContainerOptions{})
 }
 
 // extractArtifact copies a file from a stopped container using the Docker API.
