@@ -862,3 +862,135 @@ func TestExecutorIntegration_ClaimAndExecuteWithLocalExecutor(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, asset.ID, linkedAsset.ID)
 }
+
+func TestExecutorIntegration_StreamReconnectAndFailureReporting(t *testing.T) {
+	ctx := context.Background()
+
+	graph := enttest.OpenTempDB(t)
+	defer graph.Close()
+
+	_, caPrivKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	caCert, err := builder.CreateCA(caPrivKey)
+	require.NoError(t, err)
+
+	gqlClient, upstream := newTestBuilderServer(t, graph, caCert, caPrivKey)
+	cfg := enrollTestBuilder(t, ctx, gqlClient, upstream, "linux")
+
+	builders, err := graph.Builder.Query().All(ctx)
+	require.NoError(t, err)
+	require.Len(t, builders, 1)
+
+	profile := graph.BuildProfile.Create().
+		SetName("reconnect-profile").
+		SetBuildImage("golang:1.21").
+		SetDescription("Stream reconnect profile").
+		SaveX(ctx)
+
+	lis := bufconn.Listen(1024 * 1024)
+	grpcSrv := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(builder.NewMTLSAuthInterceptor(caCert, graph)),
+		grpc.ChainStreamInterceptor(builder.NewMTLSStreamAuthInterceptor(caCert, graph)),
+	)
+	builderpb.RegisterBuilderServer(grpcSrv, builder.New(graph, "dGVzdC1wdWJrZXk="))
+	go func() {
+		if err := grpcSrv.Serve(lis); err != nil {
+			t.Logf("gRPC server exited: %v", err)
+		}
+	}()
+	defer grpcSrv.Stop()
+
+	creds, err := builder.NewCredentialsFromConfig(cfg)
+	require.NoError(t, err)
+	conn, err := grpc.NewClient("passthrough:///bufnet",
+		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return lis.Dial() }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithPerRPCCredentials(creds),
+	)
+	require.NoError(t, err)
+	defer conn.Close()
+
+	authClient := builderpb.NewBuilderClient(conn)
+
+	// 1. Mid-build stream drop followed by reconnect preserves output and finishes.
+	btSuccess := graph.BuildTask.Create().
+		SetTargetOs(c2pb.Host_PLATFORM_LINUX).
+		SetTargetFormat(builderpb.TargetFormat_TARGET_FORMAT_BIN).
+		SetBuildScript("echo ok").
+		SetProfileID(profile.ID).
+		SetProfileAtCreation(snapshotForTest(t, graph, profile)).
+		SetBuilderID(builders[0].ID).
+		SaveX(ctx)
+
+	stream1, err := authClient.StreamBuildTaskOutput(ctx)
+	require.NoError(t, err)
+	require.NoError(t, stream1.Send(&builderpb.StreamBuildTaskOutputRequest{
+		TaskId: int64(btSuccess.ID),
+		Output: "before drop",
+	}))
+	_, err = stream1.CloseAndRecv()
+	require.NoError(t, err)
+
+	stream2, err := authClient.StreamBuildTaskOutput(ctx)
+	require.NoError(t, err)
+	require.NoError(t, stream2.Send(&builderpb.StreamBuildTaskOutputRequest{
+		TaskId: int64(btSuccess.ID),
+		Output: "after reconnect",
+	}))
+	require.NoError(t, stream2.Send(&builderpb.StreamBuildTaskOutputRequest{
+		TaskId:   int64(btSuccess.ID),
+		Finished: true,
+		ExitCode: 0,
+	}))
+	_, err = stream2.CloseAndRecv()
+	require.NoError(t, err)
+
+	reloadedSuccess := graph.BuildTask.GetX(ctx, btSuccess.ID)
+	assert.Equal(t, "before drop\nafter reconnect", reloadedSuccess.Output)
+	assert.False(t, reloadedSuccess.FinishedAt.IsZero())
+	require.NotNil(t, reloadedSuccess.ExitCode)
+	assert.Equal(t, 0, *reloadedSuccess.ExitCode)
+
+	// 2. Mid-build stream drop followed by error report marks task failed and placeholder asset ERROR.
+	placeholder := graph.Asset.Create().
+		SetName("build/linux/bin/imix-failed-stream").
+		SetContent([]byte{}).
+		SetStatus("IN_PROGRESS").
+		SaveX(ctx)
+	btFail := graph.BuildTask.Create().
+		SetTargetOs(c2pb.Host_PLATFORM_LINUX).
+		SetTargetFormat(builderpb.TargetFormat_TARGET_FORMAT_BIN).
+		SetBuildScript("cargo build --release").
+		SetProfileID(profile.ID).
+		SetProfileAtCreation(snapshotForTest(t, graph, profile)).
+		SetBuilderID(builders[0].ID).
+		SetArtifact(placeholder).
+		SaveX(ctx)
+
+	failStream1, err := authClient.StreamBuildTaskOutput(ctx)
+	require.NoError(t, err)
+	require.NoError(t, failStream1.Send(&builderpb.StreamBuildTaskOutputRequest{
+		TaskId: int64(btFail.ID),
+		Output: "compiling crate",
+	}))
+	_, err = failStream1.CloseAndRecv()
+	require.NoError(t, err)
+
+	failStream2, err := authClient.StreamBuildTaskOutput(ctx)
+	require.NoError(t, err)
+	require.NoError(t, failStream2.Send(&builderpb.StreamBuildTaskOutputRequest{
+		TaskId:   int64(btFail.ID),
+		Error:    "build aborted: output stream failed: proxy closed stream",
+		Finished: true,
+	}))
+	_, err = failStream2.CloseAndRecv()
+	require.NoError(t, err)
+
+	reloadedFail := graph.BuildTask.GetX(ctx, btFail.ID)
+	assert.Equal(t, "compiling crate", reloadedFail.Output)
+	assert.Equal(t, "build aborted: output stream failed: proxy closed stream", reloadedFail.Error)
+	assert.False(t, reloadedFail.FinishedAt.IsZero())
+	require.NotNil(t, reloadedFail.ExitCode)
+	assert.Equal(t, -1, *reloadedFail.ExitCode)
+	assert.Equal(t, "ERROR", string(graph.Asset.GetX(ctx, placeholder.ID).Status))
+}
