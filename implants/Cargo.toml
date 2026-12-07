@@ -62,6 +62,7 @@ eldritch-macros = {path = "lib/eldritch/eldritch-macros", default-features = fal
 eldritch-repl = {path = "lib/eldritch/eldritch-repl", default-features = false}
 eldritch = {path = "lib/eldritch/eldritch", default-features = false}
 eldritch-agent = {path = "lib/eldritch/eldritch-agent"}
+eldritch-mockagent = {path = "lib/eldritch/testutils/eldritch-mockagent"}
 eldritch-libaes = {path = "lib/eldritch/stdlib/eldritch-libaes", default-features = false}
 eldritch-libagent = {path = "lib/eldritch/stdlib/eldritch-libagent", default-features = false}
 eldritch-libassets = {path = "lib/eldritch/stdlib/eldritch-libassets", default-features = false}

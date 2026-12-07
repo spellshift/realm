@@ -33,34 +33,51 @@ var (
 	reportLog = logging.For("c2.report")
 )
 
+// DefaultMaxFileUploadSize is the default upper bound on the total size of a
+// single file reported via ReportFile, used to avoid unbounded memory growth
+// when buffering uploaded content.
+const DefaultMaxFileUploadSize uint64 = 128 * 1024 * 1024
+
 type Server struct {
-	MaxFileChunkSize uint64
-	graph            *ent.Client
-	mux              *stream.Mux
-	portalMux        *mux.Mux
-	jwtPrivateKey    ed25519.PrivateKey
-	jwtPublicKey     ed25519.PublicKey
+	MaxFileChunkSize  uint64
+	MaxFileUploadSize uint64
+	graph             *ent.Client
+	mux               *stream.Mux
+	portalMux         *mux.Mux
+	jwtPrivateKey     ed25519.PrivateKey
+	jwtPublicKey      ed25519.PublicKey
 
 	c2pb.UnimplementedC2Server
 }
 
 func New(graph *ent.Client, mux *stream.Mux, portalMux *mux.Mux, jwtPublicKey ed25519.PublicKey, jwtPrivateKey ed25519.PrivateKey, opts ...Option) *Server {
 	srv := &Server{
-		MaxFileChunkSize: 1024 * 1024, // 1 MB
-		graph:            graph,
-		mux:              mux,
-		portalMux:        portalMux,
-		jwtPrivateKey:    jwtPrivateKey,
-		jwtPublicKey:     jwtPublicKey,
+		MaxFileChunkSize:  1024 * 1024, // 1 MB
+		MaxFileUploadSize: DefaultMaxFileUploadSize,
+		graph:             graph,
+		mux:               mux,
+		portalMux:         portalMux,
+		jwtPrivateKey:     jwtPrivateKey,
+		jwtPublicKey:      jwtPublicKey,
 	}
 	for _, opt := range opts {
-		opt(srv)
+		if opt != nil {
+			opt(srv)
+		}
 	}
 	return srv
 }
 
 // Option configures a C2 Server.
 type Option func(*Server)
+
+// WithMaxFileUploadSize sets the maximum allowed total size (in bytes) of a
+// file reported via ReportFile. A value of 0 disables the upper limit.
+func WithMaxFileUploadSize(maxBytes uint64) Option {
+	return func(srv *Server) {
+		srv.MaxFileUploadSize = maxBytes
+	}
+}
 
 func getRemoteIP(ctx context.Context) string {
 	p, ok := peer.FromContext(ctx)

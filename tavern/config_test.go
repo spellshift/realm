@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	"realm.pub/tavern/internal/c2"
 	"realm.pub/tavern/internal/ent/migrate"
 	"realm.pub/tavern/internal/ent/tag"
 )
@@ -225,6 +226,41 @@ func TestResourcePrefixFromEnv(t *testing.T) {
 			srv, err := NewServer(context.Background())
 			require.Nil(t, srv)
 			require.ErrorContains(t, err, EnvResourcePrefix.Key, "prefix=%q", invalid)
+		}
+	})
+}
+
+func TestMaxFileUploadSizeFromEnv(t *testing.T) {
+	t.Run("Default", func(t *testing.T) {
+		t.Setenv(EnvMaxFileUploadSize.Key, "")
+		size, err := parseMaxFileUploadSize()
+		require.NoError(t, err)
+		assert.Equal(t, c2.DefaultMaxFileUploadSize, size)
+	})
+
+	t.Run("Custom", func(t *testing.T) {
+		t.Setenv(EnvMaxFileUploadSize.Key, "67108864")
+		size, err := parseMaxFileUploadSize()
+		require.NoError(t, err)
+		assert.Equal(t, uint64(67108864), size)
+	})
+
+	t.Run("ZeroDisablesLimit", func(t *testing.T) {
+		t.Setenv(EnvMaxFileUploadSize.Key, "0")
+		size, err := parseMaxFileUploadSize()
+		require.NoError(t, err)
+		assert.Equal(t, uint64(0), size)
+	})
+
+	t.Run("InvalidValuesRejected", func(t *testing.T) {
+		for _, invalid := range []string{"-1", "abc", "12.5", "99999999999999999999999999"} {
+			t.Setenv(EnvMaxFileUploadSize.Key, invalid)
+			_, err := parseMaxFileUploadSize()
+			require.ErrorContains(t, err, EnvMaxFileUploadSize.Key, "value=%q", invalid)
+
+			srv, err := NewServer(context.Background())
+			require.Nil(t, srv)
+			require.ErrorContains(t, err, EnvMaxFileUploadSize.Key, "value=%q", invalid)
 		}
 	})
 }

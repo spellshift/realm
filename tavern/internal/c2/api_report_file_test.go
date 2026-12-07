@@ -1,8 +1,12 @@
 package c2_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha1"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -11,6 +15,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/testing/protocmp"
+	"realm.pub/tavern/internal/c2"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/c2/c2test"
 	"realm.pub/tavern/internal/c2/epb"
@@ -437,4 +442,378 @@ func TestReportFile(t *testing.T) {
 		})
 	}
 
+}
+
+func TestReportFile_MaxUploadSizeAndPreallocation(t *testing.T) {
+	const maxUploadSize uint64 = 1024
+
+	client, graph, closeSrv, mintJWT := c2test.New(t, c2.WithMaxFileUploadSize(maxUploadSize))
+	defer closeSrv()
+	ctx := context.Background()
+
+	beacon := c2test.NewRandomBeacon(ctx, graph)
+	host := beacon.QueryHost().OnlyX(ctx)
+	task := c2test.NewRandomAssignedTask(ctx, graph, beacon.Identifier)
+	validToken := mintJWT(beacon.ID)
+
+	t.Run("MultiChunkWithMetadataSize", func(t *testing.T) {
+		chunk1 := bytes.Repeat([]byte("a"), 300)
+		chunk2 := bytes.Repeat([]byte("b"), 300)
+		chunk3 := bytes.Repeat([]byte("c"), 424)
+		wantContent := append(append(append([]byte(nil), chunk1...), chunk2...), chunk3...)
+		wantHash := fmt.Sprintf("%x", sha1.Sum(wantContent))
+
+		rClient, err := client.ReportFile(ctx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path:        "/exact/limit.bin",
+					Owner:       "alice",
+					Group:       "staff",
+					Permissions: "0600",
+					Size:        uint64(len(wantContent)),
+				},
+				Chunk: chunk1,
+			},
+		}))
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Chunk: &epb.File{Chunk: chunk2},
+		}))
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Chunk: &epb.File{Chunk: chunk3},
+		}))
+
+		resp, err := rClient.CloseAndRecv()
+		require.NoError(t, err)
+		require.NotNil(t, resp)
+
+		saved, err := host.QueryFiles().Where(hostfile.Path("/exact/limit.bin")).Only(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, wantContent, saved.Content)
+		assert.Equal(t, uint64(len(wantContent)), saved.Size)
+		assert.Equal(t, wantHash, saved.Hash)
+		assert.Equal(t, "alice", saved.Owner)
+		assert.Equal(t, "staff", saved.Group)
+		assert.Equal(t, "0600", saved.Permissions)
+	})
+
+	t.Run("FailFast_DeclaredSizeExceedsLimit", func(t *testing.T) {
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		rClient, err := client.ReportFile(callCtx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/too/large.bin",
+					Size: maxUploadSize + 1,
+				},
+				Chunk: []byte("small"),
+			},
+		}))
+
+		// Do not call CloseSend; server must reject immediately on the first chunk.
+		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
+		require.Equal(t, codes.ResourceExhausted.String(), status.Code(err).String(), err)
+
+		exists, err := host.QueryFiles().Where(hostfile.Path("/too/large.bin")).Exist(ctx)
+		require.NoError(t, err)
+		assert.False(t, exists)
+	})
+
+	t.Run("MidStream_ExceedsLimitWithZeroMetadataSize", func(t *testing.T) {
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		rClient, err := client.ReportFile(callCtx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/stream/zero-size.bin",
+					Size: 0,
+				},
+				Chunk: bytes.Repeat([]byte("x"), 600),
+			},
+		}))
+		_ = rClient.Send(&c2pb.ReportFileRequest{
+			Chunk: &epb.File{
+				Chunk: bytes.Repeat([]byte("y"), 600),
+			},
+		})
+
+		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
+		require.Equal(t, codes.ResourceExhausted.String(), status.Code(err).String(), err)
+
+		exists, err := host.QueryFiles().Where(hostfile.Path("/stream/zero-size.bin")).Exist(ctx)
+		require.NoError(t, err)
+		assert.False(t, exists)
+	})
+
+	t.Run("MidStream_ExceedsLimitWithSpoofedSmallMetadataSize", func(t *testing.T) {
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		rClient, err := client.ReportFile(callCtx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/stream/spoofed-small.bin",
+					Size: 16,
+				},
+				Chunk: bytes.Repeat([]byte("x"), 600),
+			},
+		}))
+		_ = rClient.Send(&c2pb.ReportFileRequest{
+			Chunk: &epb.File{
+				Chunk: bytes.Repeat([]byte("y"), 600),
+			},
+		})
+
+		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
+		require.Equal(t, codes.ResourceExhausted.String(), status.Code(err).String(), err)
+
+		exists, err := host.QueryFiles().Where(hostfile.Path("/stream/spoofed-small.bin")).Exist(ctx)
+		require.NoError(t, err)
+		assert.False(t, exists)
+	})
+
+	t.Run("FailFast_InvalidJWTWithHugeMetadataSize", func(t *testing.T) {
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		rClient, err := client.ReportFile(callCtx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: "invalid.jwt.token"},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/unauth/huge.bin",
+					Size: 1 << 60,
+				},
+				Chunk: []byte("nope"),
+			},
+		}))
+
+		// Do not call CloseSend; server must reject auth immediately before size checks or allocation.
+		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
+		require.Equal(t, codes.PermissionDenied.String(), status.Code(err).String(), err)
+	})
+
+	t.Run("FailFast_MissingTaskIDStreamingOverLimit", func(t *testing.T) {
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		rClient, err := client.ReportFile(callCtx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{Path: "/no-task/overflow.bin"},
+				Chunk:    bytes.Repeat([]byte("z"), 600),
+			},
+		}))
+
+		// Do not call CloseSend; server must reject missing task context immediately on message 1.
+		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
+		require.Equal(t, codes.InvalidArgument.String(), status.Code(err).String(), err)
+	})
+
+	t.Run("EmptyPathWithHugeSize", func(t *testing.T) {
+		rClient, err := client.ReportFile(ctx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "",
+					Size: 1 << 60,
+				},
+			},
+		}))
+
+		_, err = rClient.CloseAndRecv()
+		require.Equal(t, codes.InvalidArgument.String(), status.Code(err).String(), err)
+	})
+
+	t.Run("GrowingFileWithinLimit", func(t *testing.T) {
+		chunk1 := bytes.Repeat([]byte("g"), 100)
+		chunk2 := bytes.Repeat([]byte("h"), 200)
+		wantContent := append(append([]byte(nil), chunk1...), chunk2...)
+		wantHash := fmt.Sprintf("%x", sha1.Sum(wantContent))
+
+		rClient, err := client.ReportFile(ctx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/growing/file.bin",
+					Size: 100,
+				},
+				Chunk: chunk1,
+			},
+		}))
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Chunk: &epb.File{Chunk: chunk2},
+		}))
+
+		resp, err := rClient.CloseAndRecv()
+		require.NoError(t, err)
+		require.NotNil(t, resp)
+
+		saved, err := host.QueryFiles().Where(hostfile.Path("/growing/file.bin")).Only(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, wantContent, saved.Content)
+		assert.Equal(t, uint64(len(wantContent)), saved.Size)
+		assert.Equal(t, wantHash, saved.Hash)
+	})
+
+	t.Run("FailFast_ForeignBeaconWithLargeDeclaredSize", func(t *testing.T) {
+		otherBeacon := c2test.NewRandomBeacon(ctx, graph)
+		otherToken := mintJWT(otherBeacon.ID)
+
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		rClient, err := client.ReportFile(callCtx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: otherToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/foreign/large.bin",
+					Size: maxUploadSize,
+				},
+				Chunk: []byte("nope"),
+			},
+		}))
+
+		// Do not call CloseSend; ownership must fail fast before preallocation.
+		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
+		require.Equal(t, codes.NotFound.String(), status.Code(err).String(), err)
+	})
+
+	t.Run("ShellTaskContext_SizeLimit", func(t *testing.T) {
+		user := graph.User.Create().
+			SetOauthID("report-file-shell-user").
+			SetName("report-file-shell-user").
+			SetPhotoURL("https://example.com/photo.png").
+			SaveX(ctx)
+		shell := graph.Shell.Create().
+			SetBeacon(beacon).
+			SetOwner(user).
+			SetData([]byte{}).
+			SaveX(ctx)
+		shellTask := graph.ShellTask.Create().
+			SetShell(shell).
+			SetCreator(user).
+			SetInput("report").
+			SetStreamID("report-file-stream").
+			SetSequenceID(1).
+			SaveX(ctx)
+
+		// Oversized declared metadata fails fast on chunk 1.
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		rClient, err := client.ReportFile(callCtx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_ShellTaskContext{
+				ShellTaskContext: &c2pb.ShellTaskContext{ShellTaskId: int64(shellTask.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/shell/too-big.bin",
+					Size: maxUploadSize + 1,
+				},
+				Chunk: []byte("a"),
+			},
+		}))
+		err = rClient.RecvMsg(&c2pb.ReportFileResponse{})
+		require.Equal(t, codes.ResourceExhausted.String(), status.Code(err).String(), err)
+
+		// Within-limit ShellTaskContext upload succeeds.
+		payload := bytes.Repeat([]byte("s"), 512)
+		rClient, err = client.ReportFile(ctx)
+		require.NoError(t, err)
+		require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+			Context: &c2pb.ReportFileRequest_ShellTaskContext{
+				ShellTaskContext: &c2pb.ShellTaskContext{ShellTaskId: int64(shellTask.ID), Jwt: validToken},
+			},
+			Chunk: &epb.File{
+				Metadata: &epb.FileMetadata{
+					Path: "/shell/ok.bin",
+					Size: uint64(len(payload)),
+				},
+				Chunk: payload,
+			},
+		}))
+		resp, err := rClient.CloseAndRecv()
+		require.NoError(t, err)
+		require.NotNil(t, resp)
+
+		saved, err := host.QueryFiles().Where(hostfile.Path("/shell/ok.bin")).Only(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, payload, saved.Content)
+		assert.Equal(t, uint64(len(payload)), saved.Size)
+	})
+}
+
+func TestReportFile_UnlimitedMaxUploadSizeCapsPreallocation(t *testing.T) {
+	client, graph, closeSrv, mintJWT := c2test.New(t, nil, c2.WithMaxFileUploadSize(0))
+	defer closeSrv()
+	ctx := context.Background()
+
+	beacon := c2test.NewRandomBeacon(ctx, graph)
+	host := beacon.QueryHost().OnlyX(ctx)
+	task := c2test.NewRandomAssignedTask(ctx, graph, beacon.Identifier)
+	validToken := mintJWT(beacon.ID)
+
+	payload := []byte("small payload with absurd declared size")
+	rClient, err := client.ReportFile(ctx)
+	require.NoError(t, err)
+	require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
+		Context: &c2pb.ReportFileRequest_TaskContext{
+			TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: validToken},
+		},
+		Chunk: &epb.File{
+			Metadata: &epb.FileMetadata{
+				Path: "/unlimited/huge-declared.bin",
+				Size: 1 << 60,
+			},
+			Chunk: payload,
+		},
+	}))
+
+	resp, err := rClient.CloseAndRecv()
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+
+	saved, err := host.QueryFiles().Where(hostfile.Path("/unlimited/huge-declared.bin")).Only(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, payload, saved.Content)
+	assert.Equal(t, uint64(len(payload)), saved.Size)
 }
