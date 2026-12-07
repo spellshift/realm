@@ -181,6 +181,7 @@ func newApp(ctx context.Context) (app *cli.App) {
 					managementURL string
 					store         managed.Store
 					identity      *managed.Identity
+					gate          *redirectors.Gate
 				)
 				if c.Bool("managed") {
 					var err error
@@ -202,6 +203,12 @@ func newApp(ctx context.Context) (app *cli.App) {
 					if err != nil {
 						return err
 					}
+					gate = redirectors.NewGate()
+					gate.SetEnabled(false)
+					if err := managed.WaitForInitialCheckin(ctx, managementURL, identity, gate); err != nil {
+						return fmt.Errorf("initial redirector check-in: %w", err)
+					}
+					ctx = redirectors.WithGate(ctx, gate)
 				}
 
 				var tlsCfg *tls.Config
@@ -217,7 +224,7 @@ func newApp(ctx context.Context) (app *cli.App) {
 				if identity != nil {
 					checkinCtx, cancelCheckins := context.WithCancel(ctx)
 					defer cancelCheckins()
-					go managed.RunCheckinsWithStore(checkinCtx, managementURL, identity, store)
+					go managed.RunCheckinsWithStoreAndGate(checkinCtx, managementURL, identity, store, gate)
 				}
 
 				startupLog.InfoContext(ctx, "starting redirector", "upstream", upstream, "transport", transport, "listen_on", listenOn, "tls_hostname", tlsHostname)
