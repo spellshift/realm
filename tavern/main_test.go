@@ -3,12 +3,18 @@ package main
 import (
 	"os"
 	"path"
+	"runtime/debug"
 	"testing"
 )
 
 // TestMainFunc runs main after configuring the application to immediately exit.
 // This validates our default configurations are successful.
 func TestMainFunc(t *testing.T) {
+	prevMemLimit := debug.SetMemoryLimit(-1)
+	t.Cleanup(func() {
+		debug.SetMemoryLimit(prevMemLimit)
+	})
+
 	tmpDir := t.TempDir()
 	path := path.Join(tmpDir, "secrets.yaml")
 

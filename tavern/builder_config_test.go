@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -47,6 +48,10 @@ func TestLoadBuilderConfig(t *testing.T) {
 }
 
 func TestBuilderCLIRejectsExplicitEmptyExecutor(t *testing.T) {
+	prevMemLimit := debug.SetMemoryLimit(-1)
+	t.Cleanup(func() {
+		debug.SetMemoryLimit(prevMemLimit)
+	})
 	err := newApp(context.Background()).Run([]string{"tavern", "builder", "--executor", ""})
 	require.ErrorContains(t, err, "unsupported executor")
 }

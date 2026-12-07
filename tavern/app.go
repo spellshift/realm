@@ -126,7 +126,11 @@ func newApp(ctx context.Context) (app *cli.App) {
 		if c.IsSet("log-format") {
 			cliFormat = c.String("log-format")
 		}
-		return configureLogging(cliSpec, cliFormat)
+		if err := configureLogging(cliSpec, cliFormat); err != nil {
+			return err
+		}
+		configureMemoryLimit()
+		return nil
 	}
 	app.Action = func(c *cli.Context) error {
 		return runTavern(
