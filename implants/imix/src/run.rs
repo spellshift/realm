@@ -18,32 +18,38 @@ fn init_crypto() {
         .or_else(|| option_env!("IMIX_SERVER_PUBKEY").map(|s| s.to_string()));
 
     if let Some(b64_str) = b64 {
-        match BASE64.decode(b64_str.trim()) {
-            Ok(bytes) if bytes.len() == 32 => {
-                let mut key = [0u8; 32];
-                key.copy_from_slice(&bytes);
-                pb::xchacha::set_server_pubkey(key);
-                #[cfg(feature = "print_debug")]
-                log::info!("Server public key configured");
-            }
-            Ok(bytes) => {
-                #[cfg(feature = "print_debug")]
-                log::error!(
-                    "IMIX_SERVER_PUBKEY decoded to {} bytes, expected 32 — using fallback",
-                    bytes.len()
-                );
-            }
+        let bytes = match BASE64.decode(b64_str.trim()) {
+            Ok(bytes) => bytes,
             Err(e) => {
-                #[cfg(feature = "print_debug")]
-                log::error!(
-                    "Failed to base64-decode IMIX_SERVER_PUBKEY: {} — using fallback",
-                    e
-                );
+                eprintln!("FATAL: IMIX_SERVER_PUBKEY is not valid base64: {e}");
+                std::process::exit(1);
             }
+        };
+
+        if bytes.len() != pb::xchacha::MLKEM1024_PUBKEY_SIZE {
+            eprintln!(
+                "FATAL: IMIX_SERVER_PUBKEY decoded to {} bytes, expected {}",
+                bytes.len(),
+                pb::xchacha::MLKEM1024_PUBKEY_SIZE
+            );
+            std::process::exit(1);
         }
+
+        let mut key = [0u8; pb::xchacha::MLKEM1024_PUBKEY_SIZE];
+        key.copy_from_slice(&bytes);
+
+        if let Err(e) = pb::xchacha::set_server_pubkey(key) {
+            eprintln!("FATAL: IMIX_SERVER_PUBKEY failed ML-KEM-1024 validation: {e:#}");
+            std::process::exit(1);
+        }
+
+        #[cfg(feature = "print_debug")]
+        log::info!("Server public key configured");
     } else {
         #[cfg(feature = "print_debug")]
-        log::warn!("IMIX_SERVER_PUBKEY not set — using fallback key (no encrypted C2 will work)");
+        log::warn!(
+            "IMIX_SERVER_PUBKEY not set — using compile-time placeholder key (no encrypted C2 will work)"
+        );
     }
 }
 

@@ -23,16 +23,19 @@ log = { workspace = true }
 
 prost = { workspace = true }
 prost-types = { workspace = true }
-rand_chacha = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tokio-stream = { workspace = true }
 tonic = { workspace = true, features = ["tls-native-roots"] }
 chacha20poly1305 = { workspace = true }
 bytes = { workspace = true }
 rand = { workspace = true }
-x25519-dalek = { workspace = true }
+rand_pqc = { workspace = true }
 lru = { workspace = true }
 serde_json = { workspace = true }
+ml-kem = { workspace = true }
+hkdf = { workspace = true }
+sha2 = { workspace = true }
+zeroize = { workspace = true }
 
 uuid = { workspace = true, features = ["v4", "fast-rng"] }
 whoami = { workspace = true }

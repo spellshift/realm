@@ -87,19 +87,65 @@ pub fn encode_init_payload(
 }
 
 /// Parse a STATUS ConvPacket response → (acked_seqs, nacked_seqs).
-pub fn parse_status_response(data: &[u8]) -> Result<(Vec<u32>, Vec<u32>)> {
+pub fn parse_status_response(data: &[u8], max_seq: u32) -> Result<(Vec<u32>, Vec<u32>)> {
     let pkt = ConvPacket::decode(data)?;
-    let mut acks = Vec::new();
-    let mut nacks = Vec::new();
-    if pkt.r#type == PacketType::Status as i32 {
+    let mut ack_set = std::collections::HashSet::new();
+    let mut nack_set = std::collections::HashSet::new();
+    if pkt.r#type == PacketType::Status as i32 && max_seq > 0 {
         for range in &pkt.acks {
-            for seq in range.start_seq..=range.end_seq {
-                acks.push(seq);
+            if range.start_seq > range.end_seq || range.end_seq < 1 || range.start_seq > max_seq {
+                continue;
+            }
+            let start = range.start_seq.max(1);
+            let end = range.end_seq.min(max_seq);
+            for seq in start..=end {
+                ack_set.insert(seq);
+            }
+            if ack_set.len() >= max_seq as usize {
+                break;
             }
         }
-        nacks.extend_from_slice(&pkt.nacks);
+        for &seq in &pkt.nacks {
+            if seq >= 1 && seq <= max_seq {
+                nack_set.insert(seq);
+            }
+        }
     }
+    let mut acks: Vec<u32> = ack_set.into_iter().collect();
+    acks.sort_unstable();
+    let mut nacks: Vec<u32> = nack_set.into_iter().collect();
+    nacks.sort_unstable();
     Ok((acks, nacks))
+}
+
+pub fn validate_response_metadata(
+    metadata: &ResponseMetadata,
+    min_chunk_size: usize,
+) -> Result<usize> {
+    let total_chunks = metadata.total_chunks as usize;
+    if total_chunks == 0 {
+        return Err(anyhow::anyhow!(
+            "invalid response metadata: total_chunks is 0"
+        ));
+    }
+    let chunk_size = metadata.chunk_size as usize;
+    if chunk_size < min_chunk_size {
+        return Err(anyhow::anyhow!(
+            "invalid response metadata: chunk_size {} below minimum {}",
+            chunk_size,
+            min_chunk_size
+        ));
+    }
+    let max_chunks = MAX_DATA_SIZE.div_ceil(chunk_size);
+    if total_chunks > max_chunks {
+        return Err(anyhow::anyhow!(
+            "response total_chunks {} exceeds maximum {} for chunk_size {}",
+            total_chunks,
+            max_chunks,
+            chunk_size
+        ));
+    }
+    Ok(total_chunks)
 }
 
 #[cfg(test)]
@@ -207,7 +253,7 @@ mod tests {
         let mut buf = Vec::new();
         pkt.encode(&mut buf).expect("encode ConvPacket");
 
-        let (acks, nacks) = parse_status_response(&buf).expect("parse_status_response");
+        let (acks, nacks) = parse_status_response(&buf, 10).expect("parse_status_response");
         assert_eq!(acks, vec![1, 2, 3]);
         assert_eq!(nacks, vec![5, 6]);
     }
@@ -221,14 +267,14 @@ mod tests {
         let mut buf = Vec::new();
         pkt.encode(&mut buf).expect("encode ConvPacket");
 
-        let (acks, nacks) = parse_status_response(&buf).expect("parse_status_response");
+        let (acks, nacks) = parse_status_response(&buf, 10).expect("parse_status_response");
         assert!(acks.is_empty());
         assert!(nacks.is_empty());
     }
 
     #[test]
     fn test_parse_status_response_invalid_bytes() {
-        let result = parse_status_response(&[0xFF, 0xFF, 0xFF, 0xFF]);
+        let result = parse_status_response(&[0xFF, 0xFF, 0xFF, 0xFF], 10);
         assert!(result.is_err());
     }
 }

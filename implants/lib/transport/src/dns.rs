@@ -576,35 +576,18 @@ impl DNS {
         seq_num: u32,
         total_chunks: usize,
     ) -> Result<(Vec<u32>, Vec<u32>)> {
-        let mut acks = Vec::new();
-        let mut nacks = Vec::new();
-
-        if let Ok(status_packet) = ConvPacket::decode(response_data) {
-            if status_packet.r#type == PacketType::Status as i32 {
-                // Process ACKs - collect acknowledged sequences
-                for ack_range in &status_packet.acks {
-                    for ack_seq in ack_range.start_seq..=ack_range.end_seq {
-                        acks.push(ack_seq);
-                    }
-                }
-
-                // Process NACKs - collect sequences needing retransmission
-                for &nack_seq in &status_packet.nacks {
-                    if nack_seq >= 1 && nack_seq <= total_chunks as u32 {
-                        nacks.push(nack_seq);
-                    }
-                }
+        let max_seq = u32::try_from(total_chunks).unwrap_or(u32::MAX);
+        match conv::parse_status_response(response_data, max_seq) {
+            Ok((acks, nacks)) => Ok((acks, nacks)),
+            Err(_) => {
+                #[cfg(feature = "print_debug")]
+                log::debug!(
+                    "DNS: Unknown response format ({} bytes), retrying chunk",
+                    response_data.len()
+                );
+                Ok((Vec::new(), vec![seq_num]))
             }
-        } else {
-            #[cfg(feature = "print_debug")]
-            log::debug!(
-                "DNS: Unknown response format ({} bytes), retrying chunk",
-                response_data.len()
-            );
-            nacks.push(seq_num);
         }
-
-        Ok((acks, nacks))
     }
 
     /// Send data chunks concurrently with windowed transmission
@@ -925,14 +908,22 @@ impl DNS {
         unreachable!("FETCH loop always returns or errors")
     }
 
-    /// Fetch and reassemble a chunked response from server
+    fn min_response_chunk_size(&self) -> usize {
+        match self.record_type {
+            DnsRecordType::TXT => 400,
+            DnsRecordType::AAAA => 128,
+            DnsRecordType::A => 64,
+        }
+    }
+
     async fn fetch_chunked_response(
         &mut self,
         conv_id: &str,
         base_sequence: usize,
         metadata: &ResponseMetadata,
     ) -> Result<Vec<u8>> {
-        let total_chunks = metadata.total_chunks as usize;
+        let total_chunks =
+            conv::validate_response_metadata(metadata, self.min_response_chunk_size())?;
         let expected_crc = metadata.data_crc32;
         let mut full_response = Vec::new();
 
@@ -967,6 +958,21 @@ impl DNS {
                     chunk_idx, total_chunks, conv_id
                 )
             })?;
+            if chunk_data.is_empty() {
+                return Err(anyhow::anyhow!(
+                    "empty response chunk {}/{} for conv_id={}",
+                    chunk_idx,
+                    total_chunks,
+                    conv_id
+                ));
+            }
+            if full_response.len().saturating_add(chunk_data.len()) > MAX_DATA_SIZE {
+                return Err(anyhow::anyhow!(
+                    "chunked response exceeds maximum size {} bytes for conv_id={}",
+                    MAX_DATA_SIZE,
+                    conv_id
+                ));
+            }
             full_response.extend_from_slice(&chunk_data);
         }
 
