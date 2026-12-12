@@ -22,6 +22,7 @@ import (
 	"realm.pub/tavern/internal/ent/shell"
 	"realm.pub/tavern/internal/ent/shelltask"
 	"realm.pub/tavern/internal/ent/task"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/http/stream"
 	"realm.pub/tavern/internal/logging"
 	"realm.pub/tavern/internal/portals/mux"
@@ -38,6 +39,7 @@ type Server struct {
 	graph            *ent.Client
 	mux              *stream.Mux
 	portalMux        *mux.Mux
+	fileStore        filestorage.Store
 	jwtPrivateKey    ed25519.PrivateKey
 	jwtPublicKey     ed25519.PublicKey
 
@@ -61,6 +63,10 @@ func New(graph *ent.Client, mux *stream.Mux, portalMux *mux.Mux, jwtPublicKey ed
 
 // Option configures a C2 Server.
 type Option func(*Server)
+
+func WithFileStorage(store filestorage.Store) Option {
+	return func(srv *Server) { srv.fileStore = store }
+}
 
 func getRemoteIP(ctx context.Context) string {
 	p, ok := peer.FromContext(ctx)

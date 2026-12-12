@@ -39,6 +39,7 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/buildprofile"
 	"realm.pub/tavern/internal/ent/migrate"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/graphql"
 	"realm.pub/tavern/internal/hostcheck"
 	tavernhttp "realm.pub/tavern/internal/http"
@@ -58,6 +59,9 @@ import (
 	"realm.pub/tavern/tomes"
 	"realm.pub/tavern/tools"
 
+	_ "realm.pub/tavern/internal/filestorage/gcs"
+	_ "realm.pub/tavern/internal/filestorage/local"
+	_ "realm.pub/tavern/internal/filestorage/mem"
 	_ "realm.pub/tavern/internal/redirectors/dns"
 	_ "realm.pub/tavern/internal/redirectors/grpc"
 	_ "realm.pub/tavern/internal/redirectors/http1"
@@ -326,11 +330,13 @@ func runTavern(ctx context.Context, options ...func(*Config)) error {
 
 // Server responsible for handling Tavern requests.
 type Server struct {
-	HTTP        *http.Server
-	MetricsHTTP *http.Server
-	client      *ent.Client
-	closeOnce   sync.Once
-	closeErr    error
+	HTTP           *http.Server
+	MetricsHTTP    *http.Server
+	client         *ent.Client
+	fileStore      filestorage.Store
+	fileStoreOwned bool
+	closeOnce      sync.Once
+	closeErr       error
 }
 
 // Close should always be called to clean up a Tavern server.
@@ -347,6 +353,11 @@ func (srv *Server) Close() error {
 		}
 		if srv.client != nil {
 			srv.closeErr = srv.client.Close()
+		}
+		if srv.fileStoreOwned {
+			if err := srv.fileStore.Close(); srv.closeErr == nil {
+				srv.closeErr = err
+			}
 		}
 	})
 	return srv.closeErr
@@ -535,8 +546,15 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		startupLog.InfoContext(ctx, "host-lost-poll job scheduled successfully", "job_name", hostLostJobName, "schedule", hostCheckSchedule)
 	}
 
+	fileStore, fileStoreOwned, err := cfg.NewFileStorage(ctx)
+	if err != nil {
+		client.Close()
+		sched.Close()
+		return nil, fmt.Errorf("failed to initialize file storage: %w", err)
+	}
+
 	// GraphQL Handler (shared with MCP)
-	gqlHandler := newGraphQLHandler(client, git, graphql.WithBuilderCAKey(builderCAKey), graphql.WithBuilderCA(builderCACert), graphql.WithPortalMux(portalMux))
+	gqlHandler := newGraphQLHandler(client, git, graphql.WithBuilderCAKey(builderCAKey), graphql.WithBuilderCA(builderCACert), graphql.WithPortalMux(portalMux), graphql.WithFileStorage(fileStore))
 
 	// Login via the oauth proxy when configured, otherwise directly against the identity provider
 	oauthLoginHandler := auth.NewOAuthLoginHandler(cfg.oauth, privKey)
@@ -588,7 +606,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			AllowUnactivated:     true,
 		},
 		"/c2.C2/": tavernhttp.Endpoint{
-			Handler:              newGRPCHandler(client, grpcShellMux, portalMux),
+			Handler:              newGRPCHandler(client, grpcShellMux, portalMux, c2.WithFileStorage(fileStore)),
 			AllowUnauthenticated: true,
 			AllowUnactivated:     true,
 		},
@@ -714,13 +732,18 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	if err := http2.ConfigureServer(cfg.srv, &http2.Server{}); err != nil {
 		client.Close()
 		sched.Close()
+		if fileStoreOwned {
+			_ = fileStore.Close()
+		}
 		return nil, fmt.Errorf("failed to configure http/2: %w", err)
 	}
 
 	// Initialize Server
 	tSrv := &Server{
-		HTTP:   cfg.srv,
-		client: client,
+		HTTP:           cfg.srv,
+		client:         client,
+		fileStore:      fileStore,
+		fileStoreOwned: fileStoreOwned,
 	}
 
 	// Setup Metrics
