@@ -184,7 +184,7 @@ func ConfigureFileStorage(store filestorage.Store) func(*Config) {
 }
 
 func (cfg *Config) NewFileStorage(ctx context.Context) (store filestorage.Store, owned bool, err error) {
-	if cfg.fileStore != nil {
+	if cfg != nil && cfg.fileStore != nil {
 		return cfg.fileStore, false, nil
 	}
 	uri := EnvFileStorageURI.String()

@@ -82,7 +82,7 @@ func ValidateKey(key string) error {
 		return fmt.Errorf("%w: %q", ErrInvalidKey, key)
 	}
 	for _, part := range strings.Split(key, "/") {
-		if part == ".." {
+		if part == "." || part == ".." {
 			return fmt.Errorf("%w: %q", ErrInvalidKey, key)
 		}
 	}
@@ -90,7 +90,8 @@ func ValidateKey(key string) error {
 }
 
 func NewKey(prefix string) string {
-	if prefix == "" {
+	prefix = path.Clean(strings.Trim(prefix, "/"))
+	if err := ValidateKey(prefix); err != nil {
 		return uuid.NewString()
 	}
 	return prefix + "/" + uuid.NewString()

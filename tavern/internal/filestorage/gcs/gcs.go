@@ -22,6 +22,8 @@ type Store struct {
 	bucket    *storage.BucketHandle
 	prefix    string
 	chunkSize int
+	closeOnce sync.Once
+	closeErr  error
 }
 type settings struct {
 	clientOptions []option.ClientOption
@@ -50,8 +52,11 @@ func (driver) Open(ctx context.Context, uri *url.URL) (filestorage.Store, error)
 		}
 	}
 	var opts []Option
-	if raw := query.Get("chunk_size"); raw != "" {
-		n, err := strconv.Atoi(raw)
+	if values, ok := query["chunk_size"]; ok {
+		if len(values) != 1 || values[0] == "" {
+			return nil, fmt.Errorf("gcs: chunk_size must have exactly one non-empty value")
+		}
+		n, err := strconv.Atoi(values[0])
 		if err != nil {
 			return nil, fmt.Errorf("gcs: invalid chunk_size: %w", err)
 		}
@@ -122,7 +127,16 @@ func (w *writeCloser) Write(p []byte) (int, error) {
 	if w.done {
 		return 0, io.ErrClosedPipe
 	}
-	return w.writer.Write(p)
+	n, err := w.writer.Write(p)
+	return n, mapWriteError(err)
+}
+
+func mapWriteError(err error) error {
+	var apiErr *googleapi.Error
+	if errors.As(err, &apiErr) && apiErr.Code == 412 {
+		return filestorage.ErrAlreadyExists
+	}
+	return err
 }
 func (w *writeCloser) Close() error {
 	w.mu.Lock()
@@ -133,12 +147,8 @@ func (w *writeCloser) Close() error {
 	w.done = true
 	err := w.writer.Close()
 	w.cancel()
-	var apiErr *googleapi.Error
-	if errors.As(err, &apiErr) && apiErr.Code == 412 {
-		err = filestorage.ErrAlreadyExists
-	}
-	w.err = err
-	return err
+	w.err = mapWriteError(err)
+	return w.err
 }
 func (w *writeCloser) Abort() error {
 	w.mu.Lock()
@@ -147,6 +157,7 @@ func (w *writeCloser) Abort() error {
 		return nil
 	}
 	w.done = true
+	w.err = io.ErrClosedPipe
 	w.cancel()
 	_ = w.writer.Close()
 	return nil
@@ -173,4 +184,10 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 	}
 	return err
 }
-func (s *Store) Close() error { return s.client.Close() }
+func (s *Store) Close() error {
+	if s == nil || s.client == nil {
+		return nil
+	}
+	s.closeOnce.Do(func() { s.closeErr = s.client.Close() })
+	return s.closeErr
+}

@@ -52,6 +52,23 @@ func (s *Store) path(key string, createParents bool) (string, error) {
 	}
 	parent := filepath.Dir(dest)
 	if createParents {
+		ancestor := parent
+		for {
+			resolved, err := filepath.EvalSymlinks(ancestor)
+			if err == nil {
+				if !s.withinRoot(resolved, true) {
+					return "", filestorage.ErrInvalidKey
+				}
+				break
+			}
+			if !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
+			if ancestor == s.root {
+				return "", err
+			}
+			ancestor = filepath.Dir(ancestor)
+		}
 		if err := os.MkdirAll(parent, 0750); err != nil {
 			return "", err
 		}
@@ -63,17 +80,23 @@ func (s *Store) path(key string, createParents bool) (string, error) {
 		}
 		return "", err
 	}
-	rel, err = filepath.Rel(s.root, resolved)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+	if !s.withinRoot(resolved, true) {
 		return "", filestorage.ErrInvalidKey
 	}
 	if target, err := filepath.EvalSymlinks(dest); err == nil {
-		rel, err := filepath.Rel(s.root, target)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		if !s.withinRoot(target, false) {
 			return "", filestorage.ErrInvalidKey
 		}
 	}
 	return dest, nil
+}
+
+func (s *Store) withinRoot(target string, allowRoot bool) bool {
+	rel, err := filepath.Rel(s.root, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return false
+	}
+	return allowRoot || rel != "."
 }
 func (s *Store) NewWriter(ctx context.Context, key string) (filestorage.WriteCloser, error) {
 	if err := ctx.Err(); err != nil {
@@ -157,6 +180,7 @@ func (w *writer) Abort() error {
 		return nil
 	}
 	w.done = true
+	w.err = io.ErrClosedPipe
 	err := w.file.Close()
 	if removeErr := os.Remove(w.tmp); err == nil && !errors.Is(removeErr, os.ErrNotExist) {
 		err = removeErr
@@ -175,6 +199,18 @@ func (s *Store) NewReader(ctx context.Context, key string) (io.ReadCloser, error
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, filestorage.ErrNotFound
 	}
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	if info.IsDir() {
+		_ = file.Close()
+		return nil, filestorage.ErrNotFound
+	}
 	return file, err
 }
 func (s *Store) Delete(ctx context.Context, key string) error {
@@ -184,6 +220,16 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 	dest, err := s.path(key, false)
 	if err != nil {
 		return err
+	}
+	info, err := os.Lstat(dest)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return nil
 	}
 	err = os.Remove(dest)
 	if errors.Is(err, os.ErrNotExist) {

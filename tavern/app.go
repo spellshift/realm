@@ -354,7 +354,7 @@ func (srv *Server) Close() error {
 		if srv.client != nil {
 			srv.closeErr = srv.client.Close()
 		}
-		if srv.fileStoreOwned {
+		if srv.fileStoreOwned && srv.fileStore != nil {
 			if err := srv.fileStore.Close(); srv.closeErr == nil {
 				srv.closeErr = err
 			}
@@ -450,6 +450,18 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		withAuthentication = tavernhttp.WithAuthenticationBypass(client)
 	}
 
+	fileStore, fileStoreOwned, err := cfg.NewFileStorage(ctx)
+	if err != nil {
+		client.Close()
+		return nil, fmt.Errorf("failed to initialize file storage: %w", err)
+	}
+	closeFileStore := fileStoreOwned
+	defer func() {
+		if closeFileStore {
+			_ = fileStore.Close()
+		}
+	}()
+
 	// Configure Shell Muxes
 	wsShellMux, grpcShellMux := cfg.NewShellMuxes(ctx)
 	go func() {
@@ -544,13 +556,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		}
 	} else {
 		startupLog.InfoContext(ctx, "host-lost-poll job scheduled successfully", "job_name", hostLostJobName, "schedule", hostCheckSchedule)
-	}
-
-	fileStore, fileStoreOwned, err := cfg.NewFileStorage(ctx)
-	if err != nil {
-		client.Close()
-		sched.Close()
-		return nil, fmt.Errorf("failed to initialize file storage: %w", err)
 	}
 
 	// GraphQL Handler (shared with MCP)
@@ -732,9 +737,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	if err := http2.ConfigureServer(cfg.srv, &http2.Server{}); err != nil {
 		client.Close()
 		sched.Close()
-		if fileStoreOwned {
-			_ = fileStore.Close()
-		}
 		return nil, fmt.Errorf("failed to configure http/2: %w", err)
 	}
 
@@ -758,6 +760,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			tSrv.Close()
 		}()
 	}
+	closeFileStore = false
 
 	return tSrv, nil
 }

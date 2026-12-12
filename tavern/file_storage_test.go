@@ -32,6 +32,9 @@ func TestFileStorageOwnership(t *testing.T) {
 	srv = &Server{fileStore: injected}
 	require.NoError(t, srv.Close())
 	require.Zero(t, injected.closes)
+
+	srv = &Server{fileStoreOwned: true}
+	require.NoError(t, srv.Close())
 }
 
 func TestFileStorageConfig(t *testing.T) {
@@ -46,6 +49,12 @@ func TestFileStorageConfig(t *testing.T) {
 
 	t.Setenv(EnvFileStorageURI.Key, "mem://")
 	store, owned, err = (&Config{}).NewFileStorage(ctx)
+	require.NoError(t, err)
+	require.True(t, owned)
+	require.IsType(t, &mem.Store{}, store)
+	require.NoError(t, store.Close())
+	var nilConfig *Config
+	store, owned, err = nilConfig.NewFileStorage(ctx)
 	require.NoError(t, err)
 	require.True(t, owned)
 	require.IsType(t, &mem.Store{}, store)

@@ -3,6 +3,7 @@ package mem
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/url"
 	"sync"
@@ -21,7 +22,7 @@ type driver struct{}
 
 func (driver) Open(_ context.Context, uri *url.URL) (filestorage.Store, error) {
 	if uri.Host != "" || uri.Path != "" || uri.RawQuery != "" {
-		return nil, filestorage.ErrInvalidKey
+		return nil, fmt.Errorf("mem: invalid storage URI %q", uri)
 	}
 	return New(), nil
 }
@@ -91,6 +92,7 @@ func (w *writer) Abort() error {
 		return nil
 	}
 	w.done = true
+	w.err = io.ErrClosedPipe
 	w.buf.Reset()
 	return nil
 }

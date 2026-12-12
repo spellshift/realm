@@ -1,8 +1,10 @@
 package filestorage_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -11,10 +13,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/filestorage/gcs"
@@ -26,6 +30,12 @@ func fakeGCS(t *testing.T) *httptest.Server {
 	t.Helper()
 	var mu sync.Mutex
 	objects := map[string][]byte{}
+	type upload struct {
+		name string
+		data []byte
+	}
+	uploads := map[string]*upload{}
+	nextUpload := 0
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("name")
@@ -42,8 +52,20 @@ func fakeGCS(t *testing.T) *httptest.Server {
 		defer mu.Unlock()
 		switch {
 		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/upload/storage/v1/"):
+			if r.URL.Query().Get("ifGenerationMatch") != "0" {
+				t.Errorf("missing create-only GCS precondition: %s", r.URL)
+				http.Error(w, "missing precondition", http.StatusBadRequest)
+				return
+			}
 			if r.URL.Query().Get("uploadType") == "resumable" {
-				w.Header().Set("Location", server.URL+"/upload-session?name="+url.QueryEscape(name))
+				if _, exists := objects[name]; exists {
+					http.Error(w, `{"error":{"code":412,"message":"exists"}}`, http.StatusPreconditionFailed)
+					return
+				}
+				nextUpload++
+				id := strconv.Itoa(nextUpload)
+				uploads[id] = &upload{name: name}
+				w.Header().Set("Location", server.URL+"/upload-session?session="+id)
 				w.WriteHeader(http.StatusOK)
 				return
 			}
@@ -68,15 +90,28 @@ func fakeGCS(t *testing.T) *httptest.Server {
 			objects[name] = data
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"name":"` + name + `"}`))
-		case r.Method == http.MethodPut && r.URL.Path == "/upload-session":
-			if _, exists := objects[name]; exists {
+		case (r.Method == http.MethodPut || r.Method == http.MethodPost) && r.URL.Path == "/upload-session":
+			u := uploads[r.URL.Query().Get("session")]
+			if u == nil {
+				http.Error(w, "unknown upload", http.StatusNotFound)
+				return
+			}
+			if _, exists := objects[u.name]; exists {
 				http.Error(w, `{"error":{"code":412,"message":"exists"}}`, http.StatusPreconditionFailed)
 				return
 			}
 			data, _ := io.ReadAll(r.Body)
-			objects[name] = data
+			u.data = append(u.data, data...)
+			if strings.HasSuffix(r.Header.Get("Content-Range"), "/*") {
+				w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", len(u.data)-1))
+				w.Header().Set("X-Http-Status-Code-Override", "308")
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			objects[u.name] = u.data
+			delete(uploads, r.URL.Query().Get("session"))
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"name":"` + name + `"}`))
+			_, _ = w.Write([]byte(`{"name":"` + u.name + `"}`))
 		case r.Method == http.MethodGet && (strings.Contains(r.URL.Path, "/o/") || strings.HasPrefix(r.URL.Path, "/test-bucket/")):
 			data, exists := objects[name]
 			if !exists {
@@ -155,6 +190,17 @@ func TestStoreContract(t *testing.T) {
 			if string(data) != "data" {
 				t.Fatalf("got %q", data)
 			}
+			if _, err := s.NewReader(ctx, "nested"); !errors.Is(err, filestorage.ErrNotFound) {
+				t.Fatalf("directory prefix read: %v", err)
+			}
+			if err := s.Delete(ctx, "nested"); err != nil {
+				t.Fatalf("directory prefix delete: %v", err)
+			}
+			if r, err := s.NewReader(ctx, "nested/file"); err != nil {
+				t.Fatalf("prefix delete removed child: %v", err)
+			} else {
+				_ = r.Close()
+			}
 			if name == "gcs" {
 				duplicate, err := s.NewWriter(ctx, "nested/file")
 				if err != nil {
@@ -175,6 +221,9 @@ func TestStoreContract(t *testing.T) {
 			if err := aborted.Abort(); err != nil {
 				t.Fatal(err)
 			}
+			if err := aborted.Close(); err == nil {
+				t.Fatal("close after abort reported success")
+			}
 			if err := aborted.Abort(); err != nil {
 				t.Fatal(err)
 			}
@@ -184,7 +233,7 @@ func TestStoreContract(t *testing.T) {
 			if _, err := s.NewReader(ctx, "missing"); !errors.Is(err, filestorage.ErrNotFound) {
 				t.Fatalf("missing: %v", err)
 			}
-			for _, key := range []string{"", "/x", "x/", "../x", "x/../y", "x//y", "x\\y", "x\x00y"} {
+			for _, key := range []string{"", ".", "/x", "x/", "../x", "x/../y", "x/./y", "x//y", "x\\y", "x\x00y"} {
 				if _, err := s.NewWriter(ctx, key); !errors.Is(err, filestorage.ErrInvalidKey) {
 					t.Errorf("writer key %q: %v", key, err)
 				}
@@ -307,5 +356,124 @@ func TestURIDrivers(t *testing.T) {
 	}
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestGCSResumableUpload(t *testing.T) {
+	fake := fakeGCS(t)
+	defer fake.Close()
+	t.Setenv("STORAGE_EMULATOR_HOST", "")
+	ctx := context.Background()
+	store, err := gcs.New(ctx, "test-bucket", "prefix", gcs.WithChunkSize(googleapi.MinUploadChunkSize), gcs.WithClientOptions(option.WithEndpoint(fake.URL), option.WithoutAuthentication()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	payload := bytes.Repeat([]byte("x"), 2*googleapi.MinUploadChunkSize+17)
+	writer, err := store.NewWriter(ctx, "large")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := writer.Write(payload); err != nil || n != len(payload) {
+		t.Fatalf("write: %d, %v", n, err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := store.NewReader(ctx, "large")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(reader)
+	_ = reader.Close()
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("round trip: %d bytes, %v", len(got), err)
+	}
+
+	duplicate, err := store.NewWriter(ctx, "large")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = duplicate.Write(payload)
+	if !errors.Is(err, filestorage.ErrAlreadyExists) {
+		t.Fatalf("resumable duplicate write: %v", err)
+	}
+	_ = duplicate.Abort()
+}
+
+func TestInvalidDriverOptions(t *testing.T) {
+	ctx := context.Background()
+	for _, uri := range []string{"gs://test-bucket?chunk_size=", "gs://test-bucket?chunk_size=262144&chunk_size=262144"} {
+		if store, err := filestorage.New(ctx, uri); err == nil {
+			_ = store.Close()
+			t.Errorf("accepted %q", uri)
+		}
+	}
+	if store, err := filestorage.New(ctx, "mem://unexpected"); err == nil || errors.Is(err, filestorage.ErrInvalidKey) {
+		if store != nil {
+			_ = store.Close()
+		}
+		t.Fatalf("malformed mem URI: %v", err)
+	}
+	if store, err := gcs.New(ctx, "test-bucket", "."); !errors.Is(err, filestorage.ErrInvalidKey) {
+		if store != nil {
+			_ = store.Close()
+		}
+		t.Fatalf("invalid GCS prefix: %v", err)
+	}
+	var nilStore *gcs.Store
+	if err := nilStore.Close(); err != nil {
+		t.Fatal(err)
+	}
+	fake := fakeGCS(t)
+	defer fake.Close()
+	store, err := gcs.New(ctx, "test-bucket", "", gcs.WithClientOptions(option.WithEndpoint(fake.URL), option.WithoutAuthentication()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNewKeyTrimsSlashes(t *testing.T) {
+	key := filestorage.NewKey("/prefix//nested/")
+	if !strings.HasPrefix(key, "prefix/nested/") {
+		t.Fatalf("key: %q", key)
+	}
+	if err := filestorage.ValidateKey(key); err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{"", "/", ".", "../escape"} {
+		if key := filestorage.NewKey(prefix); filestorage.ValidateKey(key) != nil || strings.Contains(key, "/") {
+			t.Fatalf("key from %q: %q", prefix, key)
+		}
+	}
+}
+
+func TestLocalRejectsOutsideSymlinkBeforeMkdir(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	store, err := local.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "escape")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := store.NewWriter(context.Background(), "escape/new/file"); !errors.Is(err, filestorage.ErrInvalidKey) {
+		t.Fatalf("outside symlink: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "new")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("created directory outside root: %v", err)
+	}
+	if err := os.Symlink(root, filepath.Join(root, "root-link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.NewReader(context.Background(), "root-link"); !errors.Is(err, filestorage.ErrInvalidKey) {
+		t.Fatalf("root symlink: %v", err)
 	}
 }
