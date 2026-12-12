@@ -406,12 +406,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		client.Close()
 		return nil, fmt.Errorf("failed to initialize file storage: %w", err)
 	}
-	closeFileStore := true
-	defer func() {
-		if closeFileStore {
-			_ = fileStore.Close()
-		}
-	}()
 
 	// Load Default Tomes
 	// Load Tools
@@ -437,6 +431,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	builderCACert, builderCAKey, err := getBuilderCA()
 	if err != nil {
 		client.Close()
+		fileStore.Close()
 		return nil, fmt.Errorf("failed to initialize builder CA: %w", err)
 	}
 
@@ -444,6 +439,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	serverX25519PubKey, err := GetPubKey()
 	if err != nil {
 		client.Close()
+		fileStore.Close()
 		return nil, fmt.Errorf("failed to get server X25519 public key: %w", err)
 	}
 	serverPubkeyB64 := base64.StdEncoding.EncodeToString(serverX25519PubKey.Bytes())
@@ -483,6 +479,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	sched, err := scheduler.New(ctx, schedulerURI)
 	if err != nil {
 		client.Close()
+		fileStore.Close()
 		return nil, fmt.Errorf("failed to initialize scheduler (uri=%q): %w", schedulerURI, err)
 	}
 	startupLog.InfoContext(ctx, "scheduler initialized successfully", "uri", schedulerURI)
@@ -512,6 +509,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		domain := EnvOAuthDomain.String()
 		if domain == "" {
 			client.Close()
+			fileStore.Close()
 			sched.Close()
 			return nil, fmt.Errorf("OAUTH_DOMAIN must be set when using an external scheduler (SCHEDULER_URI=%q)", schedulerURI)
 		}
@@ -525,6 +523,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	hostCheckToken, err := hostcheck.NewToken(privKey)
 	if err != nil {
 		client.Close()
+		fileStore.Close()
 		sched.Close()
 		return nil, fmt.Errorf("failed to generate host-check JWT: %w", err)
 	}
@@ -550,6 +549,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			startupLog.InfoContext(ctx, "host-lost-poll job already scheduled, skipping", "job_name", hostLostJobName)
 		} else {
 			client.Close()
+			fileStore.Close()
 			sched.Close()
 			return nil, fmt.Errorf("failed to schedule host-lost check (schedule=%q): %w", hostCheckSchedule, err)
 		}
@@ -735,6 +735,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	// Enable HTTP/2
 	if err := http2.ConfigureServer(cfg.srv, &http2.Server{}); err != nil {
 		client.Close()
+		fileStore.Close()
 		sched.Close()
 		return nil, fmt.Errorf("failed to configure http/2: %w", err)
 	}
@@ -758,7 +759,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			tSrv.Close()
 		}()
 	}
-	closeFileStore = false
 
 	return tSrv, nil
 }
