@@ -34,7 +34,11 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 		}
 
 		ctx := cdnAuditCtx(req)
-		if !graph.Host.Query().Where(host.ID(hostID)).ExistX(ctx) {
+		hostExists, err := graph.Host.Query().Where(host.ID(hostID)).Exist(ctx)
+		if err != nil {
+			return err
+		}
+		if !hostExists {
 			downloadLog.DebugContext(ctx, "host not found for screenshots archive", "host_id", hostID)
 			return ErrFileNotFound
 		}

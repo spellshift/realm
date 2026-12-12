@@ -2,6 +2,7 @@ package cdn_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,7 +17,18 @@ import (
 	"github.com/stretchr/testify/require"
 	"realm.pub/tavern/internal/cdn"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage"
+	"realm.pub/tavern/internal/filestorage/mem"
 )
+
+type failingReaderStore struct {
+	filestorage.Store
+	readErr error
+}
+
+func (s *failingReaderStore) NewReader(context.Context, string) (io.ReadCloser, error) {
+	return nil, s.readErr
+}
 
 // TestDownloadLink asserts that the link download handler exhibits expected behavior.
 func TestDownloadLink(t *testing.T) {
@@ -157,5 +169,48 @@ func TestDownloadLink(t *testing.T) {
 
 		assert.Equal(t, int32(1), ok.Load())
 		assert.Equal(t, 1, graph.Link.GetX(ctx, limitedLink.ID).Downloads)
+	})
+
+	t.Run("MissingStorageObjectDoesNotConsumeDownload", func(t *testing.T) {
+		missingAsset := graph.Asset.Create().
+			SetName("MissingStorageLinkAsset").
+			SetHash("deadbeef").
+			SetSize(42).
+			SaveX(ctx)
+		missingLink := graph.Link.Create().
+			SetAsset(missingAsset).
+			SetExpiresAt(time.Now().Add(1 * time.Hour)).
+			SetDownloadLimit(1).
+			SaveX(ctx)
+
+		missingHandler := cdn.NewLinkDownloadHandler(graph, mem.New(), "/download/")
+		w := httptest.NewRecorder()
+		missingHandler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/download/"+missingLink.Path, nil))
+
+		assert.Equal(t, http.StatusNotFound, w.Code)
+		assert.Equal(t, 0, graph.Link.GetX(ctx, missingLink.ID).Downloads)
+	})
+
+	t.Run("StorageErrorSanitizedAndDoesNotConsumeDownload", func(t *testing.T) {
+		errLink := graph.Link.Create().
+			SetAsset(existingAsset).
+			SetExpiresAt(time.Now().Add(1 * time.Hour)).
+			SetDownloadLimit(1).
+			SaveX(ctx)
+
+		errStore := &failingReaderStore{
+			Store:   mem.New(),
+			readErr: errors.New("open /var/lib/secret-bucket/assets/leak-me: permission denied"),
+		}
+		errHandler := cdn.NewLinkDownloadHandler(graph, errStore, "/download/")
+		w := httptest.NewRecorder()
+		errHandler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/download/"+errLink.Path, nil))
+
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+		assert.NotContains(t, w.Body.String(), "secret-bucket")
+		assert.NotContains(t, w.Body.String(), "leak-me")
+		assert.NotContains(t, w.Body.String(), "permission denied")
+		assert.Contains(t, w.Body.String(), cdn.ErrDownloadUnavailable.Error())
+		assert.Equal(t, 0, graph.Link.GetX(ctx, errLink.ID).Downloads)
 	})
 }

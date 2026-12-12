@@ -39,26 +39,32 @@ func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, store filestorage.
 
 		// If hash was provided, check to see if the file has been updated.
 		if hash := req.Header.Get(HeaderIfNoneMatch); hash != "" {
-			if exists := screenshotQuery.Clone().Where(screenshot.Hash(hash)).ExistX(ctx); exists {
+			exists, err := screenshotQuery.Clone().Where(screenshot.Hash(hash)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if exists {
 				downloadLog.DebugContext(ctx, "screenshot thumbnail not modified", "screenshot_id", screenshotID)
 				return ErrFileNotModified
 			}
 		}
 
-		if !screenshotQuery.Clone().ExistX(ctx) {
-			downloadLog.DebugContext(ctx, "screenshot thumbnail not found", "screenshot_id", screenshotID)
-			return ErrFileNotFound
-		}
-
 		// Only load the fields needed to serve the thumbnail. The (potentially much larger)
 		// full resolution content is loaded separately, and only as a fallback for screenshots
 		// that have no thumbnail generated.
-		item := screenshotQuery.Clone().
+		item, err := screenshotQuery.Clone().
 			Select(screenshot.FieldHash, screenshot.FieldCreatedAt, screenshot.FieldThumbnail, screenshot.FieldName, screenshot.FieldStorageKey).
 			WithHost(func(hq *ent.HostQuery) {
 				hq.Select(host.FieldID)
 			}).
-			OnlyX(ctx)
+			Only(ctx)
+		if ent.IsNotFound(err) {
+			downloadLog.DebugContext(ctx, "screenshot thumbnail not found", "screenshot_id", screenshotID)
+			return ErrFileNotFound
+		}
+		if err != nil {
+			return err
+		}
 
 		var rc io.ReadCloser
 		if len(item.Thumbnail) == 0 {
@@ -76,8 +82,12 @@ func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, store filestorage.
 		if len(item.Thumbnail) > 0 {
 			serveChunkedContent(w, item.Thumbnail, item.CreatedAt)
 		} else {
-			if err := serveChunkedReader(w, rc, item.CreatedAt); err != nil {
+			completed, err := serveChunkedReader(w, rc, item.CreatedAt)
+			if err != nil {
 				return err
+			}
+			if !completed {
+				return nil
 			}
 		}
 

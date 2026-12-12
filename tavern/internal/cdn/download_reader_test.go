@@ -22,8 +22,9 @@ func (r *failingReader) Read(p []byte) (int, error) {
 
 func TestServeChunkedReaderAfterWriteError(t *testing.T) {
 	w := httptest.NewRecorder()
-	err := serveChunkedReader(w, &failingReader{}, time.Time{})
+	completed, err := serveChunkedReader(w, &failingReader{}, time.Time{})
 	require.NoError(t, err)
+	require.False(t, completed)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "binary-prefix", w.Body.String())
 }
@@ -31,8 +32,9 @@ func TestServeChunkedReaderAfterWriteError(t *testing.T) {
 func TestServeChunkedReaderBeforeWriteError(t *testing.T) {
 	w := httptest.NewRecorder()
 	want := errors.New("read failure")
-	err := serveChunkedReader(w, &errorReader{err: want}, time.Time{})
+	completed, err := serveChunkedReader(w, &errorReader{err: want}, time.Time{})
 	require.ErrorIs(t, err, want)
+	require.False(t, completed)
 	require.Empty(t, w.Body.String())
 }
 

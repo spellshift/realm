@@ -234,7 +234,9 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 	defer func() {
 		if !txCommitted && createdBundleKey != "" && r.fileStore != nil {
 			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			_ = r.fileStore.Delete(cleanupCtx, createdBundleKey)
+			if delErr := r.fileStore.Delete(cleanupCtx, createdBundleKey); delErr != nil {
+				logging.For("graphql").WarnContext(ctx, "failed to delete rolled-back bundle object", "storage_key", createdBundleKey, "error", delErr)
+			}
 			cancel()
 		}
 	}()
@@ -1206,7 +1208,9 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 	defer func() {
 		if !txCommitted && createdBundleKey != "" && r.fileStore != nil {
 			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			_ = r.fileStore.Delete(cleanupCtx, createdBundleKey)
+			if delErr := r.fileStore.Delete(cleanupCtx, createdBundleKey); delErr != nil {
+				logging.For("graphql").WarnContext(ctx, "failed to delete rolled-back bundle object", "storage_key", createdBundleKey, "error", delErr)
+			}
 			cancel()
 		}
 	}()

@@ -36,7 +36,18 @@ func TestUploadTools(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []byte("tool-v1"), data)
 
-	// Re-uploading replaces the storage key and deletes the old object.
+	// Re-uploading unchanged content skips rewriting storage and DB rows.
+	require.NoError(t, tools.UploadTools(ctx, graph, fsV1, store))
+	aUnchanged := graph.Asset.Query().Where(asset.Name("tool.bin")).OnlyX(ctx)
+	assert.Equal(t, a1.ID, aUnchanged.ID)
+	assert.Equal(t, a1.StorageKey, aUnchanged.StorageKey)
+	assert.Equal(t, a1.Hash, aUnchanged.Hash)
+	assert.Equal(t, a1.LastModifiedAt, aUnchanged.LastModifiedAt)
+	rcUnchanged, err := store.NewReader(ctx, aUnchanged.StorageKey)
+	require.NoError(t, err)
+	require.NoError(t, rcUnchanged.Close())
+
+	// Re-uploading changed content replaces the storage key and deletes the old object.
 	fsV2 := fstest.MapFS{
 		"tool.bin": &fstest.MapFile{Data: []byte("tool-v2-updated")},
 	}

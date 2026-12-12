@@ -70,19 +70,24 @@ func NewDownloadHandler(graph *ent.Client, store filestorage.Store, prefix strin
 		// http.ServeContent should handle this, but we want to avoid the expensive DB
 		// query where possible.
 		if hash := req.Header.Get(HeaderIfNoneMatch); hash != "" {
-			if exists := assetQuery.Clone().Where(asset.Hash(hash)).ExistX(ctx); exists {
+			exists, err := assetQuery.Clone().Where(asset.Hash(hash)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if exists {
 				downloadLog.DebugContext(ctx, "asset not modified", "asset_name", assetName)
 				return ErrFileNotModified
 			}
 		}
 
-		// Ensure the asset exists
-		if exists := assetQuery.Clone().ExistX(ctx); !exists {
+		a, err := assetQuery.Only(ctx)
+		if ent.IsNotFound(err) {
 			downloadLog.DebugContext(ctx, "asset not found", "asset_name", assetName)
 			return ErrFileNotFound
 		}
-
-		a := assetQuery.OnlyX(ctx)
+		if err != nil {
+			return err
+		}
 		if a.Status != asset.StatusFINISHED {
 			return ErrFileNotFound
 		}
@@ -101,8 +106,12 @@ func NewDownloadHandler(graph *ent.Client, store filestorage.Store, prefix strin
 
 		// Set Content-Type and serve content in chunks
 		w.Header().Set("Content-Type", "application/octet-stream")
-		if err := serveChunkedReader(w, rc, a.LastModifiedAt); err != nil {
+		completed, err := serveChunkedReader(w, rc, a.LastModifiedAt)
+		if err != nil {
 			return err
+		}
+		if !completed {
+			return nil
 		}
 
 		logging.Audit(ctx, "cdn", "cdn.asset_downloaded", "asset downloaded from CDN",
@@ -112,24 +121,24 @@ func NewDownloadHandler(graph *ent.Client, store filestorage.Store, prefix strin
 	})
 }
 
-func serveChunkedReader(w http.ResponseWriter, r io.Reader, modTime time.Time) error {
+func serveChunkedReader(w http.ResponseWriter, r io.Reader, modTime time.Time) (bool, error) {
 	if !modTime.IsZero() {
 		w.Header().Set("Last-Modified", modTime.UTC().Format(http.TimeFormat))
 	}
 	chunkSize := MaxChunkSize
 	if chunkSize <= 0 {
-		return io.ErrShortBuffer
+		return false, io.ErrShortBuffer
 	}
 	bufferSize := min(64*1024, chunkSize)
 	buf := make([]byte, bufferSize)
 	sinceFlush := 0
 	wroteAny := false
-	handleStreamError := func(err error) error {
+	handleStreamError := func(err error) (bool, error) {
 		if !wroteAny {
-			return err
+			return false, err
 		}
 		downloadLog.Error("failed to stream download", "error", err)
-		return nil
+		return false, nil
 	}
 	for {
 		limit := min(len(buf), chunkSize-sinceFlush)
@@ -163,5 +172,5 @@ func serveChunkedReader(w http.ResponseWriter, r io.Reader, modTime time.Time) e
 			f.Flush()
 		}
 	}
-	return nil
+	return true, nil
 }

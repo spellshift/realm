@@ -14,6 +14,7 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/asset"
 	"realm.pub/tavern/internal/filestorage"
+	"realm.pub/tavern/internal/logging"
 )
 
 type byteCounter struct {
@@ -76,11 +77,29 @@ func createBundle(ctx context.Context, client *ent.Client, store filestorage.Sto
 		SetSize(int(counter.n)).
 		SetStatus(asset.StatusFINISHED).
 		Save(ctx)
-	if err != nil || bundle == nil {
+	if err != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		_ = store.Delete(cleanupCtx, bundleKey)
+		if delErr := store.Delete(cleanupCtx, bundleKey); delErr != nil {
+			logging.For("graphql").WarnContext(ctx, "failed to delete orphaned bundle object", "storage_key", bundleKey, "error", delErr)
+		}
 		cancel()
+		if ent.IsConstraintError(err) {
+			existing, qErr := client.Asset.Query().
+				Where(asset.Name(bundleName)).
+				First(ctx)
+			if qErr == nil && existing != nil {
+				return existing, "", nil
+			}
+		}
 		return nil, "", fmt.Errorf("failed to create tome bundle: %w", err)
+	}
+	if bundle == nil {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		if delErr := store.Delete(cleanupCtx, bundleKey); delErr != nil {
+			logging.For("graphql").WarnContext(ctx, "failed to delete orphaned bundle object", "storage_key", bundleKey, "error", delErr)
+		}
+		cancel()
+		return nil, "", fmt.Errorf("failed to create tome bundle: nil asset returned")
 	}
 
 	return bundle, bundleKey, nil
@@ -118,8 +137,12 @@ func writeAssetToBundle(ctx context.Context, tw *tar.Writer, store filestorage.S
 	if err := tw.WriteHeader(hdr); err != nil {
 		return fmt.Errorf("failed to write header (%q;%q): %w", a.Name, a.Hash, err)
 	}
-	if _, err := io.Copy(tw, rc); err != nil {
+	written, err := io.Copy(tw, rc)
+	if err != nil {
 		return fmt.Errorf("failed to write asset (%q;%q): %w", a.Name, a.Hash, err)
+	}
+	if written != int64(a.Size) {
+		return fmt.Errorf("asset (%q;%q) truncated in storage: read %d bytes, expected %d", a.Name, a.Hash, written, a.Size)
 	}
 	return nil
 }

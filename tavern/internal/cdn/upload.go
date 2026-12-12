@@ -87,11 +87,14 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 
 		// Write the current chunk to the temp file
 		if _, err := io.Copy(tempFile, file); err != nil {
-			tempFile.Close()
+			_ = tempFile.Close()
 			uploadLog.ErrorContext(ctx, "failed to write upload chunk", "asset_name", assetName, "chunk_index", chunkIndex, "error", err)
 			return fmt.Errorf("failed to write chunk: %v", err)
 		}
-		tempFile.Close()
+		if err := tempFile.Close(); err != nil {
+			uploadLog.ErrorContext(ctx, "failed to close temporary upload file", "asset_name", assetName, "chunk_index", chunkIndex, "error", err)
+			return fmt.Errorf("failed to close temp file: %w", err)
+		}
 
 		// 5. If this is NOT the last chunk, return early with a success status
 		if chunkIndex < totalChunks-1 {
@@ -111,6 +114,10 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 		}
 		defer assembledFile.Close()
 
+		if fi, err := assembledFile.Stat(); err == nil && fi.Size() > DefaultMaxUploadSize {
+			return ErrFileTooLarge
+		}
+
 		newKey := filestorage.NewKey("assets")
 		writer, err := store.NewWriter(ctx, newKey)
 		if err != nil {
@@ -125,10 +132,13 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 		}()
 
 		hasher := sha1.New()
-		written, err := io.Copy(io.MultiWriter(writer, hasher), assembledFile)
+		written, err := io.Copy(io.MultiWriter(writer, hasher), io.LimitReader(assembledFile, DefaultMaxUploadSize+1))
 		if err != nil {
 			uploadLog.ErrorContext(ctx, "failed to stream upload to file storage", "asset_name", assetName, "error", err)
 			return fmt.Errorf("failed to store file content: %w", err)
+		}
+		if written > DefaultMaxUploadSize {
+			return ErrFileTooLarge
 		}
 		if err := writer.Close(); err != nil {
 			uploadLog.ErrorContext(ctx, "failed to close file storage writer", "asset_name", assetName, "error", err)
@@ -145,17 +155,30 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 			}
 		}
 
-		existing, err := graph.Asset.Query().Where(asset.Name(assetName)).Only(ctx)
-		if err != nil && !ent.IsNotFound(err) {
+		tx, err := graph.Tx(ctx)
+		if err != nil {
 			deleteKey(newKey, "failed to delete orphaned upload object")
+			return fmt.Errorf("failed to begin transaction: %w", err)
+		}
+		txCommitted := false
+		defer func() {
+			if !txCommitted {
+				_ = tx.Rollback()
+				deleteKey(newKey, "failed to delete orphaned upload object")
+			}
+		}()
+
+		existing, err := tx.Asset.Query().Where(asset.Name(assetName)).Only(ctx)
+		if err != nil && !ent.IsNotFound(err) {
 			return fmt.Errorf("failed to query existing asset: %w", err)
 		}
 
 		overwritten := existing != nil
+		var oldKey string
 		var savedAsset *ent.Asset
 		if overwritten {
-			oldKey := existing.StorageKey
-			savedAsset, err = graph.Asset.UpdateOneID(existing.ID).
+			oldKey = existing.StorageKey
+			savedAsset, err = tx.Asset.UpdateOneID(existing.ID).
 				SetStorageKey(newKey).
 				SetSize(int(written)).
 				SetHash(hashHex).
@@ -163,14 +186,10 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 				SetNillableCreatorID(creatorID).
 				Save(ctx)
 			if err != nil {
-				deleteKey(newKey, "failed to delete orphaned upload object")
 				return fmt.Errorf("failed to update asset: %w", err)
 			}
-			if oldKey != "" && oldKey != newKey {
-				deleteKey(oldKey, "failed to delete replaced asset object")
-			}
 		} else {
-			savedAsset, err = graph.Asset.Create().
+			savedAsset, err = tx.Asset.Create().
 				SetName(assetName).
 				SetStorageKey(newKey).
 				SetSize(int(written)).
@@ -179,9 +198,16 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 				SetNillableCreatorID(creatorID).
 				Save(ctx)
 			if err != nil {
-				deleteKey(newKey, "failed to delete orphaned upload object")
 				return fmt.Errorf("failed to create asset: %w", err)
 			}
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("failed to commit asset upload: %w", err)
+		}
+		txCommitted = true
+
+		if oldKey != "" && oldKey != newKey {
+			deleteKey(oldKey, "failed to delete replaced asset object")
 		}
 
 		auditAttrs := append(

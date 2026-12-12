@@ -345,16 +345,6 @@ func HashHasSuffix(v string) predicate.Asset {
 	return predicate.Asset(sql.FieldHasSuffix(FieldHash, v))
 }
 
-// HashIsNil applies the IsNil predicate on the "hash" field.
-func HashIsNil() predicate.Asset {
-	return predicate.Asset(sql.FieldIsNull(FieldHash))
-}
-
-// HashNotNil applies the NotNil predicate on the "hash" field.
-func HashNotNil() predicate.Asset {
-	return predicate.Asset(sql.FieldNotNull(FieldHash))
-}
-
 // HashEqualFold applies the EqualFold predicate on the "hash" field.
 func HashEqualFold(v string) predicate.Asset {
 	return predicate.Asset(sql.FieldEqualFold(FieldHash, v))

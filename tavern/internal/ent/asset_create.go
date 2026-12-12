@@ -257,6 +257,9 @@ func (ac *AssetCreate) check() error {
 			return &ValidationError{Name: "size", err: fmt.Errorf(`ent: validator failed for field "Asset.size": %w`, err)}
 		}
 	}
+	if _, ok := ac.mutation.Hash(); !ok {
+		return &ValidationError{Name: "hash", err: errors.New(`ent: missing required field "Asset.hash"`)}
+	}
 	if v, ok := ac.mutation.Hash(); ok {
 		if err := asset.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "Asset.hash": %w`, err)}
@@ -492,12 +495,6 @@ func (u *AssetUpsert) UpdateHash() *AssetUpsert {
 	return u
 }
 
-// ClearHash clears the value of the "hash" field.
-func (u *AssetUpsert) ClearHash() *AssetUpsert {
-	u.SetNull(asset.FieldHash)
-	return u
-}
-
 // SetStorageKey sets the "storage_key" field.
 func (u *AssetUpsert) SetStorageKey(v string) *AssetUpsert {
 	u.Set(asset.FieldStorageKey, v)
@@ -629,13 +626,6 @@ func (u *AssetUpsertOne) SetHash(v string) *AssetUpsertOne {
 func (u *AssetUpsertOne) UpdateHash() *AssetUpsertOne {
 	return u.Update(func(s *AssetUpsert) {
 		s.UpdateHash()
-	})
-}
-
-// ClearHash clears the value of the "hash" field.
-func (u *AssetUpsertOne) ClearHash() *AssetUpsertOne {
-	return u.Update(func(s *AssetUpsert) {
-		s.ClearHash()
 	})
 }
 
@@ -938,13 +928,6 @@ func (u *AssetUpsertBulk) SetHash(v string) *AssetUpsertBulk {
 func (u *AssetUpsertBulk) UpdateHash() *AssetUpsertBulk {
 	return u.Update(func(s *AssetUpsert) {
 		s.UpdateHash()
-	})
-}
-
-// ClearHash clears the value of the "hash" field.
-func (u *AssetUpsertBulk) ClearHash() *AssetUpsertBulk {
-	return u.Update(func(s *AssetUpsert) {
-		s.ClearHash()
 	})
 }
 

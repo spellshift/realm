@@ -70,6 +70,14 @@ func NewLinkDownloadHandler(graph *ent.Client, store filestorage.Store, prefix s
 			return ErrFileNotFound
 		}
 		if a.Status != asset.StatusFINISHED {
+			linkLog.DebugContext(ctx, "rejected download for unfinished asset", "link_id", l.ID, "link_path", linkPath, "asset_id", a.ID, "asset_status", a.Status)
+			logging.AuditDenied(ctx, "cdn", "cdn.link_denied", "CDN link download denied: asset not ready",
+				"link_id", l.ID,
+				"link_path", linkPath,
+				"asset_id", a.ID,
+				"asset_name", a.Name,
+				"reason", "asset_not_ready",
+			)
 			return ErrFileNotFound
 		}
 
@@ -104,6 +112,26 @@ func NewLinkDownloadHandler(graph *ent.Client, store filestorage.Store, prefix s
 			)
 			return ErrFileNotFound
 		}
+
+		// Open the asset object before consuming a download slot so missing or
+		// unreadable storage objects never exhaust the link's download limit.
+		rc, err := store.NewReader(ctx, a.StorageKey)
+		if errors.Is(err, filestorage.ErrNotFound) {
+			linkLog.WarnContext(ctx, "asset content missing from file storage", "link_id", l.ID, "link_path", linkPath, "asset_id", a.ID, "storage_key", a.StorageKey)
+			logging.AuditDenied(ctx, "cdn", "cdn.link_denied", "CDN link download denied: missing asset content",
+				"link_id", l.ID,
+				"link_path", linkPath,
+				"asset_id", a.ID,
+				"asset_name", a.Name,
+				"reason", "missing_storage_object",
+			)
+			return ErrFileNotFound
+		}
+		if err != nil {
+			linkLog.ErrorContext(ctx, "failed to open asset from file storage", "link_id", l.ID, "link_path", linkPath, "asset_id", a.ID, "storage_key", a.StorageKey, "error", err)
+			return ErrDownloadUnavailable
+		}
+		defer rc.Close()
 
 		// Increment Link Downloads atomically, enforcing the limit in the UPDATE itself
 		update := graph.Link.Update().Where(link.ID(l.ID)).AddDownloads(1)
@@ -152,22 +180,18 @@ func NewLinkDownloadHandler(graph *ent.Client, store filestorage.Store, prefix s
 			downloadsRemaining = rem
 		}
 
-		rc, err := store.NewReader(ctx, a.StorageKey)
-		if errors.Is(err, filestorage.ErrNotFound) {
-			return ErrFileNotFound
-		}
-		if err != nil {
-			return err
-		}
-		defer rc.Close()
-
 		// Set Etag to hash of asset
 		w.Header().Set(HeaderEtag, a.Hash)
 
 		// Set Content-Type and serve content in chunks
 		w.Header().Set("Content-Type", "application/octet-stream")
-		if err := serveChunkedReader(w, rc, a.LastModifiedAt); err != nil {
-			return err
+		completed, err := serveChunkedReader(w, rc, a.LastModifiedAt)
+		if err != nil {
+			linkLog.ErrorContext(ctx, "failed to stream asset from file storage", "link_id", l.ID, "link_path", linkPath, "asset_id", a.ID, "storage_key", a.StorageKey, "error", err)
+			return ErrDownloadUnavailable
+		}
+		if !completed {
+			return nil
 		}
 
 		logging.Audit(ctx, "cdn", "cdn.link_downloaded", "payload downloaded via CDN link",

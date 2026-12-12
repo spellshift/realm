@@ -411,12 +411,22 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 			if btBuilder.ID != b.ID {
 				return status.Errorf(codes.PermissionDenied, "build task %d is not assigned to this builder", taskID)
 			}
+			if bt.ProfileAtCreation == nil {
+				return status.Error(codes.FailedPrecondition, "build task has no saved profile")
+			}
+			if !bt.FinishedAt.IsZero() && (bt.ExitCode == nil || *bt.ExitCode != 0) {
+				return status.Error(codes.FailedPrecondition, "cannot upload artifact for failed build")
+			}
 
 			newKey = filestorage.NewKey("assets")
 			writer, err = s.fileStore.NewWriter(ctx, newKey)
 			if err != nil {
 				return status.Errorf(codes.Internal, "open build artifact storage: %v", err)
 			}
+		}
+
+		if req.TaskId != 0 && req.TaskId != taskID {
+			return status.Errorf(codes.InvalidArgument, "task_id changed mid-stream: got %d, expected %d", req.TaskId, taskID)
 		}
 
 		if len(req.Chunk) > 0 {
@@ -467,6 +477,7 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 	}
 	artifact, err := bt.QueryArtifact().Only(ctx)
 	if err == nil && artifact.Status == asset.StatusFINISHED {
+		_ = tx.Rollback()
 		return sendFinishedArtifact(stream, artifact, uploadedHash, uploadedSize)
 	}
 	if err != nil && !ent.IsNotFound(err) {

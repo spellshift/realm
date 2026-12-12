@@ -100,12 +100,6 @@ func (au *AssetUpdate) SetNillableHash(s *string) *AssetUpdate {
 	return au
 }
 
-// ClearHash clears the value of the "hash" field.
-func (au *AssetUpdate) ClearHash() *AssetUpdate {
-	au.mutation.ClearHash()
-	return au
-}
-
 // SetStorageKey sets the "storage_key" field.
 func (au *AssetUpdate) SetStorageKey(s string) *AssetUpdate {
 	au.mutation.SetStorageKey(s)
@@ -318,9 +312,6 @@ func (au *AssetUpdate) sqlSave(ctx context.Context) (n int, err error) {
 	if value, ok := au.mutation.Hash(); ok {
 		_spec.SetField(asset.FieldHash, field.TypeString, value)
 	}
-	if au.mutation.HashCleared() {
-		_spec.ClearField(asset.FieldHash, field.TypeString)
-	}
 	if value, ok := au.mutation.StorageKey(); ok {
 		_spec.SetField(asset.FieldStorageKey, field.TypeString, value)
 	}
@@ -529,12 +520,6 @@ func (auo *AssetUpdateOne) SetNillableHash(s *string) *AssetUpdateOne {
 	if s != nil {
 		auo.SetHash(*s)
 	}
-	return auo
-}
-
-// ClearHash clears the value of the "hash" field.
-func (auo *AssetUpdateOne) ClearHash() *AssetUpdateOne {
-	auo.mutation.ClearHash()
 	return auo
 }
 
@@ -779,9 +764,6 @@ func (auo *AssetUpdateOne) sqlSave(ctx context.Context) (_node *Asset, err error
 	}
 	if value, ok := auo.mutation.Hash(); ok {
 		_spec.SetField(asset.FieldHash, field.TypeString, value)
-	}
-	if auo.mutation.HashCleared() {
-		_spec.ClearField(asset.FieldHash, field.TypeString)
 	}
 	if value, ok := auo.mutation.StorageKey(); ok {
 		_spec.SetField(asset.FieldStorageKey, field.TypeString, value)

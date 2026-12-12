@@ -41,6 +41,14 @@ func TestAssetFields(t *testing.T) {
 	assert.Equal(t, expectedSize, updated.Size)
 	assert.Equal(t, expectedHash, updated.Hash)
 	assert.Equal(t, testAsset.StorageKey, updated.StorageKey)
+
+	placeholder := graph.Asset.Create().
+		SetName("PendingPlaceholder").
+		SetStatus("IN_PROGRESS").
+		SaveX(context.Background())
+	assert.Equal(t, "", placeholder.Hash)
+	assert.Equal(t, 0, placeholder.Size)
+	assert.NotEmpty(t, placeholder.StorageKey)
 }
 
 func TestMultipleTomes(t *testing.T) {

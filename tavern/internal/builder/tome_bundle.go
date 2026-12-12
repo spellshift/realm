@@ -77,8 +77,12 @@ func writeAssetToTar(ctx context.Context, tw *tar.Writer, store filestorage.Stor
 	if err := tw.WriteHeader(hdr); err != nil {
 		return fmt.Errorf("failed to write asset header %q for tome %d: %w", a.Name, tomeID, err)
 	}
-	if _, err := io.Copy(tw, rc); err != nil {
+	written, err := io.Copy(tw, rc)
+	if err != nil {
 		return fmt.Errorf("failed to write asset content %q for tome %d: %w", a.Name, tomeID, err)
+	}
+	if written != int64(a.Size) {
+		return fmt.Errorf("asset %q for tome %d truncated in storage: read %d bytes, expected %d", a.Name, tomeID, written, a.Size)
 	}
 	return nil
 }

@@ -35,19 +35,24 @@ func NewScreenshotDownloadHandler(graph *ent.Client, store filestorage.Store, pr
 
 		// If hash was provided, check to see if the file has been updated.
 		if hash := req.Header.Get(HeaderIfNoneMatch); hash != "" {
-			if exists := fileQuery.Clone().Where(screenshot.Hash(hash)).ExistX(ctx); exists {
+			exists, err := fileQuery.Clone().Where(screenshot.Hash(hash)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if exists {
 				downloadLog.DebugContext(ctx, "screenshot not modified", "screenshot_id", fileID)
 				return ErrFileNotModified
 			}
 		}
 
-		// Ensure the file exists
-		if exists := fileQuery.Clone().ExistX(ctx); !exists {
+		f, err := fileQuery.WithHost().Only(ctx)
+		if ent.IsNotFound(err) {
 			downloadLog.DebugContext(ctx, "screenshot not found", "screenshot_id", fileID)
 			return ErrFileNotFound
 		}
-
-		f := fileQuery.WithHost().OnlyX(ctx)
+		if err != nil {
+			return err
+		}
 
 		rc, err := store.NewReader(ctx, f.StorageKey)
 		if errors.Is(err, filestorage.ErrNotFound) {
@@ -59,8 +64,12 @@ func NewScreenshotDownloadHandler(graph *ent.Client, store filestorage.Store, pr
 		defer rc.Close()
 		w.Header().Set(HeaderEtag, f.Hash)
 		w.Header().Set("Content-Type", "image/png")
-		if err := serveChunkedReader(w, rc, f.CreatedAt); err != nil {
+		completed, err := serveChunkedReader(w, rc, f.CreatedAt)
+		if err != nil {
 			return err
+		}
+		if !completed {
+			return nil
 		}
 
 		attrs := append(logging.TargetIntAttrs("screenshot", f.ID, f.Name),

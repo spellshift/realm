@@ -158,10 +158,16 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 	walker := object.NewTreeWalker(tree, true, make(map[plumbing.Hash]bool))
 	defer walker.Close()
 
+	type pendingAsset struct {
+		name string
+		data []byte
+	}
+
 	var metadata MetadataDefinition
 	var eldritch string
-	var tomeFileIDs []int
-	// Iterate Tome Files
+	var pendingAssets []pendingAsset
+
+	// Walk and validate the tome tree before touching external storage or the database.
 	for {
 		name, entry, err := walker.Next()
 		if err == io.EOF {
@@ -209,55 +215,11 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 			continue
 		}
 
-		// Upload other assets
 		// TODO: Namespace tomes to prevent multi-repo conflicts
-		if importer.store == nil {
-			return fmt.Errorf("file storage is not configured")
-		}
-		assetName := fmt.Sprintf("%s/%s", filepath.Base(path), name)
-		existing, err := importer.graph.Asset.Query().Where(asset.Name(assetName)).Only(ctx)
-		if err != nil && !ent.IsNotFound(err) {
-			return fmt.Errorf("failed to query existing tome asset %q: %w", name, err)
-		}
-
-		newKey, hashHex, err := writeAssetToStore(ctx, importer.store, data)
-		if err != nil {
-			return fmt.Errorf("failed to store tome asset %q: %w", name, err)
-		}
-
-		var assetID int
-		if existing != nil {
-			oldKey := existing.StorageKey
-			updated, err := importer.graph.Asset.UpdateOneID(existing.ID).
-				SetStorageKey(newKey).
-				SetSize(len(data)).
-				SetHash(hashHex).
-				SetStatus(asset.StatusFINISHED).
-				Save(ctx)
-			if err != nil {
-				deleteStoredKeys(ctx, importer.store, []string{newKey})
-				return fmt.Errorf("failed to update tome asset %q: %w", name, err)
-			}
-			if oldKey != "" && oldKey != newKey {
-				deleteStoredKeys(ctx, importer.store, []string{oldKey})
-			}
-			assetID = updated.ID
-		} else {
-			created, err := importer.graph.Asset.Create().
-				SetName(assetName).
-				SetStorageKey(newKey).
-				SetSize(len(data)).
-				SetHash(hashHex).
-				SetStatus(asset.StatusFINISHED).
-				Save(ctx)
-			if err != nil {
-				deleteStoredKeys(ctx, importer.store, []string{newKey})
-				return fmt.Errorf("failed to upload tome asset %q: %w", name, err)
-			}
-			assetID = created.ID
-		}
-		log.TraceContext(ctx, "imported git tome asset", "asset_name", assetName, "size", len(data))
-		tomeFileIDs = append(tomeFileIDs, assetID)
+		pendingAssets = append(pendingAssets, pendingAsset{
+			name: fmt.Sprintf("%s/%s", filepath.Base(path), name),
+			data: data,
+		})
 	}
 
 	// Ensure Metadata was found
@@ -276,9 +238,72 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 		return fmt.Errorf("failed to marshal param defs for %q: %w", path, err)
 	}
 
-	// Create the tome
+	if len(pendingAssets) > 0 && importer.store == nil {
+		return fmt.Errorf("file storage is not configured")
+	}
+
+	tx, err := importer.graph.Tx(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction for tome %q: %w", path, err)
+	}
+	var writtenKeys []string
+	var replacedOldKeys []string
+	txCommitted := false
+	defer func() {
+		if !txCommitted {
+			_ = tx.Rollback()
+			deleteStoredKeys(ctx, importer.store, writtenKeys)
+		}
+	}()
+
+	var tomeFileIDs []int
+	for _, pa := range pendingAssets {
+		existing, err := tx.Asset.Query().Where(asset.Name(pa.name)).Only(ctx)
+		if err != nil && !ent.IsNotFound(err) {
+			return fmt.Errorf("failed to query existing tome asset %q: %w", pa.name, err)
+		}
+
+		newKey, hashHex, err := writeAssetToStore(ctx, importer.store, pa.data)
+		if err != nil {
+			return fmt.Errorf("failed to store tome asset %q: %w", pa.name, err)
+		}
+		writtenKeys = append(writtenKeys, newKey)
+
+		var assetID int
+		if existing != nil {
+			updated, err := tx.Asset.UpdateOneID(existing.ID).
+				SetStorageKey(newKey).
+				SetSize(len(pa.data)).
+				SetHash(hashHex).
+				SetStatus(asset.StatusFINISHED).
+				Save(ctx)
+			if err != nil {
+				return fmt.Errorf("failed to update tome asset %q: %w", pa.name, err)
+			}
+			if existing.StorageKey != "" && existing.StorageKey != newKey {
+				replacedOldKeys = append(replacedOldKeys, existing.StorageKey)
+			}
+			assetID = updated.ID
+		} else {
+			created, err := tx.Asset.Create().
+				SetName(pa.name).
+				SetStorageKey(newKey).
+				SetSize(len(pa.data)).
+				SetHash(hashHex).
+				SetStatus(asset.StatusFINISHED).
+				Save(ctx)
+			if err != nil {
+				return fmt.Errorf("failed to upload tome asset %q: %w", pa.name, err)
+			}
+			assetID = created.ID
+		}
+		log.TraceContext(ctx, "imported git tome asset", "asset_name", pa.name, "size", len(pa.data))
+		tomeFileIDs = append(tomeFileIDs, assetID)
+	}
+
+	// Create or update the tome
 	tomeName := fmt.Sprintf("%s::%s", namespace, metadata.Name)
-	_, err = importer.graph.Tome.Create().
+	_, err = tx.Tome.Create().
 		SetName(tomeName).
 		SetDescription(metadata.Description).
 		SetAuthor(metadata.Author).
@@ -294,6 +319,13 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 	if err != nil {
 		return fmt.Errorf("failed to create tome %q: %w", metadata.Name, err)
 	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit tome %q: %w", metadata.Name, err)
+	}
+	txCommitted = true
+
+	deleteStoredKeys(ctx, importer.store, replacedOldKeys)
 	log.DebugContext(ctx, "imported git tome", "tome_name", tomeName, "assets", len(tomeFileIDs))
 	return nil
 }

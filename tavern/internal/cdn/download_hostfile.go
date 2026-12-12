@@ -42,19 +42,24 @@ func NewHostFileDownloadHandler(graph *ent.Client, store filestorage.Store, pref
 		// http.ServeContent should handle this, but we want to avoid the expensive DB
 		// query where possible.
 		if hash := req.Header.Get(HeaderIfNoneMatch); hash != "" {
-			if exists := fileQuery.Clone().Where(hostfile.Hash(hash)).ExistX(ctx); exists {
+			exists, err := fileQuery.Clone().Where(hostfile.Hash(hash)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if exists {
 				downloadLog.DebugContext(ctx, "hostfile not modified", "host_file_id", fileID)
 				return ErrFileNotModified
 			}
 		}
 
-		// Ensure the file exists
-		if exists := fileQuery.Clone().ExistX(ctx); !exists {
+		f, err := fileQuery.WithHost().Only(ctx)
+		if ent.IsNotFound(err) {
 			downloadLog.DebugContext(ctx, "hostfile not found", "host_file_id", fileID)
 			return ErrFileNotFound
 		}
-
-		f := fileQuery.WithHost().OnlyX(ctx)
+		if err != nil {
+			return err
+		}
 
 		rc, err := store.NewReader(ctx, f.StorageKey)
 		if errors.Is(err, filestorage.ErrNotFound) {
@@ -66,8 +71,12 @@ func NewHostFileDownloadHandler(graph *ent.Client, store filestorage.Store, pref
 		defer rc.Close()
 		w.Header().Set(HeaderEtag, f.Hash)
 		w.Header().Set("Content-Type", "application/octet-stream")
-		if err := serveChunkedReader(w, rc, f.LastModifiedAt); err != nil {
+		completed, err := serveChunkedReader(w, rc, f.LastModifiedAt)
+		if err != nil {
 			return err
+		}
+		if !completed {
+			return nil
 		}
 
 		attrs := append(logging.TargetIntAttrs("host_file", f.ID, f.Path),

@@ -65,7 +65,14 @@ func UploadTools(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS
 			return fmt.Errorf("failed to check if asset already exists: %w", err)
 		}
 
-		newKey, hashHex, err := writeAsset(ctx, store, content)
+		digest := sha1.Sum(content)
+		hashHex := hex.EncodeToString(digest[:])
+		if existing != nil && existing.Hash == hashHex && existing.Size == len(content) && existing.StorageKey != "" {
+			log.TraceContext(ctx, "skipping unchanged tool asset", "asset_name", path, "size", len(content))
+			return nil
+		}
+
+		newKey, err := writeAsset(ctx, store, content)
 		if err != nil {
 			return fmt.Errorf("failed to store tool asset %q: %w", path, err)
 		}
@@ -123,11 +130,11 @@ func UploadTools(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS
 	return nil
 }
 
-func writeAsset(ctx context.Context, store filestorage.Store, content []byte) (string, string, error) {
+func writeAsset(ctx context.Context, store filestorage.Store, content []byte) (string, error) {
 	key := filestorage.NewKey("assets")
 	writer, err := store.NewWriter(ctx, key)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	closed := false
 	defer func() {
@@ -136,14 +143,13 @@ func writeAsset(ctx context.Context, store filestorage.Store, content []byte) (s
 		}
 	}()
 	if _, err := writer.Write(content); err != nil {
-		return "", "", err
+		return "", err
 	}
 	if err := writer.Close(); err != nil {
-		return "", "", err
+		return "", err
 	}
 	closed = true
-	digest := sha1.Sum(content)
-	return key, hex.EncodeToString(digest[:]), nil
+	return key, nil
 }
 
 func deleteStoredKeys(ctx context.Context, store filestorage.Store, keys []string) {

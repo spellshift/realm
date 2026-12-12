@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"realm.pub/tavern/internal/ent/enttest"
 	"realm.pub/tavern/internal/ent/tome"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/tomes"
 )
@@ -89,10 +90,34 @@ func TestImportFromRepo(t *testing.T) {
 	testTomeAssets, err := testTome.QueryAssets().All(ctx)
 	assert.NoError(t, err)
 	assert.Len(t, testTomeAssets, 1)
-	rc, err := store.NewReader(ctx, testTomeAssets[0].StorageKey)
+	oldKey := testTomeAssets[0].StorageKey
+	rc, err := store.NewReader(ctx, oldKey)
 	require.NoError(t, err)
 	defer rc.Close()
 	data, err := io.ReadAll(rc)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("This file exists"), data)
+
+	// Re-importing updated asset content replaces the object and removes the old key.
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "example", "file.txt"), []byte("Updated file content"), 0644))
+	_, err = w.Add(".")
+	require.NoError(t, err)
+	_, err = w.Commit("Update asset", &git.CommitOptions{
+		Author: &object.Signature{Name: "Test", Email: "test@example.com", When: time.Now()},
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, gitImporter.Import(ctx, repoEnt, filter))
+	updatedAssets, err := testTome.QueryAssets().All(ctx)
+	require.NoError(t, err)
+	require.Len(t, updatedAssets, 1)
+	assert.NotEqual(t, oldKey, updatedAssets[0].StorageKey)
+	rc2, err := store.NewReader(ctx, updatedAssets[0].StorageKey)
+	require.NoError(t, err)
+	defer rc2.Close()
+	data2, err := io.ReadAll(rc2)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("Updated file content"), data2)
+	_, oldErr := store.NewReader(ctx, oldKey)
+	assert.ErrorIs(t, oldErr, filestorage.ErrNotFound)
 }

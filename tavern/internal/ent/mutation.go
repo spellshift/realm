@@ -974,22 +974,9 @@ func (m *AssetMutation) OldHash(ctx context.Context) (v string, err error) {
 	return oldValue.Hash, nil
 }
 
-// ClearHash clears the value of the "hash" field.
-func (m *AssetMutation) ClearHash() {
-	m.hash = nil
-	m.clearedFields[asset.FieldHash] = struct{}{}
-}
-
-// HashCleared returns if the "hash" field was cleared in this mutation.
-func (m *AssetMutation) HashCleared() bool {
-	_, ok := m.clearedFields[asset.FieldHash]
-	return ok
-}
-
 // ResetHash resets all changes to the "hash" field.
 func (m *AssetMutation) ResetHash() {
 	m.hash = nil
-	delete(m.clearedFields, asset.FieldHash)
 }
 
 // SetStorageKey sets the "storage_key" field.
@@ -1378,11 +1365,7 @@ func (m *AssetMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *AssetMutation) ClearedFields() []string {
-	var fields []string
-	if m.FieldCleared(asset.FieldHash) {
-		fields = append(fields, asset.FieldHash)
-	}
-	return fields
+	return nil
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -1395,11 +1378,6 @@ func (m *AssetMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *AssetMutation) ClearField(name string) error {
-	switch name {
-	case asset.FieldHash:
-		m.ClearHash()
-		return nil
-	}
 	return fmt.Errorf("unknown Asset nullable field %s", name)
 }
 

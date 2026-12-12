@@ -392,8 +392,6 @@ type AssetWhereInput struct {
 	HashContains     *string  `json:"hashContains,omitempty"`
 	HashHasPrefix    *string  `json:"hashHasPrefix,omitempty"`
 	HashHasSuffix    *string  `json:"hashHasSuffix,omitempty"`
-	HashIsNil        bool     `json:"hashIsNil,omitempty"`
-	HashNotNil       bool     `json:"hashNotNil,omitempty"`
 	HashEqualFold    *string  `json:"hashEqualFold,omitempty"`
 	HashContainsFold *string  `json:"hashContainsFold,omitempty"`
 
@@ -660,12 +658,6 @@ func (i *AssetWhereInput) P() (predicate.Asset, error) {
 	}
 	if i.HashHasSuffix != nil {
 		predicates = append(predicates, asset.HashHasSuffix(*i.HashHasSuffix))
-	}
-	if i.HashIsNil {
-		predicates = append(predicates, asset.HashIsNil())
-	}
-	if i.HashNotNil {
-		predicates = append(predicates, asset.HashNotNil())
 	}
 	if i.HashEqualFold != nil {
 		predicates = append(predicates, asset.HashEqualFold(*i.HashEqualFold))

@@ -28,7 +28,7 @@ type Asset struct {
 	Name string `json:"name,omitempty"`
 	// The size of the asset in bytes
 	Size int `json:"size,omitempty"`
-	// A SHA1 digest of the content field
+	// A SHA1 digest of the asset content
 	Hash string `json:"hash,omitempty"`
 	// Unique object key pointing to the asset content in external file storage.
 	StorageKey string `json:"storage_key,omitempty"`

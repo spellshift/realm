@@ -35,10 +35,9 @@ func (Asset) Fields() []ent.Field {
 			).
 			Comment("The size of the asset in bytes"),
 		field.String("hash").
-			Optional().
 			Default("").
 			MaxLen(100).
-			Comment("A SHA1 digest of the content field"),
+			Comment("A SHA1 digest of the asset content"),
 		field.String("storage_key").
 			NotEmpty().
 			Unique().

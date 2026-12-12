@@ -12,9 +12,11 @@ import (
 // ErrFileNotModified occurs when a download is attempted using the If-None-Match header and the file has not been modified.
 // ErrFileNotFound occurs when a download is attempted for a file that does not exist.
 var (
-	ErrInvalidFileID      = errors.NewHTTP("invalid file id provided", http.StatusBadRequest)
-	ErrInvalidFileName    = errors.NewHTTP("invalid file name provided", http.StatusBadRequest)
-	ErrInvalidFileContent = errors.NewHTTP("invalid file content provided", http.StatusBadRequest)
-	ErrFileNotModified    = errors.NewHTTP("file has not been modified", http.StatusNotModified)
-	ErrFileNotFound       = errors.NewHTTP("file not found", http.StatusNotFound)
+	ErrInvalidFileID       = errors.NewHTTP("invalid file id provided", http.StatusBadRequest)
+	ErrInvalidFileName     = errors.NewHTTP("invalid file name provided", http.StatusBadRequest)
+	ErrInvalidFileContent  = errors.NewHTTP("invalid file content provided", http.StatusBadRequest)
+	ErrFileTooLarge        = errors.NewHTTP("file exceeds maximum upload size", http.StatusRequestEntityTooLarge)
+	ErrFileNotModified     = errors.NewHTTP("file has not been modified", http.StatusNotModified)
+	ErrFileNotFound        = errors.NewHTTP("file not found", http.StatusNotFound)
+	ErrDownloadUnavailable = errors.NewHTTP("file download unavailable", http.StatusInternalServerError)
 )
