@@ -366,15 +366,14 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 		// bt is loaded once below, from the first stream message, to validate
 		// task ownership. It's reused after the loop for target_os/target_format
 		// and the saved profile instead of querying the build task a second time.
-		bt           *ent.BuildTask
-		newKey       string
-		writer       filestorage.WriteCloser
-		writerClosed bool
-		hasher       = sha1.New()
-		totalBytes   int64
+		bt         *ent.BuildTask
+		newKey     string
+		writer     filestorage.WriteCloser
+		hasher     = sha1.New()
+		totalBytes int64
 	)
 	defer func() {
-		if writer != nil && !writerClosed {
+		if writer != nil {
 			_ = writer.Abort()
 		}
 	}()
@@ -449,7 +448,6 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 	if err := writer.Close(); err != nil {
 		return status.Errorf(codes.Internal, "finalize build artifact storage: %v", err)
 	}
-	writerClosed = true
 	uploadedHash := hex.EncodeToString(hasher.Sum(nil))
 	uploadedSize := int(totalBytes)
 

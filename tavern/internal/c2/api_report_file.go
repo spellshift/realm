@@ -77,13 +77,11 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	}
 	ctx, _ := enrichC2Context(stream.Context())
 	var taskID, shellTaskID int64
-	var jwtToken, path, owner, group, permissions string
+	var path, owner, group, permissions string
 	var kind c2pb.ReportFileKind
 	var initial []byte
 	var finalInitial []byte
 	var beaconID int
-	validated := false
-	contextSeen := false
 	const maxInitialBytes = 1 << 20
 	for (taskID == 0 && shellTaskID == 0) || path == "" {
 		req, err := stream.Recv()
@@ -98,21 +96,18 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		}
 		if taskID == 0 && shellTaskID == 0 {
 			if tc := req.GetTaskContext(); tc != nil {
-				contextSeen = true
+				ctx, beaconID, err = srv.ValidateJWTContext(ctx, tc.Jwt)
+				if err != nil {
+					return err
+				}
 				taskID = tc.TaskId
-				jwtToken = tc.Jwt
 			} else if stc := req.GetShellTaskContext(); stc != nil {
-				contextSeen = true
+				ctx, beaconID, err = srv.ValidateJWTContext(ctx, stc.Jwt)
+				if err != nil {
+					return err
+				}
 				shellTaskID = stc.ShellTaskId
-				jwtToken = stc.Jwt
 			}
-		}
-		if !validated && contextSeen {
-			ctx, beaconID, err = srv.ValidateJWTContext(ctx, jwtToken)
-			if err != nil {
-				return err
-			}
-			validated = true
 		}
 		if req.Chunk != nil {
 			if path == "" && req.Chunk.Metadata != nil {

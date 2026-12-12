@@ -47,8 +47,26 @@ func PackageTomeEntity(ctx context.Context, t *ent.Tome, store filestorage.Store
 
 	// Add each asset, preserving its server-side name.
 	for _, a := range assets {
-		if err := writeAssetToTar(ctx, tw, store, t.ID, a); err != nil {
-			return nil, err
+		rc, err := store.NewReader(ctx, a.StorageKey)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open asset %q for tome %d: %w", a.Name, t.ID, err)
+		}
+		hdr := &tar.Header{
+			Name: a.Name,
+			Mode: 0644,
+			Size: int64(a.Size),
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			_ = rc.Close()
+			return nil, fmt.Errorf("failed to write asset header %q for tome %d: %w", a.Name, t.ID, err)
+		}
+		written, err := io.Copy(tw, rc)
+		_ = rc.Close()
+		if err != nil {
+			return nil, fmt.Errorf("failed to write asset content %q for tome %d: %w", a.Name, t.ID, err)
+		}
+		if written != int64(a.Size) {
+			return nil, fmt.Errorf("asset %q for tome %d truncated in storage: read %d bytes, expected %d", a.Name, t.ID, written, a.Size)
 		}
 	}
 
@@ -60,29 +78,4 @@ func PackageTomeEntity(ctx context.Context, t *ent.Tome, store filestorage.Store
 	}
 
 	return buf.Bytes(), nil
-}
-
-func writeAssetToTar(ctx context.Context, tw *tar.Writer, store filestorage.Store, tomeID int, a *ent.Asset) error {
-	rc, err := store.NewReader(ctx, a.StorageKey)
-	if err != nil {
-		return fmt.Errorf("failed to open asset %q for tome %d: %w", a.Name, tomeID, err)
-	}
-	defer rc.Close()
-
-	hdr := &tar.Header{
-		Name: a.Name,
-		Mode: 0644,
-		Size: int64(a.Size),
-	}
-	if err := tw.WriteHeader(hdr); err != nil {
-		return fmt.Errorf("failed to write asset header %q for tome %d: %w", a.Name, tomeID, err)
-	}
-	written, err := io.Copy(tw, rc)
-	if err != nil {
-		return fmt.Errorf("failed to write asset content %q for tome %d: %w", a.Name, tomeID, err)
-	}
-	if written != int64(a.Size) {
-		return fmt.Errorf("asset %q for tome %d truncated in storage: read %d bytes, expected %d", a.Name, tomeID, written, a.Size)
-	}
-	return nil
 }
