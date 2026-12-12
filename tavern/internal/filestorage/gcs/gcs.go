@@ -42,6 +42,9 @@ func (driver) Open(ctx context.Context, uri *url.URL) (filestorage.Store, error)
 	if uri.Host == "" {
 		return nil, fmt.Errorf("gcs: missing bucket")
 	}
+	if uri.User != nil || uri.Port() != "" {
+		return nil, fmt.Errorf("gcs: invalid bucket authority %q", uri.Host)
+	}
 	query, err := url.ParseQuery(uri.RawQuery)
 	if err != nil {
 		return nil, err

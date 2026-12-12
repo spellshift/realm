@@ -201,6 +201,19 @@ func TestStoreContract(t *testing.T) {
 			} else {
 				_ = r.Close()
 			}
+			parent, err := s.NewWriter(ctx, "a")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := parent.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.NewReader(ctx, "a/b"); !errors.Is(err, filestorage.ErrNotFound) {
+				t.Fatalf("read through object: %v", err)
+			}
+			if err := s.Delete(ctx, "a/b"); err != nil {
+				t.Fatalf("delete through object: %v", err)
+			}
 			if name == "gcs" {
 				duplicate, err := s.NewWriter(ctx, "nested/file")
 				if err != nil {
@@ -243,6 +256,11 @@ func TestStoreContract(t *testing.T) {
 				if err := s.Delete(ctx, key); !errors.Is(err, filestorage.ErrInvalidKey) {
 					t.Errorf("delete key %q: %v", key, err)
 				}
+			}
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+			if _, err := s.NewWriter(canceled, "."); !errors.Is(err, filestorage.ErrInvalidKey) {
+				t.Fatalf("invalid key with canceled context: %v", err)
 			}
 			if err := s.Delete(ctx, "nested/file"); err != nil {
 				t.Fatal(err)
@@ -403,7 +421,14 @@ func TestGCSResumableUpload(t *testing.T) {
 
 func TestInvalidDriverOptions(t *testing.T) {
 	ctx := context.Background()
-	for _, uri := range []string{"gs://test-bucket?chunk_size=", "gs://test-bucket?chunk_size=262144&chunk_size=262144"} {
+	for _, uri := range []string{
+		"gs://test-bucket?chunk_size=",
+		"gs://test-bucket?chunk_size=262144&chunk_size=262144",
+		"mem://#fragment",
+		"gs://test-bucket#fragment",
+		"gs://user@test-bucket",
+		"gs://test-bucket:123",
+	} {
 		if store, err := filestorage.New(ctx, uri); err == nil {
 			_ = store.Close()
 			t.Errorf("accepted %q", uri)
@@ -440,16 +465,25 @@ func TestInvalidDriverOptions(t *testing.T) {
 }
 
 func TestNewKeyTrimsSlashes(t *testing.T) {
-	key := filestorage.NewKey("/prefix//nested/")
-	if !strings.HasPrefix(key, "prefix/nested/") {
+	key := filestorage.NewKey("/hostfiles/")
+	if !strings.HasPrefix(key, "hostfiles/") {
 		t.Fatalf("key: %q", key)
 	}
 	if err := filestorage.ValidateKey(key); err != nil {
 		t.Fatal(err)
 	}
-	for _, prefix := range []string{"", "/", ".", "../escape"} {
+	for _, prefix := range []string{"", "/"} {
 		if key := filestorage.NewKey(prefix); filestorage.ValidateKey(key) != nil || strings.Contains(key, "/") {
 			t.Fatalf("key from %q: %q", prefix, key)
+		}
+	}
+	for _, prefix := range []string{".", "../escape", "uploads/../secrets", "prefix//nested"} {
+		key := filestorage.NewKey(prefix)
+		if !strings.HasPrefix(key, prefix+"/") {
+			t.Fatalf("rewrote prefix %q to %q", prefix, key)
+		}
+		if err := filestorage.ValidateKey(key); !errors.Is(err, filestorage.ErrInvalidKey) {
+			t.Fatalf("accepted key from %q: %v", prefix, err)
 		}
 	}
 }

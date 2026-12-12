@@ -99,6 +99,9 @@ func (s *Store) withinRoot(target string, allowRoot bool) bool {
 	return allowRoot || rel != "."
 }
 func (s *Store) NewWriter(ctx context.Context, key string) (filestorage.WriteCloser, error) {
+	if err := filestorage.ValidateKey(key); err != nil {
+		return nil, err
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -193,10 +196,13 @@ func (s *Store) NewReader(ctx context.Context, key string) (io.ReadCloser, error
 	}
 	dest, err := s.path(key, false)
 	if err != nil {
+		if errors.Is(err, syscall.ENOTDIR) {
+			return nil, filestorage.ErrNotFound
+		}
 		return nil, err
 	}
 	file, err := os.Open(dest)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return nil, filestorage.ErrNotFound
 	}
 	if err != nil {
@@ -219,10 +225,13 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 	}
 	dest, err := s.path(key, false)
 	if err != nil {
+		if errors.Is(err, syscall.ENOTDIR) {
+			return nil
+		}
 		return err
 	}
 	info, err := os.Lstat(dest)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return nil
 	}
 	if err != nil {
@@ -232,7 +241,7 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 		return nil
 	}
 	err = os.Remove(dest)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return nil
 	}
 	return err

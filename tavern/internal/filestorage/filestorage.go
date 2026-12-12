@@ -68,6 +68,9 @@ func New(ctx context.Context, uri string) (Store, error) {
 	if parsed.Scheme == "" {
 		return nil, fmt.Errorf("filestorage: missing scheme in uri %q", uri)
 	}
+	if parsed.Fragment != "" {
+		return nil, fmt.Errorf("filestorage: fragment in uri %q", uri)
+	}
 	mu.RLock()
 	driver, ok := drivers[parsed.Scheme]
 	mu.RUnlock()
@@ -90,8 +93,8 @@ func ValidateKey(key string) error {
 }
 
 func NewKey(prefix string) string {
-	prefix = path.Clean(strings.Trim(prefix, "/"))
-	if err := ValidateKey(prefix); err != nil {
+	prefix = strings.Trim(prefix, "/")
+	if prefix == "" {
 		return uuid.NewString()
 	}
 	return prefix + "/" + uuid.NewString()
