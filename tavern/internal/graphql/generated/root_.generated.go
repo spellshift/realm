@@ -6276,7 +6276,7 @@ type Asset implements Node {
   """
   A SHA1 digest of the content field
   """
-  hash: String!
+  hash: String
   tomes(
     """
     Returns the elements in the list that come after the specified cursor.
@@ -6493,6 +6493,8 @@ input AssetWhereInput {
   hashContains: String
   hashHasPrefix: String
   hashHasSuffix: String
+  hashIsNil: Boolean
+  hashNotNil: Boolean
   hashEqualFold: String
   hashContainsFold: String
   """

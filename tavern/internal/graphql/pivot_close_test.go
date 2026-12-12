@@ -20,6 +20,7 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/enttest"
 	"realm.pub/tavern/internal/ent/shellpivot"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/graphql"
 	tavernhttp "realm.pub/tavern/internal/http"
 	"realm.pub/tavern/internal/portals/mux"
@@ -34,12 +35,13 @@ func TestClosePivot(t *testing.T) {
 	defer graph.Close()
 
 	portalMux := mux.New()
-	git := tomes.NewGitImporter(graph)
+	store := mem.New()
+	git := tomes.NewGitImporter(graph, store)
 
 	srv := tavernhttp.NewServer(
 		tavernhttp.RouteMap{
 			"/graphql": handler.NewDefaultServer(
-				graphql.NewSchema(graph, git, graphql.WithPortalMux(portalMux)),
+				graphql.NewSchema(graph, git, graphql.WithPortalMux(portalMux), graphql.WithFileStorage(store)),
 			),
 		},
 		tavernhttp.WithAuthenticationBypass(graph),

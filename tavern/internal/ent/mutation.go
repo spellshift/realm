@@ -630,7 +630,7 @@ type AssetMutation struct {
 	size             *int
 	addsize          *int
 	hash             *string
-	content          *[]byte
+	storage_key      *string
 	clearedFields    map[string]struct{}
 	tomes            map[int]struct{}
 	removedtomes     map[int]struct{}
@@ -974,45 +974,58 @@ func (m *AssetMutation) OldHash(ctx context.Context) (v string, err error) {
 	return oldValue.Hash, nil
 }
 
+// ClearHash clears the value of the "hash" field.
+func (m *AssetMutation) ClearHash() {
+	m.hash = nil
+	m.clearedFields[asset.FieldHash] = struct{}{}
+}
+
+// HashCleared returns if the "hash" field was cleared in this mutation.
+func (m *AssetMutation) HashCleared() bool {
+	_, ok := m.clearedFields[asset.FieldHash]
+	return ok
+}
+
 // ResetHash resets all changes to the "hash" field.
 func (m *AssetMutation) ResetHash() {
 	m.hash = nil
+	delete(m.clearedFields, asset.FieldHash)
 }
 
-// SetContent sets the "content" field.
-func (m *AssetMutation) SetContent(b []byte) {
-	m.content = &b
+// SetStorageKey sets the "storage_key" field.
+func (m *AssetMutation) SetStorageKey(s string) {
+	m.storage_key = &s
 }
 
-// Content returns the value of the "content" field in the mutation.
-func (m *AssetMutation) Content() (r []byte, exists bool) {
-	v := m.content
+// StorageKey returns the value of the "storage_key" field in the mutation.
+func (m *AssetMutation) StorageKey() (r string, exists bool) {
+	v := m.storage_key
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldContent returns the old "content" field's value of the Asset entity.
+// OldStorageKey returns the old "storage_key" field's value of the Asset entity.
 // If the Asset object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *AssetMutation) OldContent(ctx context.Context) (v []byte, err error) {
+func (m *AssetMutation) OldStorageKey(ctx context.Context) (v string, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldContent is only allowed on UpdateOne operations")
+		return v, errors.New("OldStorageKey is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldContent requires an ID field in the mutation")
+		return v, errors.New("OldStorageKey requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldContent: %w", err)
+		return v, fmt.Errorf("querying old value for OldStorageKey: %w", err)
 	}
-	return oldValue.Content, nil
+	return oldValue.StorageKey, nil
 }
 
-// ResetContent resets all changes to the "content" field.
-func (m *AssetMutation) ResetContent() {
-	m.content = nil
+// ResetStorageKey resets all changes to the "storage_key" field.
+func (m *AssetMutation) ResetStorageKey() {
+	m.storage_key = nil
 }
 
 // AddTomeIDs adds the "tomes" edge to the Tome entity by ids.
@@ -1215,8 +1228,8 @@ func (m *AssetMutation) Fields() []string {
 	if m.hash != nil {
 		fields = append(fields, asset.FieldHash)
 	}
-	if m.content != nil {
-		fields = append(fields, asset.FieldContent)
+	if m.storage_key != nil {
+		fields = append(fields, asset.FieldStorageKey)
 	}
 	return fields
 }
@@ -1238,8 +1251,8 @@ func (m *AssetMutation) Field(name string) (ent.Value, bool) {
 		return m.Size()
 	case asset.FieldHash:
 		return m.Hash()
-	case asset.FieldContent:
-		return m.Content()
+	case asset.FieldStorageKey:
+		return m.StorageKey()
 	}
 	return nil, false
 }
@@ -1261,8 +1274,8 @@ func (m *AssetMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldSize(ctx)
 	case asset.FieldHash:
 		return m.OldHash(ctx)
-	case asset.FieldContent:
-		return m.OldContent(ctx)
+	case asset.FieldStorageKey:
+		return m.OldStorageKey(ctx)
 	}
 	return nil, fmt.Errorf("unknown Asset field %s", name)
 }
@@ -1314,12 +1327,12 @@ func (m *AssetMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetHash(v)
 		return nil
-	case asset.FieldContent:
-		v, ok := value.([]byte)
+	case asset.FieldStorageKey:
+		v, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetContent(v)
+		m.SetStorageKey(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Asset field %s", name)
@@ -1365,7 +1378,11 @@ func (m *AssetMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *AssetMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(asset.FieldHash) {
+		fields = append(fields, asset.FieldHash)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -1378,6 +1395,11 @@ func (m *AssetMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *AssetMutation) ClearField(name string) error {
+	switch name {
+	case asset.FieldHash:
+		m.ClearHash()
+		return nil
+	}
 	return fmt.Errorf("unknown Asset nullable field %s", name)
 }
 
@@ -1403,8 +1425,8 @@ func (m *AssetMutation) ResetField(name string) error {
 	case asset.FieldHash:
 		m.ResetHash()
 		return nil
-	case asset.FieldContent:
-		m.ResetContent()
+	case asset.FieldStorageKey:
+		m.ResetStorageKey()
 		return nil
 	}
 	return fmt.Errorf("unknown Asset field %s", name)

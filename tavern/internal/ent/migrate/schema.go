@@ -30,8 +30,8 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"FINISHED", "IN_PROGRESS", "ERROR"}, Default: "FINISHED"},
 		{Name: "name", Type: field.TypeString, Unique: true},
 		{Name: "size", Type: field.TypeInt, Default: 0},
-		{Name: "hash", Type: field.TypeString, Size: 100},
-		{Name: "content", Type: field.TypeBytes, SchemaType: map[string]string{"mysql": "LONGBLOB"}},
+		{Name: "hash", Type: field.TypeString, Nullable: true, Size: 100, Default: ""},
+		{Name: "storage_key", Type: field.TypeString, Unique: true, Size: 255},
 		{Name: "asset_creator", Type: field.TypeInt, Nullable: true},
 	}
 	// AssetsTable holds the schema information for the "assets" table.

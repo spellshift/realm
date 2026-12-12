@@ -66,8 +66,6 @@ func init() {
 	// adventure.NameValidator is a validator for the "name" field. It is called by the builders before save.
 	adventure.NameValidator = adventureDescName.Validators[0].(func(string) error)
 	assetMixin := schema.Asset{}.Mixin()
-	assetHooks := schema.Asset{}.Hooks()
-	asset.Hooks[0] = assetHooks[0]
 	assetMixinFields0 := assetMixin[0].Fields()
 	_ = assetMixinFields0
 	assetFields := schema.Asset{}.Fields()
@@ -94,8 +92,30 @@ func init() {
 	asset.SizeValidator = assetDescSize.Validators[0].(func(int) error)
 	// assetDescHash is the schema descriptor for hash field.
 	assetDescHash := assetFields[3].Descriptor()
+	// asset.DefaultHash holds the default value on creation for the hash field.
+	asset.DefaultHash = assetDescHash.Default.(string)
 	// asset.HashValidator is a validator for the "hash" field. It is called by the builders before save.
 	asset.HashValidator = assetDescHash.Validators[0].(func(string) error)
+	// assetDescStorageKey is the schema descriptor for storage_key field.
+	assetDescStorageKey := assetFields[4].Descriptor()
+	// asset.DefaultStorageKey holds the default value on creation for the storage_key field.
+	asset.DefaultStorageKey = assetDescStorageKey.Default.(func() string)
+	// asset.StorageKeyValidator is a validator for the "storage_key" field. It is called by the builders before save.
+	asset.StorageKeyValidator = func() func(string) error {
+		validators := assetDescStorageKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(storage_key string) error {
+			for _, fn := range fns {
+				if err := fn(storage_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	beaconMixin := schema.Beacon{}.Mixin()
 	beaconMixinFields0 := beaconMixin[0].Fields()
 	_ = beaconMixinFields0

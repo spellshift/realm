@@ -23,6 +23,7 @@ import (
 	"realm.pub/tavern/internal/builder/executor"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage/mem"
 )
 
 func TestExecutorIntegration_ClaimAndExecuteWithMock(t *testing.T) {
@@ -73,7 +74,7 @@ func TestExecutorIntegration_ClaimAndExecuteWithMock(t *testing.T) {
 			builder.NewMTLSStreamAuthInterceptor(caCert, graph),
 		),
 	)
-	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=")
+	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=", builder.WithFileStorage(mem.New()))
 	builderpb.RegisterBuilderServer(grpcSrv, builderSrv)
 
 	go func() {
@@ -196,7 +197,7 @@ func TestExecutorIntegration_ClaimAndExecuteWithMockError(t *testing.T) {
 			builder.NewMTLSStreamAuthInterceptor(caCert, graph),
 		),
 	)
-	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=")
+	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=", builder.WithFileStorage(mem.New()))
 	builderpb.RegisterBuilderServer(grpcSrv, builderSrv)
 
 	go func() {
@@ -326,7 +327,7 @@ func TestExecutorIntegration_StreamBuildOutput(t *testing.T) {
 			builder.NewMTLSStreamAuthInterceptor(caCert, graph),
 		),
 	)
-	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=")
+	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=", builder.WithFileStorage(mem.New()))
 	builderpb.RegisterBuilderServer(grpcSrv, builderSrv)
 
 	go func() {
@@ -417,7 +418,7 @@ func TestExecutorIntegration_StreamBuildOutputWithError(t *testing.T) {
 		SetBuildImage("golang:1.21").
 		SetDescription("The default profile4").
 		SaveX(ctx)
-	placeholder := graph.Asset.Create().SetName("build/linux/bin/failing-build").SetContent([]byte{}).SetStatus("IN_PROGRESS").SaveX(ctx)
+	placeholder := graph.Asset.Create().SetName("build/linux/bin/failing-build").SetStatus("IN_PROGRESS").SaveX(ctx)
 
 	bt := graph.BuildTask.Create().
 		SetTargetOs(c2pb.Host_PLATFORM_LINUX).
@@ -438,7 +439,7 @@ func TestExecutorIntegration_StreamBuildOutputWithError(t *testing.T) {
 			builder.NewMTLSStreamAuthInterceptor(caCert, graph),
 		),
 	)
-	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=")
+	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=", builder.WithFileStorage(mem.New()))
 	builderpb.RegisterBuilderServer(grpcSrv, builderSrv)
 
 	go func() {
@@ -547,7 +548,8 @@ func TestExecutorIntegration_UploadBuildArtifact(t *testing.T) {
 			builder.NewMTLSStreamAuthInterceptor(caCert, graph),
 		),
 	)
-	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=")
+	store := mem.New()
+	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=", builder.WithFileStorage(store))
 	builderpb.RegisterBuilderServer(grpcSrv, builderSrv)
 
 	go func() {
@@ -628,7 +630,7 @@ func TestExecutorIntegration_UploadBuildArtifact(t *testing.T) {
 	asset, err := graph.Asset.Get(ctx, int(artifactResp.AssetId))
 	require.NoError(t, err)
 	assert.Contains(t, asset.Name, "build/linux/bin/imix-")
-	assert.Equal(t, artifactData, asset.Content)
+	assert.Equal(t, artifactData, readTestAsset(t, store, asset.StorageKey))
 	assert.Equal(t, len(artifactData), asset.Size)
 	assert.Equal(t, "FINISHED", string(asset.Status))
 	legacyAssetCount := graph.Asset.Query().CountX(ctx)
@@ -639,12 +641,13 @@ func TestExecutorIntegration_UploadBuildArtifact(t *testing.T) {
 	assert.Equal(t, codes.FailedPrecondition, status.Code(err))
 	assert.Equal(t, legacyAssetCount, graph.Asset.Query().CountX(ctx))
 	legacyAfter := graph.Asset.GetX(ctx, asset.ID)
-	assert.Equal(t, asset.Content, legacyAfter.Content)
+	assert.Equal(t, asset.StorageKey, legacyAfter.StorageKey)
+	assert.Equal(t, artifactData, readTestAsset(t, store, legacyAfter.StorageKey))
 	assert.Equal(t, asset.Status, legacyAfter.Status)
 	assert.Equal(t, asset.Hash, legacyAfter.Hash)
 	assert.Equal(t, asset.LastModifiedAt, legacyAfter.LastModifiedAt)
 
-	placeholder := graph.Asset.Create().SetName("build/linux/bin/pending-build").SetContent([]byte{}).SetStatus("IN_PROGRESS").SaveX(ctx)
+	placeholder := graph.Asset.Create().SetName("build/linux/bin/pending-build").SetStatus("IN_PROGRESS").SaveX(ctx)
 	pendingTask := graph.BuildTask.Create().
 		SetTargetOs(c2pb.Host_PLATFORM_LINUX).
 		SetTargetFormat(builderpb.TargetFormat_TARGET_FORMAT_BIN).
@@ -670,14 +673,15 @@ func TestExecutorIntegration_UploadBuildArtifact(t *testing.T) {
 	assert.Equal(t, int64(placeholder.ID), artifactResp.AssetId)
 	finishedAsset := graph.Asset.GetX(ctx, placeholder.ID)
 	assert.Equal(t, "FINISHED", string(finishedAsset.Status))
-	assert.Equal(t, artifactData, finishedAsset.Content)
+	assert.Equal(t, artifactData, readTestAsset(t, store, finishedAsset.StorageKey))
 	repeated, err = uploadAgain(int64(pendingTask.ID), artifactData)
 	require.NoError(t, err)
 	assert.Equal(t, int64(placeholder.ID), repeated.AssetId)
 	_, err = uploadAgain(int64(pendingTask.ID), []byte("different binary"))
 	assert.Equal(t, codes.FailedPrecondition, status.Code(err))
 	placeholderAfter := graph.Asset.GetX(ctx, placeholder.ID)
-	assert.Equal(t, finishedAsset.Content, placeholderAfter.Content)
+	assert.Equal(t, finishedAsset.StorageKey, placeholderAfter.StorageKey)
+	assert.Equal(t, artifactData, readTestAsset(t, store, placeholderAfter.StorageKey))
 	assert.Equal(t, finishedAsset.Status, placeholderAfter.Status)
 	assert.Equal(t, finishedAsset.Hash, placeholderAfter.Hash)
 	assert.Equal(t, finishedAsset.LastModifiedAt, placeholderAfter.LastModifiedAt)
@@ -733,7 +737,8 @@ func TestExecutorIntegration_ClaimAndExecuteWithLocalExecutor(t *testing.T) {
 			builder.NewMTLSStreamAuthInterceptor(caCert, graph),
 		),
 	)
-	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=")
+	localStore := mem.New()
+	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=", builder.WithFileStorage(localStore))
 	builderpb.RegisterBuilderServer(grpcSrv, builderSrv)
 
 	go func() {
@@ -849,7 +854,7 @@ func TestExecutorIntegration_ClaimAndExecuteWithLocalExecutor(t *testing.T) {
 	asset, err := graph.Asset.Get(ctx, int(artifactResp.AssetId))
 	require.NoError(t, err)
 	assert.Contains(t, asset.Name, "build/linux/bin/imix-local-e2e-profile-")
-	assert.Equal(t, buildResult.Artifact, asset.Content)
+	assert.Equal(t, buildResult.Artifact, readTestAsset(t, localStore, asset.StorageKey))
 
 	// Verify build task in DB
 	bt, err := graph.BuildTask.Get(ctx, int(task.Id))
@@ -892,7 +897,7 @@ func TestExecutorIntegration_StreamReconnectAndFailureReporting(t *testing.T) {
 		grpc.ChainUnaryInterceptor(builder.NewMTLSAuthInterceptor(caCert, graph)),
 		grpc.ChainStreamInterceptor(builder.NewMTLSStreamAuthInterceptor(caCert, graph)),
 	)
-	builderpb.RegisterBuilderServer(grpcSrv, builder.New(graph, "dGVzdC1wdWJrZXk="))
+	builderpb.RegisterBuilderServer(grpcSrv, builder.New(graph, "dGVzdC1wdWJrZXk=", builder.WithFileStorage(mem.New())))
 	go func() {
 		if err := grpcSrv.Serve(lis); err != nil {
 			t.Logf("gRPC server exited: %v", err)
@@ -954,7 +959,6 @@ func TestExecutorIntegration_StreamReconnectAndFailureReporting(t *testing.T) {
 	// 2. Mid-build stream drop followed by error report marks task failed and placeholder asset ERROR.
 	placeholder := graph.Asset.Create().
 		SetName("build/linux/bin/imix-failed-stream").
-		SetContent([]byte{}).
 		SetStatus("IN_PROGRESS").
 		SaveX(ctx)
 	btFail := graph.BuildTask.Create().

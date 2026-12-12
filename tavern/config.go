@@ -441,9 +441,9 @@ func (cfg *Config) NewShellMuxes(ctx context.Context) (wsMux *stream.Mux, grpcMu
 }
 
 // NewGitImporter configures and returns a new RepoImporter using git.
-func (cfg *Config) NewGitImporter(client *ent.Client) *tomes.GitImporter {
+func (cfg *Config) NewGitImporter(client *ent.Client, store filestorage.Store) *tomes.GitImporter {
 	var options []tomes.GitImportOption
-	return tomes.NewGitImporter(client, options...)
+	return tomes.NewGitImporter(client, store, options...)
 }
 
 // IsDefaultTomeImportEnabled returns true default tomes should be imported.

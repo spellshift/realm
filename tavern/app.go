@@ -402,14 +402,26 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		return nil, fmt.Errorf("failed to seed builder enrollment tokens: %w", err)
 	}
 
+	fileStore, fileStoreOwned, err := cfg.NewFileStorage(ctx)
+	if err != nil {
+		client.Close()
+		return nil, fmt.Errorf("failed to initialize file storage: %w", err)
+	}
+	closeFileStore := fileStoreOwned
+	defer func() {
+		if closeFileStore {
+			_ = fileStore.Close()
+		}
+	}()
+
 	// Load Default Tomes
 	// Load Tools
-	if err := tools.UploadTools(ctx, client, tools.FileSystem); err != nil {
+	if err := tools.UploadTools(ctx, client, tools.FileSystem, fileStore); err != nil {
 		startupLog.ErrorContext(ctx, "failed to upload tools", "error", err)
 	}
 
 	if cfg.IsDefaultTomeImportEnabled() {
-		if err := tomes.UploadTomes(ctx, client, tomes.FileSystem); err != nil {
+		if err := tomes.UploadTomes(ctx, client, tomes.FileSystem, fileStore); err != nil {
 			startupLog.ErrorContext(ctx, "failed to upload default tomes", "error", err)
 		}
 	}
@@ -420,7 +432,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	}
 
 	// Initialize Git Tome Importer
-	git := cfg.NewGitImporter(client)
+	git := cfg.NewGitImporter(client, fileStore)
 
 	// Initialize Builder CA
 	builderCACert, builderCAKey, err := getBuilderCA()
@@ -444,18 +456,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	} else {
 		withAuthentication = tavernhttp.WithAuthenticationBypass(client)
 	}
-
-	fileStore, fileStoreOwned, err := cfg.NewFileStorage(ctx)
-	if err != nil {
-		client.Close()
-		return nil, fmt.Errorf("failed to initialize file storage: %w", err)
-	}
-	closeFileStore := fileStoreOwned
-	defer func() {
-		if closeFileStore {
-			_ = fileStore.Close()
-		}
-	}()
 
 	// Initialize Test Data
 	if cfg.IsTestDataEnabled() {
@@ -619,12 +619,12 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			Handler: newPortalGRPCHandler(client, portalMux),
 		},
 		"/builder.Builder/": tavernhttp.Endpoint{
-			Handler:              newBuilderGRPCHandler(client, builderCACert, serverPubkeyB64),
+			Handler:              newBuilderGRPCHandler(client, builderCACert, serverPubkeyB64, builder.WithFileStorage(fileStore)),
 			AllowUnauthenticated: true,
 			AllowUnactivated:     true,
 		},
 		"/cdn/": tavernhttp.Endpoint{
-			Handler:              cdn.NewLinkDownloadHandler(client, "/cdn/"),
+			Handler:              cdn.NewLinkDownloadHandler(client, fileStore, "/cdn/"),
 			AllowUnauthenticated: true,
 			AllowUnactivated:     true,
 		},
@@ -641,10 +641,10 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			Handler: cdn.NewScreenshotThumbnailDownloadHandler(client, fileStore, "/cdn/screenshots/thumbnail/"),
 		},
 		"/assets/download/": tavernhttp.Endpoint{
-			Handler: cdn.NewDownloadHandler(client, "/assets/download/"),
+			Handler: cdn.NewDownloadHandler(client, fileStore, "/assets/download/"),
 		},
 		"/cdn/upload": tavernhttp.Endpoint{
-			Handler: cdn.NewUploadHandler(client),
+			Handler: cdn.NewUploadHandler(client, fileStore),
 		},
 		"/shell/ws": tavernhttp.Endpoint{
 			Handler: tavernshell.NewHandler(client, portalMux),
@@ -955,8 +955,8 @@ func newPortalGRPCHandler(graph *ent.Client, portalMux *mux.Mux) http.Handler {
 	})
 }
 
-func newBuilderGRPCHandler(client *ent.Client, caCert *x509.Certificate, serverPubkey string) http.Handler {
-	builderSrv := builder.New(client, serverPubkey)
+func newBuilderGRPCHandler(client *ent.Client, caCert *x509.Certificate, serverPubkey string, opts ...builder.Option) http.Handler {
+	builderSrv := builder.New(client, serverPubkey, opts...)
 	grpcSrv := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(
 			grpcWithUnaryLogging,

@@ -1,7 +1,9 @@
 package cdn
 
 import (
+	"context"
 	"crypto/md5"
+	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -9,11 +11,13 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"realm.pub/tavern/internal/auth"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/asset"
-	"realm.pub/tavern/internal/errors"
+	appErrors "realm.pub/tavern/internal/errors"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -23,8 +27,11 @@ const DefaultMaxUploadSize = 512 * 1024 * 1024 // 512MB
 const MaxMemory = 64 * 1024 * 1024 // 64MB
 
 // NewUploadHandler returns an HTTP handler responsible for uploading an asset to the CDN.
-func NewUploadHandler(graph *ent.Client) http.Handler {
-	return errors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
+	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+		if store == nil {
+			return errFileStorageUnavailable
+		}
 		ctx := cdnAuditCtx(req)
 
 		// 1. Parse the multipart form using a smaller memory footprint
@@ -34,7 +41,7 @@ func NewUploadHandler(graph *ent.Client) http.Handler {
 
 		assetName := req.PostFormValue("fileName")
 		if assetName == "" {
-			return ErrInvalidFileName // Assuming this is defined elsewhere
+			return ErrInvalidFileName
 		}
 
 		// 2. Extract chunk metadata
@@ -47,7 +54,7 @@ func NewUploadHandler(graph *ent.Client) http.Handler {
 		// 3. Get the Asset content chunk
 		file, _, err := req.FormFile("fileContent")
 		if err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalidFileContent, err) // Assuming ErrInvalidFileContent is defined
+			return fmt.Errorf("%w: %v", ErrInvalidFileContent, err)
 		}
 		defer file.Close()
 
@@ -94,39 +101,92 @@ func NewUploadHandler(graph *ent.Client) http.Handler {
 			return nil
 		}
 
-		// 6. If it IS the last chunk, process the complete file
-		assetContent, err := os.ReadFile(tempFilePath)
-		if err != nil {
-			uploadLog.ErrorContext(ctx, "failed to read assembled upload file", "asset_name", assetName, "error", err)
-			return fmt.Errorf("failed to read complete file: %v", err)
-		}
-
-		// Clean up the temp file now that we have it in memory
+		// 6. On the final chunk, stream the assembled temp file into file storage.
 		defer os.Remove(tempFilePath)
 
-		// Check if it has already been uploaded
-		assetQuery := graph.Asset.Query().Where(asset.Name(assetName))
-		exists := assetQuery.Clone().ExistX(ctx)
+		assembledFile, err := os.Open(tempFilePath)
+		if err != nil {
+			uploadLog.ErrorContext(ctx, "failed to open assembled upload file", "asset_name", assetName, "error", err)
+			return fmt.Errorf("failed to open complete file: %w", err)
+		}
+		defer assembledFile.Close()
 
-		// Create or Update the asset in the database
+		newKey := filestorage.NewKey("assets")
+		writer, err := store.NewWriter(ctx, newKey)
+		if err != nil {
+			uploadLog.ErrorContext(ctx, "failed to open file storage writer", "asset_name", assetName, "error", err)
+			return fmt.Errorf("failed to open file storage: %w", err)
+		}
+		writerClosed := false
+		defer func() {
+			if !writerClosed {
+				_ = writer.Abort()
+			}
+		}()
+
+		hasher := sha1.New()
+		written, err := io.Copy(io.MultiWriter(writer, hasher), assembledFile)
+		if err != nil {
+			uploadLog.ErrorContext(ctx, "failed to stream upload to file storage", "asset_name", assetName, "error", err)
+			return fmt.Errorf("failed to store file content: %w", err)
+		}
+		if err := writer.Close(); err != nil {
+			uploadLog.ErrorContext(ctx, "failed to close file storage writer", "asset_name", assetName, "error", err)
+			return fmt.Errorf("failed to finalize file storage: %w", err)
+		}
+		writerClosed = true
+		hashHex := hex.EncodeToString(hasher.Sum(nil))
+
+		deleteKey := func(key string, msg string) {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if delErr := store.Delete(cleanupCtx, key); delErr != nil {
+				uploadLog.WarnContext(ctx, msg, "asset_name", assetName, "storage_key", key, "error", delErr)
+			}
+		}
+
+		existing, err := graph.Asset.Query().Where(asset.Name(assetName)).Only(ctx)
+		if err != nil && !ent.IsNotFound(err) {
+			deleteKey(newKey, "failed to delete orphaned upload object")
+			return fmt.Errorf("failed to query existing asset: %w", err)
+		}
+
+		overwritten := existing != nil
 		var savedAsset *ent.Asset
-		if exists {
-			assetID := assetQuery.OnlyIDX(ctx)
-			savedAsset = graph.Asset.UpdateOneID(assetID).
-				SetContent(assetContent).
+		if overwritten {
+			oldKey := existing.StorageKey
+			savedAsset, err = graph.Asset.UpdateOneID(existing.ID).
+				SetStorageKey(newKey).
+				SetSize(int(written)).
+				SetHash(hashHex).
+				SetStatus(asset.StatusFINISHED).
 				SetNillableCreatorID(creatorID).
-				SaveX(ctx)
+				Save(ctx)
+			if err != nil {
+				deleteKey(newKey, "failed to delete orphaned upload object")
+				return fmt.Errorf("failed to update asset: %w", err)
+			}
+			if oldKey != "" && oldKey != newKey {
+				deleteKey(oldKey, "failed to delete replaced asset object")
+			}
 		} else {
-			savedAsset = graph.Asset.Create().
+			savedAsset, err = graph.Asset.Create().
 				SetName(assetName).
-				SetContent(assetContent).
+				SetStorageKey(newKey).
+				SetSize(int(written)).
+				SetHash(hashHex).
+				SetStatus(asset.StatusFINISHED).
 				SetNillableCreatorID(creatorID).
-				SaveX(ctx)
+				Save(ctx)
+			if err != nil {
+				deleteKey(newKey, "failed to delete orphaned upload object")
+				return fmt.Errorf("failed to create asset: %w", err)
+			}
 		}
 
 		auditAttrs := append(
 			logging.AssetAttrs(savedAsset.ID, savedAsset.Name, savedAsset.Hash, savedAsset.Size),
-			"overwritten", exists,
+			"overwritten", overwritten,
 		)
 		logging.Audit(ctx, "cdn", "cdn.asset_uploaded", "asset uploaded to CDN", auditAttrs...)
 

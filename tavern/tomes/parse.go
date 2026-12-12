@@ -2,15 +2,20 @@ package tomes
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"time"
 
 	"gopkg.in/yaml.v3"
 	"realm.pub/tavern/internal/ent"
+	"realm.pub/tavern/internal/ent/asset"
 	"realm.pub/tavern/internal/ent/tome"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -80,7 +85,11 @@ func (meta MetadataDefinition) Validate() error {
 // "metadata.yml" and "main.eldritch" files. You may use the tomes.FileSystem to include the
 // default tomes specified here. A tome that fails to load is rolled back and reported in the
 // returned error, but does not prevent the remaining tomes from being loaded.
-func UploadTomes(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS) error {
+func UploadTomes(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS, store filestorage.Store) error {
+	if store == nil {
+		return fmt.Errorf("file storage is not configured")
+	}
+
 	entries, err := fileSystem.ReadDir(".")
 	if err != nil {
 		return fmt.Errorf("failed to read filesystem: %w", err)
@@ -107,7 +116,7 @@ func UploadTomes(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS
 			continue
 		}
 
-		if err := uploadTome(ctx, graph, fileSystem, entry.Name()); err != nil {
+		if err := uploadTome(ctx, graph, fileSystem, store, entry.Name()); err != nil {
 			// Skip this tome (already rolled back) but keep uploading the rest.
 			tomeErrs = append(tomeErrs, err)
 			continue
@@ -125,13 +134,15 @@ func UploadTomes(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS
 
 // uploadTome loads a single tome directory within its own transaction. On any failure the
 // transaction is rolled back so that no partial rows (such as assets) are left behind.
-func uploadTome(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS, dirName string) (err error) {
+func uploadTome(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS, store filestorage.Store, dirName string) (err error) {
 	tx, err := graph.Tx(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
+	var writtenKeys []string
 	defer func() {
 		if err != nil {
+			deleteStoredKeys(ctx, store, writtenKeys)
 			err = rollback(tx, err)
 		}
 	}()
@@ -173,9 +184,18 @@ func uploadTome(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS,
 		}
 
 		// Upload other assets
+		key, hashHex, err := writeAssetToStore(ctx, store, content)
+		if err != nil {
+			return fmt.Errorf("failed to store tome asset %q: %w", path, err)
+		}
+		writtenKeys = append(writtenKeys, key)
+
 		a, err := tx.Asset.Create().
 			SetName(path).
-			SetContent(content).
+			SetStorageKey(key).
+			SetSize(len(content)).
+			SetHash(hashHex).
+			SetStatus(asset.StatusFINISHED).
 			Save(ctx)
 		if err != nil {
 			return fmt.Errorf("failed to upload tome asset %q: %w", path, err)
@@ -214,6 +234,42 @@ func uploadTome(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS,
 
 	log.DebugContext(ctx, "uploaded embedded tome", "tome_name", metadata.Name, "assets", len(tomeAssets))
 	return nil
+}
+
+func writeAssetToStore(ctx context.Context, store filestorage.Store, content []byte) (string, string, error) {
+	key := filestorage.NewKey("assets")
+	writer, err := store.NewWriter(ctx, key)
+	if err != nil {
+		return "", "", err
+	}
+	closed := false
+	defer func() {
+		if !closed {
+			_ = writer.Abort()
+		}
+	}()
+	if _, err := writer.Write(content); err != nil {
+		return "", "", err
+	}
+	if err := writer.Close(); err != nil {
+		return "", "", err
+	}
+	closed = true
+	digest := sha1.Sum(content)
+	return key, hex.EncodeToString(digest[:]), nil
+}
+
+func deleteStoredKeys(ctx context.Context, store filestorage.Store, keys []string) {
+	if store == nil {
+		return
+	}
+	for _, key := range keys {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		if err := store.Delete(cleanupCtx, key); err != nil {
+			log.WarnContext(ctx, "failed to delete tome storage object", "storage_key", key, "error", err)
+		}
+		cancel()
+	}
 }
 
 func rollback(tx *ent.Tx, err error) error {

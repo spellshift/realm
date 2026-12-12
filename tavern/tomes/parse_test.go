@@ -3,6 +3,7 @@ package tomes_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"realm.pub/tavern/internal/ent/enttest"
 	"realm.pub/tavern/internal/ent/tome"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/tomes"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -22,8 +24,10 @@ func TestUploadTomes(t *testing.T) {
 	graph := enttest.OpenTempDB(t)
 	defer graph.Close()
 
+	store := mem.New()
+
 	// Assert our example tome is there
-	require.NoError(t, tomes.UploadTomes(ctx, graph, tomes.FileSystem))
+	require.NoError(t, tomes.UploadTomes(ctx, graph, tomes.FileSystem, store))
 	testTome := graph.Tome.Query().
 		Where(tome.NameContains("Example")).
 		OnlyX(ctx)
@@ -35,7 +39,12 @@ func TestUploadTomes(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Len(t, testTomeAssets, 1)
 	assert.Equal(t, "example/linux/test-file", testTomeAssets[0].Name)
-	assert.Equal(t, []byte("This file exists"), testTomeAssets[0].Content)
+	rc, err := store.NewReader(ctx, testTomeAssets[0].StorageKey)
+	require.NoError(t, err)
+	defer rc.Close()
+	data, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("This file exists"), data)
 
 	// Assert our Shell Aliases RC tome is uploaded with the SHELL_RC tactic
 	rcTome := graph.Tome.Query().
@@ -72,7 +81,7 @@ func TestUploadTomes_InvalidTomeDoesNotSkipOthers(t *testing.T) {
 	}
 
 	// The invalid tome should be reported as an error.
-	assert.Error(t, tomes.UploadTomes(ctx, graph, fsys))
+	assert.Error(t, tomes.UploadTomes(ctx, graph, fsys, mem.New()))
 
 	// The valid tome must still be loaded despite the earlier invalid one.
 	loaded, err := graph.Tome.Query().Where(tome.Name("Good Tome")).Exist(ctx)

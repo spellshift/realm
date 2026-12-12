@@ -13,6 +13,7 @@ import (
 	"realm.pub/tavern/internal/builder/builderpb"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent"
+	"realm.pub/tavern/internal/filestorage"
 )
 
 // NewProfileSnapshot builds a BuildProfileSnapshot from profile's current field
@@ -38,7 +39,7 @@ func NewProfileSnapshot(profile *ent.BuildProfile) *builderpb.BuildProfileSnapsh
 // resulting tar.gz bundle. snapshot is populated by the caller beforehand
 // (see NewProfileSnapshot) with whatever field values it should record,
 // task-level overrides included. Call inside the task creation transaction.
-func SnapshotProfile(ctx context.Context, graph *ent.Client, snapshot *builderpb.BuildProfileSnapshot, tomes []builderpb.BuildProfileTome) ([]byte, error) {
+func SnapshotProfile(ctx context.Context, graph *ent.Client, store filestorage.Store, snapshot *builderpb.BuildProfileSnapshot, tomes []builderpb.BuildProfileTome) ([]byte, error) {
 	snapshot.Tomes = make([]builderpb.BuildTomeSnapshot, 0, len(tomes))
 	if len(tomes) == 0 {
 		return nil, nil
@@ -55,7 +56,7 @@ func SnapshotProfile(ctx context.Context, graph *ent.Client, snapshot *builderpb
 		if err != nil {
 			return nil, fmt.Errorf("snapshot tome %d: %w", config.TomeID, err)
 		}
-		data, err := PackageTomeEntity(ctx, tome)
+		data, err := PackageTomeEntity(ctx, tome, store)
 		if err != nil {
 			return nil, err
 		}
@@ -73,9 +74,10 @@ func SnapshotProfile(ctx context.Context, graph *ent.Client, snapshot *builderpb
 	return buf.Bytes(), nil
 }
 
-// FrozenTome returns a packaged tome from a task's saved input bundle.
-func FrozenTome(bundle []byte, tomeID int) ([]byte, error) {
-	archive := tar.NewReader(bytes.NewReader(bundle))
+// OpenFrozenTome locates a packaged tome entry within a task's saved input
+// bundle stream and returns a reader positioned at that entry's bytes.
+func OpenFrozenTome(r io.Reader, tomeID int) (io.Reader, error) {
+	archive := tar.NewReader(r)
 	name := fmt.Sprintf("%d.tar.gz", tomeID)
 	for {
 		header, err := archive.Next()
@@ -86,9 +88,18 @@ func FrozenTome(bundle []byte, tomeID int) ([]byte, error) {
 			return nil, err
 		}
 		if header.Name == name {
-			return io.ReadAll(archive)
+			return archive, nil
 		}
 	}
+}
+
+// FrozenTome returns a packaged tome from a task's saved input bundle.
+func FrozenTome(bundle []byte, tomeID int) ([]byte, error) {
+	tomeReader, err := OpenFrozenTome(bytes.NewReader(bundle), tomeID)
+	if err != nil {
+		return nil, err
+	}
+	return io.ReadAll(tomeReader)
 }
 
 // ResolveBuildRecipe renders a profile's setup, build, and artifact paths.

@@ -10,6 +10,7 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/asset"
 	appErrors "realm.pub/tavern/internal/errors"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -50,8 +51,11 @@ func serveChunkedContent(w http.ResponseWriter, content []byte, modTime time.Tim
 }
 
 // NewDownloadHandler returns an HTTP handler responsible for downloading a asset from the CDN.
-func NewDownloadHandler(graph *ent.Client, prefix string) http.Handler {
+func NewDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
 	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+		if store == nil {
+			return errFileStorageUnavailable
+		}
 		ctx := cdnAuditCtx(req)
 
 		// Get the Asset name from the request URI
@@ -83,12 +87,23 @@ func NewDownloadHandler(graph *ent.Client, prefix string) http.Handler {
 			return ErrFileNotFound
 		}
 
+		rc, err := store.NewReader(ctx, a.StorageKey)
+		if errors.Is(err, filestorage.ErrNotFound) {
+			return ErrFileNotFound
+		}
+		if err != nil {
+			return err
+		}
+		defer rc.Close()
+
 		// Set Etag to hash of asset
 		w.Header().Set(HeaderEtag, a.Hash)
 
 		// Set Content-Type and serve content in chunks
 		w.Header().Set("Content-Type", "application/octet-stream")
-		serveChunkedContent(w, a.Content, a.LastModifiedAt)
+		if err := serveChunkedReader(w, rc, a.LastModifiedAt); err != nil {
+			return err
+		}
 
 		logging.Audit(ctx, "cdn", "cdn.asset_downloaded", "asset downloaded from CDN",
 			logging.AssetAttrs(a.ID, a.Name, a.Hash, a.Size)...,

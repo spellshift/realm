@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/graphql"
 	tavernhttp "realm.pub/tavern/internal/http"
 	"realm.pub/tavern/tomes"
@@ -23,10 +24,11 @@ func TestCreateBuildTask(t *testing.T) {
 	graph := enttest.OpenTempDB(t)
 	defer graph.Close()
 
-	git := tomes.NewGitImporter(graph)
+	store := mem.New()
+	git := tomes.NewGitImporter(graph, store)
 	srv := tavernhttp.NewServer(
 		tavernhttp.RouteMap{
-			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git)),
+			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithFileStorage(store))),
 		},
 		tavernhttp.WithAuthenticationBypass(graph),
 	)
@@ -167,7 +169,9 @@ func TestCreateBuildTask(t *testing.T) {
 		bt := graph.BuildTask.GetX(ctx, convertID(resp.CreateBuildTask.ID))
 		artifact := bt.QueryArtifact().OnlyX(ctx)
 		assert.Equal(t, "IN_PROGRESS", string(artifact.Status))
-		assert.Empty(t, artifact.Content)
+		assert.Zero(t, artifact.Size)
+		assert.Empty(t, artifact.Hash)
+		assert.NotEmpty(t, artifact.StorageKey)
 		assert.Contains(t, artifact.Name, "build/linux/bin/imix-")
 		assignedBuilder := bt.QueryBuilder().OnlyX(ctx)
 		assert.Equal(t, linuxBuilder.ID, assignedBuilder.ID)

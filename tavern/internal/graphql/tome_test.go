@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/graphql"
 	tavernhttp "realm.pub/tavern/internal/http"
 	"realm.pub/tavern/tomes"
@@ -21,12 +22,13 @@ func TestTomeMutations(t *testing.T) {
 	graph := enttest.OpenTempDB(t)
 	defer graph.Close()
 
+	store := mem.New()
 	// Initialize Git Importer
-	git := tomes.NewGitImporter(graph)
+	git := tomes.NewGitImporter(graph, store)
 
 	srv := tavernhttp.NewServer(
 		tavernhttp.RouteMap{
-			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git)),
+			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithFileStorage(store))),
 		},
 		tavernhttp.WithAuthenticationBypass(graph),
 	)
@@ -36,11 +38,11 @@ func TestTomeMutations(t *testing.T) {
 	testAssets := []*ent.Asset{
 		graph.Asset.Create().
 			SetName("TestAsset1").
-			SetContent([]byte("supersecretfile")).
+			SetSize(len("supersecretfile")).
 			SaveX(ctx),
 		graph.Asset.Create().
 			SetName("TestAsset2").
-			SetContent([]byte("expect_this")).
+			SetSize(len("expect_this")).
 			SaveX(ctx),
 	}
 

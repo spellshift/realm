@@ -8,6 +8,7 @@ package graphql
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -34,6 +35,7 @@ import (
 	"realm.pub/tavern/internal/ent/shell"
 	"realm.pub/tavern/internal/ent/shellpivot"
 	"realm.pub/tavern/internal/ent/user"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/graphql/generated"
 	"realm.pub/tavern/internal/graphql/models"
 	"realm.pub/tavern/internal/logging"
@@ -227,12 +229,22 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 
 	// 5. Create bundle (if tome has assets)
 	var bundleID *int
+	var createdBundleKey string
+	txCommitted := false
+	defer func() {
+		if !txCommitted && createdBundleKey != "" && r.fileStore != nil {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_ = r.fileStore.Delete(cleanupCtx, createdBundleKey)
+			cancel()
+		}
+	}()
 	if len(bundleAssets) > 0 {
-		bundle, err := createBundle(ctx, client, bundleAssets)
+		bundle, newKey, err := createBundle(ctx, client, r.fileStore, bundleAssets)
 		if err != nil || bundle == nil {
 			return nil, rollback(tx, fmt.Errorf("failed to create bundle: %w", err))
 		}
 		bundleID = &bundle.ID
+		createdBundleKey = newKey
 	}
 
 	// 6. Get creator from context (if available)
@@ -318,6 +330,7 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 	if err := tx.Commit(); err != nil {
 		return nil, rollback(tx, fmt.Errorf("failed to commit transaction: %w", err))
 	}
+	txCommitted = true
 
 	// 10. Load the quest with our non transactional client (cannot use transaction after commit)
 	quest, err = r.client.Quest.Get(ctx, quest.ID)
@@ -506,6 +519,14 @@ func (r *mutationResolver) DeleteAsset(ctx context.Context, assetID int) (int, e
 	}
 	if err := r.client.Asset.DeleteOneID(assetID).Exec(ctx); err != nil {
 		return 0, err
+	}
+	if r.fileStore != nil && a.StorageKey != "" {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		delErr := r.fileStore.Delete(cleanupCtx, a.StorageKey)
+		cancel()
+		if delErr != nil {
+			logging.For("graphql").WarnContext(ctx, "failed to delete asset file storage object", "asset_id", a.ID, "storage_key", a.StorageKey, "error", delErr)
+		}
 	}
 	logging.Audit(auditCtx(ctx), "cdn", "cdn.asset_deleted", "asset deleted", logging.AssetAttrs(a.ID, a.Name, a.Hash, a.Size)...)
 	return assetID, nil
@@ -1175,15 +1196,50 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 		snapshot.Unique = *unique
 	}
 
-	bundleContent, err := builder.SnapshotProfile(ctx, graph, snapshot, tomes)
+	bundleContent, err := builder.SnapshotProfile(ctx, graph, r.fileStore, snapshot, tomes)
 	if err != nil {
 		return nil, fmt.Errorf("capture build profile: %w", err)
 	}
 	var bundleID *int
+	var createdBundleKey string
+	txCommitted := false
+	defer func() {
+		if !txCommitted && createdBundleKey != "" && r.fileStore != nil {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_ = r.fileStore.Delete(cleanupCtx, createdBundleKey)
+			cancel()
+		}
+	}()
 	if len(bundleContent) > 0 {
+		if r.fileStore == nil {
+			return nil, fmt.Errorf("save build input bundle: file storage is not configured")
+		}
+		bundleKey := filestorage.NewKey("assets")
+		writer, err := r.fileStore.NewWriter(ctx, bundleKey)
+		if err != nil {
+			return nil, fmt.Errorf("open build input bundle storage: %w", err)
+		}
+		writerClosed := false
+		defer func() {
+			if !writerClosed {
+				_ = writer.Abort()
+			}
+		}()
+		if _, err := writer.Write(bundleContent); err != nil {
+			return nil, fmt.Errorf("write build input bundle: %w", err)
+		}
+		if err := writer.Close(); err != nil {
+			return nil, fmt.Errorf("close build input bundle: %w", err)
+		}
+		writerClosed = true
+		createdBundleKey = bundleKey
+		bundleDigest := sha1.Sum(bundleContent)
 		bundle, err := graph.Asset.Create().
 			SetName("BuildInputs-" + uuid.NewString()).
-			SetContent(bundleContent).
+			SetStorageKey(bundleKey).
+			SetHash(hex.EncodeToString(bundleDigest[:])).
+			SetSize(len(bundleContent)).
+			SetStatus(asset.StatusFINISHED).
 			Save(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("save build input bundle: %w", err)
@@ -1196,7 +1252,6 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 		// Pending placeholder so the build shows in the Assets list; the upload fills it in.
 		artifact, err = graph.Asset.Create().
 			SetName(builder.ArtifactAssetName(input.TargetOs, targetFormat, snapshot.Name)).
-			SetContent([]byte{}).
 			SetStatus(asset.StatusIN_PROGRESS).
 			Save(ctx)
 		if err != nil {
@@ -1231,6 +1286,7 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit build task: %w", err)
 	}
+	txCommitted = true
 	logging.Audit(auditCtx(ctx), "builder", "build_task.created", "build task created",
 		"build_task_id", bt.ID,
 		"profile_name", profile.Name,

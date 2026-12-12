@@ -1,6 +1,7 @@
 package cdn
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -8,7 +9,8 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/asset"
 	"realm.pub/tavern/internal/ent/link"
-	"realm.pub/tavern/internal/errors"
+	appErrors "realm.pub/tavern/internal/errors"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -18,8 +20,11 @@ import (
 // - If ExpiresAt <= now, 404 is returned
 // - If DownloadLimit is set and Downloads >= DownloadLimit, 404 is returned
 // - Otherwise, the Asset is returned
-func NewLinkDownloadHandler(graph *ent.Client, prefix string) http.Handler {
-	return errors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+func NewLinkDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
+	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+		if store == nil {
+			return errFileStorageUnavailable
+		}
 		ctx := cdnAuditCtx(req)
 
 		// Get the link path from the request URI
@@ -147,12 +152,23 @@ func NewLinkDownloadHandler(graph *ent.Client, prefix string) http.Handler {
 			downloadsRemaining = rem
 		}
 
+		rc, err := store.NewReader(ctx, a.StorageKey)
+		if errors.Is(err, filestorage.ErrNotFound) {
+			return ErrFileNotFound
+		}
+		if err != nil {
+			return err
+		}
+		defer rc.Close()
+
 		// Set Etag to hash of asset
 		w.Header().Set(HeaderEtag, a.Hash)
 
 		// Set Content-Type and serve content in chunks
 		w.Header().Set("Content-Type", "application/octet-stream")
-		serveChunkedContent(w, a.Content, a.LastModifiedAt)
+		if err := serveChunkedReader(w, rc, a.LastModifiedAt); err != nil {
+			return err
+		}
 
 		logging.Audit(ctx, "cdn", "cdn.link_downloaded", "payload downloaded via CDN link",
 			"link_id", l.ID,

@@ -35,7 +35,7 @@ func TestDropAllDataDeletesFileStorage(t *testing.T) {
 	graph.Screenshot.Create().SetHost(host).SetName("stored.png").SetStorageKey(screenshotKey).SaveX(ctx)
 	admin := graph.User.Create().SetName("storage-admin").SetOauthID("storage-admin").SetPhotoURL("https://example.com/admin.png").SetSessionToken("storage-admin-session").SetIsActivated(true).SetIsAdmin(true).SaveX(ctx)
 	srv := tavernhttp.NewServer(tavernhttp.RouteMap{
-		"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, tomes.NewGitImporter(graph), graphql.WithFileStorage(store))),
+		"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, tomes.NewGitImporter(graph, store), graphql.WithFileStorage(store))),
 	}, tavernhttp.WithAuthentication(graph))
 	gqlClient := client.New(srv, client.Path("/graphql"))
 	var resp struct {
@@ -50,4 +50,48 @@ func TestDropAllDataDeletesFileStorage(t *testing.T) {
 		require.ErrorIs(t, err, filestorage.ErrNotFound)
 		require.Nil(t, reader)
 	}
+}
+
+func TestDeleteAssetDeletesFileStorage(t *testing.T) {
+	ctx := context.Background()
+	graph := enttest.OpenTempDB(t)
+	defer graph.Close()
+	store := mem.New()
+
+	assetKey := filestorage.NewKey("assets")
+	writer, err := store.NewWriter(ctx, assetKey)
+	require.NoError(t, err)
+	_, err = writer.Write([]byte("delete-me"))
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+
+	a := graph.Asset.Create().
+		SetName("delete-storage-asset.bin").
+		SetStorageKey(assetKey).
+		SetSize(len("delete-me")).
+		SaveX(ctx)
+	admin := graph.User.Create().
+		SetName("asset-admin").
+		SetOauthID("asset-admin").
+		SetPhotoURL("https://example.com/admin.png").
+		SetSessionToken("asset-admin-session").
+		SetIsActivated(true).
+		SetIsAdmin(true).
+		SaveX(ctx)
+	srv := tavernhttp.NewServer(tavernhttp.RouteMap{
+		"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, tomes.NewGitImporter(graph, store), graphql.WithFileStorage(store))),
+	}, tavernhttp.WithAuthentication(graph))
+	gqlClient := client.New(srv, client.Path("/graphql"))
+	var resp struct {
+		DeleteAsset string `json:"deleteAsset"`
+	}
+	require.NoError(t, gqlClient.Post(
+		`mutation($id: ID!) { deleteAsset(assetID: $id) }`,
+		&resp,
+		client.Var("id", a.ID),
+		sessionCookieOpt(admin.SessionToken),
+	))
+	reader, err := store.NewReader(ctx, assetKey)
+	require.ErrorIs(t, err, filestorage.ErrNotFound)
+	require.Nil(t, reader)
 }

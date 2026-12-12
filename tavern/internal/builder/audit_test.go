@@ -26,6 +26,7 @@ import (
 	"realm.pub/tavern/internal/builder/builderpb"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -133,7 +134,7 @@ func TestBuilderMTLSAndTaskAudits(t *testing.T) {
 		grpc.ChainUnaryInterceptor(builder.NewMTLSAuthInterceptor(caCert, graph)),
 		grpc.ChainStreamInterceptor(builder.NewMTLSStreamAuthInterceptor(caCert, graph)),
 	)
-	builderpb.RegisterBuilderServer(grpcSrv, builder.New(graph, "dGVzdC1wdWJrZXk="))
+	builderpb.RegisterBuilderServer(grpcSrv, builder.New(graph, "dGVzdC1wdWJrZXk=", builder.WithFileStorage(mem.New())))
 	go func() {
 		_ = grpcSrv.Serve(lis)
 	}()

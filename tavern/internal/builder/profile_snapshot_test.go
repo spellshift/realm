@@ -15,6 +15,7 @@ import (
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage/mem"
 )
 
 func TestResolveBuildRecipe_BuildDir(t *testing.T) {
@@ -44,9 +45,14 @@ func TestDefaultSetupScript_StagesTomesIntoExtractedAgentSource(t *testing.T) {
 	graph := enttest.OpenTempDB(t)
 	defer graph.Close()
 
+	store := mem.New()
+	stagedData := []byte("staged-asset-data")
+	stagedKey, stagedHash := storeTestAsset(t, store, stagedData)
 	asset := graph.Asset.Create().
 		SetName("files/payload.txt").
-		SetContent([]byte("staged-asset-data")).
+		SetStorageKey(stagedKey).
+		SetSize(len(stagedData)).
+		SetHash(stagedHash).
 		SaveX(ctx)
 	tome := graph.Tome.Create().
 		SetName("stage-test-tome").
@@ -90,7 +96,7 @@ func TestDefaultSetupScript_StagesTomesIntoExtractedAgentSource(t *testing.T) {
 	require.Equal(t, "mkdir -p /tmp/realm-build && rm -rf /tmp/realm-build/realm && cp -r $REALM_SOURCE_DIR /tmp/realm-build/realm && cd /tmp/realm-build/realm/implants/imix && rm -rf install_scripts/* && cp -r $REALM_TOMES_DIR/* install_scripts/ 2>/dev/null || true", resolvedSetup)
 
 	snapshot := builder.NewProfileSnapshot(profile)
-	bundle, err := builder.SnapshotProfile(ctx, graph, snapshot, profile.Tomes)
+	bundle, err := builder.SnapshotProfile(ctx, graph, store, snapshot, profile.Tomes)
 	require.NoError(t, err)
 	tomeArchive, err := builder.FrozenTome(bundle, tome.ID)
 	require.NoError(t, err)

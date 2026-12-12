@@ -100,9 +100,23 @@ func (au *AssetUpdate) SetNillableHash(s *string) *AssetUpdate {
 	return au
 }
 
-// SetContent sets the "content" field.
-func (au *AssetUpdate) SetContent(b []byte) *AssetUpdate {
-	au.mutation.SetContent(b)
+// ClearHash clears the value of the "hash" field.
+func (au *AssetUpdate) ClearHash() *AssetUpdate {
+	au.mutation.ClearHash()
+	return au
+}
+
+// SetStorageKey sets the "storage_key" field.
+func (au *AssetUpdate) SetStorageKey(s string) *AssetUpdate {
+	au.mutation.SetStorageKey(s)
+	return au
+}
+
+// SetNillableStorageKey sets the "storage_key" field if the given value is not nil.
+func (au *AssetUpdate) SetNillableStorageKey(s *string) *AssetUpdate {
+	if s != nil {
+		au.SetStorageKey(*s)
+	}
 	return au
 }
 
@@ -210,9 +224,7 @@ func (au *AssetUpdate) ClearCreator() *AssetUpdate {
 
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (au *AssetUpdate) Save(ctx context.Context) (int, error) {
-	if err := au.defaults(); err != nil {
-		return 0, err
-	}
+	au.defaults()
 	return withHooks(ctx, au.sqlSave, au.mutation, au.hooks)
 }
 
@@ -239,15 +251,11 @@ func (au *AssetUpdate) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (au *AssetUpdate) defaults() error {
+func (au *AssetUpdate) defaults() {
 	if _, ok := au.mutation.LastModifiedAt(); !ok {
-		if asset.UpdateDefaultLastModifiedAt == nil {
-			return fmt.Errorf("ent: uninitialized asset.UpdateDefaultLastModifiedAt (forgotten import ent/runtime?)")
-		}
 		v := asset.UpdateDefaultLastModifiedAt()
 		au.mutation.SetLastModifiedAt(v)
 	}
-	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -270,6 +278,11 @@ func (au *AssetUpdate) check() error {
 	if v, ok := au.mutation.Hash(); ok {
 		if err := asset.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "Asset.hash": %w`, err)}
+		}
+	}
+	if v, ok := au.mutation.StorageKey(); ok {
+		if err := asset.StorageKeyValidator(v); err != nil {
+			return &ValidationError{Name: "storage_key", err: fmt.Errorf(`ent: validator failed for field "Asset.storage_key": %w`, err)}
 		}
 	}
 	return nil
@@ -305,8 +318,11 @@ func (au *AssetUpdate) sqlSave(ctx context.Context) (n int, err error) {
 	if value, ok := au.mutation.Hash(); ok {
 		_spec.SetField(asset.FieldHash, field.TypeString, value)
 	}
-	if value, ok := au.mutation.Content(); ok {
-		_spec.SetField(asset.FieldContent, field.TypeBytes, value)
+	if au.mutation.HashCleared() {
+		_spec.ClearField(asset.FieldHash, field.TypeString)
+	}
+	if value, ok := au.mutation.StorageKey(); ok {
+		_spec.SetField(asset.FieldStorageKey, field.TypeString, value)
 	}
 	if au.mutation.TomesCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -516,9 +532,23 @@ func (auo *AssetUpdateOne) SetNillableHash(s *string) *AssetUpdateOne {
 	return auo
 }
 
-// SetContent sets the "content" field.
-func (auo *AssetUpdateOne) SetContent(b []byte) *AssetUpdateOne {
-	auo.mutation.SetContent(b)
+// ClearHash clears the value of the "hash" field.
+func (auo *AssetUpdateOne) ClearHash() *AssetUpdateOne {
+	auo.mutation.ClearHash()
+	return auo
+}
+
+// SetStorageKey sets the "storage_key" field.
+func (auo *AssetUpdateOne) SetStorageKey(s string) *AssetUpdateOne {
+	auo.mutation.SetStorageKey(s)
+	return auo
+}
+
+// SetNillableStorageKey sets the "storage_key" field if the given value is not nil.
+func (auo *AssetUpdateOne) SetNillableStorageKey(s *string) *AssetUpdateOne {
+	if s != nil {
+		auo.SetStorageKey(*s)
+	}
 	return auo
 }
 
@@ -639,9 +669,7 @@ func (auo *AssetUpdateOne) Select(field string, fields ...string) *AssetUpdateOn
 
 // Save executes the query and returns the updated Asset entity.
 func (auo *AssetUpdateOne) Save(ctx context.Context) (*Asset, error) {
-	if err := auo.defaults(); err != nil {
-		return nil, err
-	}
+	auo.defaults()
 	return withHooks(ctx, auo.sqlSave, auo.mutation, auo.hooks)
 }
 
@@ -668,15 +696,11 @@ func (auo *AssetUpdateOne) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (auo *AssetUpdateOne) defaults() error {
+func (auo *AssetUpdateOne) defaults() {
 	if _, ok := auo.mutation.LastModifiedAt(); !ok {
-		if asset.UpdateDefaultLastModifiedAt == nil {
-			return fmt.Errorf("ent: uninitialized asset.UpdateDefaultLastModifiedAt (forgotten import ent/runtime?)")
-		}
 		v := asset.UpdateDefaultLastModifiedAt()
 		auo.mutation.SetLastModifiedAt(v)
 	}
-	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -699,6 +723,11 @@ func (auo *AssetUpdateOne) check() error {
 	if v, ok := auo.mutation.Hash(); ok {
 		if err := asset.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "Asset.hash": %w`, err)}
+		}
+	}
+	if v, ok := auo.mutation.StorageKey(); ok {
+		if err := asset.StorageKeyValidator(v); err != nil {
+			return &ValidationError{Name: "storage_key", err: fmt.Errorf(`ent: validator failed for field "Asset.storage_key": %w`, err)}
 		}
 	}
 	return nil
@@ -751,8 +780,11 @@ func (auo *AssetUpdateOne) sqlSave(ctx context.Context) (_node *Asset, err error
 	if value, ok := auo.mutation.Hash(); ok {
 		_spec.SetField(asset.FieldHash, field.TypeString, value)
 	}
-	if value, ok := auo.mutation.Content(); ok {
-		_spec.SetField(asset.FieldContent, field.TypeBytes, value)
+	if auo.mutation.HashCleared() {
+		_spec.ClearField(asset.FieldHash, field.TypeString)
+	}
+	if value, ok := auo.mutation.StorageKey(); ok {
+		_spec.SetField(asset.FieldStorageKey, field.TypeString, value)
 	}
 	if auo.mutation.TomesCleared() {
 		edge := &sqlgraph.EdgeSpec{

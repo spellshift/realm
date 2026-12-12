@@ -39,10 +39,10 @@ func TestDownloadLink(t *testing.T) {
 		SetAsset(existingAsset).
 		SetExpiresAt(time.Now().Add(-1 * time.Hour)).
 		SaveX(ctx)
-	pendingAsset := graph.Asset.Create().SetName("PendingLinkAsset").SetContent([]byte{}).SetStatus("IN_PROGRESS").SaveX(ctx)
+	pendingAsset := graph.Asset.Create().SetName("PendingLinkAsset").SetStatus("IN_PROGRESS").SaveX(ctx)
 	pendingLink := graph.Link.Create().SetAsset(pendingAsset).SetExpiresAt(time.Now().Add(time.Hour)).SaveX(ctx)
 
-	handler := cdn.NewLinkDownloadHandler(graph, "/download/")
+	handler := cdn.NewLinkDownloadHandler(graph, testStore, "/download/")
 
 	tests := []struct {
 		name       string

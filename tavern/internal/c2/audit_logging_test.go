@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha1"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,6 +22,8 @@ import (
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/c2/c2test"
 	"realm.pub/tavern/internal/c2/epb"
+	"realm.pub/tavern/internal/filestorage"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -279,7 +283,8 @@ func TestAuditReportCredentialRedactsSecret(t *testing.T) {
 
 func TestAuditReportOutputFileAndFetchAssetMilestones(t *testing.T) {
 	_, rec := setupC2AuditCapture(t)
-	client, graph, closeFn, mintJWT := c2test.New(t)
+	store := mem.New()
+	client, graph, closeFn, mintJWT := c2test.NewWithFileStorage(t, store)
 	defer closeFn()
 
 	ctx := context.Background()
@@ -378,9 +383,18 @@ func TestAuditReportOutputFileAndFetchAssetMilestones(t *testing.T) {
 	payload := make([]byte, 2*1024*1024+512) // > 2MB -> multiple 1MB chunks
 	_, err = rand.Read(payload)
 	require.NoError(t, err)
+	assetKey := filestorage.NewKey("assets")
+	writer, err := store.NewWriter(ctx, assetKey)
+	require.NoError(t, err)
+	_, err = writer.Write(payload)
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	assetDigest := sha1.Sum(payload)
 	asset := graph.Asset.Create().
 		SetName("multi-chunk-payload.bin").
-		SetContent(payload).
+		SetStorageKey(assetKey).
+		SetSize(len(payload)).
+		SetHash(hex.EncodeToString(assetDigest[:])).
 		SaveX(ctx)
 
 	fetchStream, err := client.FetchAsset(ctx, &c2pb.FetchAssetRequest{

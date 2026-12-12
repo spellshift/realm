@@ -63,7 +63,7 @@ func TestCDNAuditLogging(t *testing.T) {
 	})
 
 	t.Run("AssetUploadNewAndOverwritten", func(t *testing.T) {
-		uploadHandler := cdn.NewUploadHandler(graph)
+		uploadHandler := cdn.NewUploadHandler(graph, testStore)
 
 		// 1. Upload brand new asset
 		req1 := newUploadRequest(t, "StagePayload.bin", []byte("initial_payload_bytes"))
@@ -114,7 +114,7 @@ func TestCDNAuditLogging(t *testing.T) {
 			SetExpiresAt(time.Now().Add(-5 * time.Minute)).
 			SaveX(ctx)
 
-		linkHandler := cdn.NewLinkDownloadHandler(graph, "/cdn/")
+		linkHandler := cdn.NewLinkDownloadHandler(graph, testStore, "/cdn/")
 
 		// 1. Valid one-shot link download -> cdn.link_downloaded (downloads_remaining == 0)
 		validReq := httptest.NewRequest(http.MethodGet, "/cdn/"+oneShotLink.Path, nil)
@@ -174,7 +174,7 @@ func TestCDNAuditLogging(t *testing.T) {
 
 	t.Run("AssetHostFileAndScreenshotDownloads", func(t *testing.T) {
 		assetObj := newAsset(graph, "DirectDownloadAsset.bin", []byte("direct_bytes"))
-		dlHandler := cdn.NewDownloadHandler(graph, "/cdn/assets/")
+		dlHandler := cdn.NewDownloadHandler(graph, testStore, "/cdn/assets/")
 		dlRec := httptest.NewRecorder()
 		dlHandler.ServeHTTP(dlRec, httptest.NewRequest(http.MethodGet, "/cdn/assets/"+assetObj.Name, nil))
 		require.Equal(t, http.StatusOK, dlRec.Result().StatusCode)

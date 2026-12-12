@@ -80,9 +80,9 @@ func Hash(v string) predicate.Asset {
 	return predicate.Asset(sql.FieldEQ(FieldHash, v))
 }
 
-// Content applies equality check predicate on the "content" field. It's identical to ContentEQ.
-func Content(v []byte) predicate.Asset {
-	return predicate.Asset(sql.FieldEQ(FieldContent, v))
+// StorageKey applies equality check predicate on the "storage_key" field. It's identical to StorageKeyEQ.
+func StorageKey(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldEQ(FieldStorageKey, v))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
@@ -345,6 +345,16 @@ func HashHasSuffix(v string) predicate.Asset {
 	return predicate.Asset(sql.FieldHasSuffix(FieldHash, v))
 }
 
+// HashIsNil applies the IsNil predicate on the "hash" field.
+func HashIsNil() predicate.Asset {
+	return predicate.Asset(sql.FieldIsNull(FieldHash))
+}
+
+// HashNotNil applies the NotNil predicate on the "hash" field.
+func HashNotNil() predicate.Asset {
+	return predicate.Asset(sql.FieldNotNull(FieldHash))
+}
+
 // HashEqualFold applies the EqualFold predicate on the "hash" field.
 func HashEqualFold(v string) predicate.Asset {
 	return predicate.Asset(sql.FieldEqualFold(FieldHash, v))
@@ -355,44 +365,69 @@ func HashContainsFold(v string) predicate.Asset {
 	return predicate.Asset(sql.FieldContainsFold(FieldHash, v))
 }
 
-// ContentEQ applies the EQ predicate on the "content" field.
-func ContentEQ(v []byte) predicate.Asset {
-	return predicate.Asset(sql.FieldEQ(FieldContent, v))
+// StorageKeyEQ applies the EQ predicate on the "storage_key" field.
+func StorageKeyEQ(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldEQ(FieldStorageKey, v))
 }
 
-// ContentNEQ applies the NEQ predicate on the "content" field.
-func ContentNEQ(v []byte) predicate.Asset {
-	return predicate.Asset(sql.FieldNEQ(FieldContent, v))
+// StorageKeyNEQ applies the NEQ predicate on the "storage_key" field.
+func StorageKeyNEQ(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldNEQ(FieldStorageKey, v))
 }
 
-// ContentIn applies the In predicate on the "content" field.
-func ContentIn(vs ...[]byte) predicate.Asset {
-	return predicate.Asset(sql.FieldIn(FieldContent, vs...))
+// StorageKeyIn applies the In predicate on the "storage_key" field.
+func StorageKeyIn(vs ...string) predicate.Asset {
+	return predicate.Asset(sql.FieldIn(FieldStorageKey, vs...))
 }
 
-// ContentNotIn applies the NotIn predicate on the "content" field.
-func ContentNotIn(vs ...[]byte) predicate.Asset {
-	return predicate.Asset(sql.FieldNotIn(FieldContent, vs...))
+// StorageKeyNotIn applies the NotIn predicate on the "storage_key" field.
+func StorageKeyNotIn(vs ...string) predicate.Asset {
+	return predicate.Asset(sql.FieldNotIn(FieldStorageKey, vs...))
 }
 
-// ContentGT applies the GT predicate on the "content" field.
-func ContentGT(v []byte) predicate.Asset {
-	return predicate.Asset(sql.FieldGT(FieldContent, v))
+// StorageKeyGT applies the GT predicate on the "storage_key" field.
+func StorageKeyGT(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldGT(FieldStorageKey, v))
 }
 
-// ContentGTE applies the GTE predicate on the "content" field.
-func ContentGTE(v []byte) predicate.Asset {
-	return predicate.Asset(sql.FieldGTE(FieldContent, v))
+// StorageKeyGTE applies the GTE predicate on the "storage_key" field.
+func StorageKeyGTE(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldGTE(FieldStorageKey, v))
 }
 
-// ContentLT applies the LT predicate on the "content" field.
-func ContentLT(v []byte) predicate.Asset {
-	return predicate.Asset(sql.FieldLT(FieldContent, v))
+// StorageKeyLT applies the LT predicate on the "storage_key" field.
+func StorageKeyLT(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldLT(FieldStorageKey, v))
 }
 
-// ContentLTE applies the LTE predicate on the "content" field.
-func ContentLTE(v []byte) predicate.Asset {
-	return predicate.Asset(sql.FieldLTE(FieldContent, v))
+// StorageKeyLTE applies the LTE predicate on the "storage_key" field.
+func StorageKeyLTE(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldLTE(FieldStorageKey, v))
+}
+
+// StorageKeyContains applies the Contains predicate on the "storage_key" field.
+func StorageKeyContains(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldContains(FieldStorageKey, v))
+}
+
+// StorageKeyHasPrefix applies the HasPrefix predicate on the "storage_key" field.
+func StorageKeyHasPrefix(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldHasPrefix(FieldStorageKey, v))
+}
+
+// StorageKeyHasSuffix applies the HasSuffix predicate on the "storage_key" field.
+func StorageKeyHasSuffix(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldHasSuffix(FieldStorageKey, v))
+}
+
+// StorageKeyEqualFold applies the EqualFold predicate on the "storage_key" field.
+func StorageKeyEqualFold(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldEqualFold(FieldStorageKey, v))
+}
+
+// StorageKeyContainsFold applies the ContainsFold predicate on the "storage_key" field.
+func StorageKeyContainsFold(v string) predicate.Asset {
+	return predicate.Asset(sql.FieldContainsFold(FieldStorageKey, v))
 }
 
 // HasTomes applies the HasEdge predicate on the "tomes" edge.

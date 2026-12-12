@@ -19,18 +19,19 @@ import (
 	"golang.org/x/crypto/ssh"
 	"gopkg.in/yaml.v3"
 	"realm.pub/tavern/internal/ent"
+	"realm.pub/tavern/internal/ent/asset"
 	"realm.pub/tavern/internal/ent/tome"
+	"realm.pub/tavern/internal/filestorage"
 )
 
 // GitImportOption provides configuration for creating a new GitImporter.
 type GitImportOption func(*GitImporter)
 
 // NewGitImporter initializes and returns a new GitImporter.
-// If no SSH Private Key is provided, a new ECDSA P256 private key is generated.
-// This panics if a new SSH Private Key cannot be generated.
-func NewGitImporter(graph *ent.Client, options ...GitImportOption) *GitImporter {
+func NewGitImporter(graph *ent.Client, store filestorage.Store, options ...GitImportOption) *GitImporter {
 	importer := &GitImporter{
 		graph: graph,
+		store: store,
 	}
 	for _, opt := range options {
 		opt(importer)
@@ -42,6 +43,7 @@ func NewGitImporter(graph *ent.Client, options ...GitImportOption) *GitImporter 
 // A GitImporter imports tomes from a provided Git URL.
 type GitImporter struct {
 	graph *ent.Client
+	store filestorage.Store
 }
 
 // Import clones a git repository from the provided URL in memory.
@@ -183,8 +185,8 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 		if err != nil {
 			return fmt.Errorf("failed to get tome blob reader (%q): %w", name, err)
 		}
-		defer reader.Close()
 		data, err := io.ReadAll(reader)
+		reader.Close()
 		if err != nil {
 			return fmt.Errorf("failed to read tome file (%q): %w", name, err)
 		}
@@ -209,15 +211,50 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 
 		// Upload other assets
 		// TODO: Namespace tomes to prevent multi-repo conflicts
+		if importer.store == nil {
+			return fmt.Errorf("file storage is not configured")
+		}
 		assetName := fmt.Sprintf("%s/%s", filepath.Base(path), name)
-		assetID, err := importer.graph.Asset.Create().
-			SetName(assetName).
-			SetContent(data).
-			OnConflict().
-			UpdateNewValues().
-			ID(ctx)
+		existing, err := importer.graph.Asset.Query().Where(asset.Name(assetName)).Only(ctx)
+		if err != nil && !ent.IsNotFound(err) {
+			return fmt.Errorf("failed to query existing tome asset %q: %w", name, err)
+		}
+
+		newKey, hashHex, err := writeAssetToStore(ctx, importer.store, data)
 		if err != nil {
-			return fmt.Errorf("failed to upload tome asset %q: %w", name, err)
+			return fmt.Errorf("failed to store tome asset %q: %w", name, err)
+		}
+
+		var assetID int
+		if existing != nil {
+			oldKey := existing.StorageKey
+			updated, err := importer.graph.Asset.UpdateOneID(existing.ID).
+				SetStorageKey(newKey).
+				SetSize(len(data)).
+				SetHash(hashHex).
+				SetStatus(asset.StatusFINISHED).
+				Save(ctx)
+			if err != nil {
+				deleteStoredKeys(ctx, importer.store, []string{newKey})
+				return fmt.Errorf("failed to update tome asset %q: %w", name, err)
+			}
+			if oldKey != "" && oldKey != newKey {
+				deleteStoredKeys(ctx, importer.store, []string{oldKey})
+			}
+			assetID = updated.ID
+		} else {
+			created, err := importer.graph.Asset.Create().
+				SetName(assetName).
+				SetStorageKey(newKey).
+				SetSize(len(data)).
+				SetHash(hashHex).
+				SetStatus(asset.StatusFINISHED).
+				Save(ctx)
+			if err != nil {
+				deleteStoredKeys(ctx, importer.store, []string{newKey})
+				return fmt.Errorf("failed to upload tome asset %q: %w", name, err)
+			}
+			assetID = created.ID
 		}
 		log.TraceContext(ctx, "imported git tome asset", "asset_name", assetName, "size", len(data))
 		tomeFileIDs = append(tomeFileIDs, assetID)

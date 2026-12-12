@@ -2,6 +2,7 @@ package tomes_test
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"realm.pub/tavern/internal/ent/enttest"
 	"realm.pub/tavern/internal/ent/tome"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/tomes"
 )
 
@@ -62,7 +64,8 @@ func TestImportFromRepo(t *testing.T) {
 	defer graph.Close()
 
 	// Initialize Git Importer
-	gitImporter := tomes.NewGitImporter(graph)
+	store := mem.New()
+	gitImporter := tomes.NewGitImporter(graph, store)
 
 	// Create repository
 	repoEnt := graph.Repository.Create().SetURL(tmpDir).SaveX(ctx)
@@ -86,5 +89,10 @@ func TestImportFromRepo(t *testing.T) {
 	testTomeAssets, err := testTome.QueryAssets().All(ctx)
 	assert.NoError(t, err)
 	assert.Len(t, testTomeAssets, 1)
-	assert.Equal(t, []byte("This file exists"), testTomeAssets[0].Content)
+	rc, err := store.NewReader(ctx, testTomeAssets[0].StorageKey)
+	require.NoError(t, err)
+	defer rc.Close()
+	data, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("This file exists"), data)
 }
