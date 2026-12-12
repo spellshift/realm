@@ -330,14 +330,12 @@ func runTavern(ctx context.Context, options ...func(*Config)) error {
 
 // Server responsible for handling Tavern requests.
 type Server struct {
-	HTTP           *http.Server
-	MetricsHTTP    *http.Server
-	client         *ent.Client
-	scheduler      scheduler.Scheduler
-	fileStore      filestorage.Store
-	fileStoreOwned bool
-	closeOnce      sync.Once
-	closeErr       error
+	HTTP        *http.Server
+	MetricsHTTP *http.Server
+	client      *ent.Client
+	fileStore   filestorage.Store
+	closeOnce   sync.Once
+	closeErr    error
 }
 
 // Close should always be called to clean up a Tavern server.
@@ -346,11 +344,6 @@ func (srv *Server) Close() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		if srv.scheduler != nil {
-			if err := srv.scheduler.Close(); srv.closeErr == nil {
-				srv.closeErr = err
-			}
-		}
 		if srv.HTTP != nil {
 			_ = srv.HTTP.Shutdown(shutdownCtx)
 		}
@@ -358,11 +351,9 @@ func (srv *Server) Close() error {
 			_ = srv.MetricsHTTP.Shutdown(shutdownCtx)
 		}
 		if srv.client != nil {
-			if err := srv.client.Close(); srv.closeErr == nil {
-				srv.closeErr = err
-			}
+			srv.closeErr = srv.client.Close()
 		}
-		if srv.fileStoreOwned && srv.fileStore != nil {
+		if srv.fileStore != nil {
 			if err := srv.fileStore.Close(); srv.closeErr == nil {
 				srv.closeErr = err
 			}
@@ -410,12 +401,12 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		return nil, fmt.Errorf("failed to seed builder enrollment tokens: %w", err)
 	}
 
-	fileStore, fileStoreOwned, err := cfg.NewFileStorage(ctx)
+	fileStore, err := cfg.NewFileStorage(ctx)
 	if err != nil {
 		client.Close()
 		return nil, fmt.Errorf("failed to initialize file storage: %w", err)
 	}
-	closeFileStore := fileStoreOwned
+	closeFileStore := true
 	defer func() {
 		if closeFileStore {
 			_ = fileStore.Close()
@@ -457,17 +448,17 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	}
 	serverPubkeyB64 := base64.StdEncoding.EncodeToString(serverX25519PubKey.Bytes())
 
+	// Initialize Test Data
+	if cfg.IsTestDataEnabled() {
+		createTestData(ctx, client, fileStore)
+	}
+
 	// Configure Authentication
 	var withAuthentication tavernhttp.Option
 	if cfg.oauth.ClientID != "" || cfg.oauthProxyEnabled() {
 		withAuthentication = tavernhttp.WithAuthentication(client)
 	} else {
 		withAuthentication = tavernhttp.WithAuthenticationBypass(client)
-	}
-
-	// Initialize Test Data
-	if cfg.IsTestDataEnabled() {
-		createTestData(ctx, client, fileStore)
 	}
 
 	// Configure Shell Muxes
@@ -750,11 +741,9 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 
 	// Initialize Server
 	tSrv := &Server{
-		HTTP:           cfg.srv,
-		client:         client,
-		scheduler:      sched,
-		fileStore:      fileStore,
-		fileStoreOwned: fileStoreOwned,
+		HTTP:      cfg.srv,
+		client:    client,
+		fileStore: fileStore,
 	}
 
 	// Setup Metrics

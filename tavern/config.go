@@ -183,19 +183,15 @@ func ConfigureFileStorage(store filestorage.Store) func(*Config) {
 	return func(cfg *Config) { cfg.fileStore = store }
 }
 
-func (cfg *Config) NewFileStorage(ctx context.Context) (store filestorage.Store, owned bool, err error) {
+func (cfg *Config) NewFileStorage(ctx context.Context) (filestorage.Store, error) {
 	if cfg != nil && cfg.fileStore != nil {
-		return cfg.fileStore, false, nil
+		return cfg.fileStore, nil
 	}
 	uri := EnvFileStorageURI.String()
 	if uri == "" {
 		uri = (&url.URL{Scheme: "file", Path: filepath.Join(os.TempDir(), fmt.Sprintf("%s-files", EnvResourcePrefix.String()))}).String()
 	}
-	store, err = filestorage.New(ctx, uri)
-	if err != nil {
-		return nil, false, err
-	}
-	return store, true, nil
+	return filestorage.New(ctx, uri)
 }
 
 // oauthProxyEnabled reports whether OAuth should be routed through a centralized oauthproxy
