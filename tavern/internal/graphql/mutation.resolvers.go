@@ -231,16 +231,16 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 	// 5. Create bundle (if tome has assets)
 	var bundleID *int
 	var createdBundleKey string
-	txCommitted := false
-	defer func() {
-		if !txCommitted && createdBundleKey != "" && r.fileStore != nil {
+	rollbackQuest := func(err error) error {
+		if createdBundleKey != "" && r.fileStore != nil {
 			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			if delErr := r.fileStore.Delete(cleanupCtx, createdBundleKey); delErr != nil {
 				logging.For("graphql").WarnContext(ctx, "failed to delete rolled-back bundle object", "storage_key", createdBundleKey, "error", delErr)
 			}
 			cancel()
 		}
-	}()
+		return rollback(tx, err)
+	}
 	if len(bundleAssets) > 0 {
 		bundle, newKey, err := createBundle(ctx, client, r.fileStore, bundleAssets)
 		if err != nil || bundle == nil {
@@ -286,12 +286,12 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 				// Create a new adventure if one doesn't exist
 				adventure, err = client.Adventure.Create().Save(ctx)
 				if err != nil {
-					return nil, rollback(tx, fmt.Errorf("failed to create adventure: %w", err))
+					return nil, rollbackQuest(fmt.Errorf("failed to create adventure: %w", err))
 				}
 				// Associate previous quest with the new adventure
 				_, err = client.Quest.UpdateOne(prevQuest).SetAdventure(adventure).Save(ctx)
 				if err != nil {
-					return nil, rollback(tx, fmt.Errorf("failed to update previous quest with adventure: %w", err))
+					return nil, rollbackQuest(fmt.Errorf("failed to update previous quest with adventure: %w", err))
 				}
 			}
 		}
@@ -315,7 +315,7 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 
 	quest, err := questCreator.Save(ctx)
 	if err != nil {
-		return nil, rollback(tx, fmt.Errorf("failed to create quest: %w", err))
+		return nil, rollbackQuest(fmt.Errorf("failed to create quest: %w", err))
 	}
 
 	// 8. Create tasks for each beacon
@@ -325,15 +325,14 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 			SetBeaconID(sid).
 			Save(ctx)
 		if err != nil {
-			return nil, rollback(tx, fmt.Errorf("failed to create task for beacon (%d): %w", sid, err))
+			return nil, rollbackQuest(fmt.Errorf("failed to create task for beacon (%d): %w", sid, err))
 		}
 	}
 
 	// 9. Commit the transaction
 	if err := tx.Commit(); err != nil {
-		return nil, rollback(tx, fmt.Errorf("failed to commit transaction: %w", err))
+		return nil, rollbackQuest(fmt.Errorf("failed to commit transaction: %w", err))
 	}
-	txCommitted = true
 
 	// 10. Load the quest with our non transactional client (cannot use transaction after commit)
 	quest, err = r.client.Quest.Get(ctx, quest.ID)
@@ -1212,16 +1211,16 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 	}
 	var bundleID *int
 	var createdBundleKey string
-	txCommitted := false
-	defer func() {
-		if !txCommitted && createdBundleKey != "" && r.fileStore != nil {
-			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			if delErr := r.fileStore.Delete(cleanupCtx, createdBundleKey); delErr != nil {
-				logging.For("graphql").WarnContext(ctx, "failed to delete rolled-back bundle object", "storage_key", createdBundleKey, "error", delErr)
-			}
-			cancel()
+	cleanupBundle := func() {
+		if createdBundleKey == "" || r.fileStore == nil {
+			return
 		}
-	}()
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		if delErr := r.fileStore.Delete(cleanupCtx, createdBundleKey); delErr != nil {
+			logging.For("graphql").WarnContext(ctx, "failed to delete rolled-back bundle object", "storage_key", createdBundleKey, "error", delErr)
+		}
+		cancel()
+	}
 	if len(bundleContent) > 0 {
 		if r.fileStore == nil {
 			return nil, fmt.Errorf("save build input bundle: file storage is not configured")
@@ -1231,19 +1230,13 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 		if err != nil {
 			return nil, fmt.Errorf("open build input bundle storage: %w", err)
 		}
-		writerClosed := false
-		defer func() {
-			if !writerClosed {
-				_ = writer.Abort()
-			}
-		}()
+		defer writer.Abort()
 		if _, err := writer.Write(bundleContent); err != nil {
 			return nil, fmt.Errorf("write build input bundle: %w", err)
 		}
 		if err := writer.Close(); err != nil {
 			return nil, fmt.Errorf("close build input bundle: %w", err)
 		}
-		writerClosed = true
 		createdBundleKey = bundleKey
 		bundleDigest := sha1.Sum(bundleContent)
 		bundle, err := graph.Asset.Create().
@@ -1254,6 +1247,7 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 			SetStatus(asset.StatusFINISHED).
 			Save(ctx)
 		if err != nil {
+			cleanupBundle()
 			return nil, fmt.Errorf("save build input bundle: %w", err)
 		}
 		bundleID = &bundle.ID
@@ -1267,6 +1261,7 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 			SetStatus(asset.StatusIN_PROGRESS).
 			Save(ctx)
 		if err != nil {
+			cleanupBundle()
 			return nil, fmt.Errorf("create build artifact placeholder: %w", err)
 		}
 	}
@@ -1292,13 +1287,14 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 
 	bt, err := create.Save(ctx)
 	if err != nil {
+		cleanupBundle()
 		return nil, fmt.Errorf("failed to create build task: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
+		cleanupBundle()
 		return nil, fmt.Errorf("commit build task: %w", err)
 	}
-	txCommitted = true
 	logging.Audit(auditCtx(ctx), "builder", "build_task.created", "build task created",
 		"build_task_id", bt.ID,
 		"profile_name", profile.Name,

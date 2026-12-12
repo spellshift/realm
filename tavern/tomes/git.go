@@ -248,24 +248,21 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 	}
 	var writtenKeys []string
 	var replacedOldKeys []string
-	txCommitted := false
-	defer func() {
-		if !txCommitted {
-			_ = tx.Rollback()
-			deleteStoredKeys(ctx, importer.store, writtenKeys)
-		}
-	}()
+	rollbackImport := func(err error) error {
+		deleteStoredKeys(ctx, importer.store, writtenKeys)
+		return rollback(tx, err)
+	}
 
 	var tomeFileIDs []int
 	for _, pa := range pendingAssets {
 		existing, err := tx.Asset.Query().Where(asset.Name(pa.name)).Only(ctx)
 		if err != nil && !ent.IsNotFound(err) {
-			return fmt.Errorf("failed to query existing tome asset %q: %w", pa.name, err)
+			return rollbackImport(fmt.Errorf("failed to query existing tome asset %q: %w", pa.name, err))
 		}
 
 		newKey, hashHex, err := writeAssetToStore(ctx, importer.store, pa.data)
 		if err != nil {
-			return fmt.Errorf("failed to store tome asset %q: %w", pa.name, err)
+			return rollbackImport(fmt.Errorf("failed to store tome asset %q: %w", pa.name, err))
 		}
 		writtenKeys = append(writtenKeys, newKey)
 
@@ -278,7 +275,7 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 				SetStatus(asset.StatusFINISHED).
 				Save(ctx)
 			if err != nil {
-				return fmt.Errorf("failed to update tome asset %q: %w", pa.name, err)
+				return rollbackImport(fmt.Errorf("failed to update tome asset %q: %w", pa.name, err))
 			}
 			if existing.StorageKey != "" && existing.StorageKey != newKey {
 				replacedOldKeys = append(replacedOldKeys, existing.StorageKey)
@@ -293,7 +290,7 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 				SetStatus(asset.StatusFINISHED).
 				Save(ctx)
 			if err != nil {
-				return fmt.Errorf("failed to upload tome asset %q: %w", pa.name, err)
+				return rollbackImport(fmt.Errorf("failed to upload tome asset %q: %w", pa.name, err))
 			}
 			assetID = created.ID
 		}
@@ -317,13 +314,12 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 		UpdateNewValues().
 		ID(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to create tome %q: %w", metadata.Name, err)
+		return rollbackImport(fmt.Errorf("failed to create tome %q: %w", metadata.Name, err))
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit tome %q: %w", metadata.Name, err)
+		return rollbackImport(fmt.Errorf("failed to commit tome %q: %w", metadata.Name, err))
 	}
-	txCommitted = true
 
 	deleteStoredKeys(ctx, importer.store, replacedOldKeys)
 	log.DebugContext(ctx, "imported git tome", "tome_name", tomeName, "assets", len(tomeFileIDs))

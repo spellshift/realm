@@ -242,19 +242,13 @@ func writeAssetToStore(ctx context.Context, store filestorage.Store, content []b
 	if err != nil {
 		return "", "", err
 	}
-	closed := false
-	defer func() {
-		if !closed {
-			_ = writer.Abort()
-		}
-	}()
+	defer writer.Abort()
 	if _, err := writer.Write(content); err != nil {
 		return "", "", err
 	}
 	if err := writer.Close(); err != nil {
 		return "", "", err
 	}
-	closed = true
 	digest := sha1.Sum(content)
 	return key, hex.EncodeToString(digest[:]), nil
 }

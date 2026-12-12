@@ -147,19 +147,13 @@ func writeAsset(ctx context.Context, store filestorage.Store, content []byte) (s
 	if err != nil {
 		return "", err
 	}
-	closed := false
-	defer func() {
-		if !closed {
-			_ = writer.Abort()
-		}
-	}()
+	defer writer.Abort()
 	if _, err := writer.Write(content); err != nil {
 		return "", err
 	}
 	if err := writer.Close(); err != nil {
 		return "", err
 	}
-	closed = true
 	return key, nil
 }
 

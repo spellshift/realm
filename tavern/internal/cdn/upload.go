@@ -136,12 +136,7 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 			uploadLog.ErrorContext(ctx, "failed to open file storage writer", "asset_name", assetName, "error", err)
 			return fmt.Errorf("failed to open file storage: %w", err)
 		}
-		writerClosed := false
-		defer func() {
-			if !writerClosed {
-				_ = writer.Abort()
-			}
-		}()
+		defer writer.Abort()
 
 		hasher := sha1.New()
 		written, err := io.Copy(io.MultiWriter(writer, hasher), io.LimitReader(assembledFile, DefaultMaxUploadSize+1))
@@ -156,7 +151,6 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 			uploadLog.ErrorContext(ctx, "failed to close file storage writer", "asset_name", assetName, "error", err)
 			return fmt.Errorf("failed to finalize file storage: %w", err)
 		}
-		writerClosed = true
 		hashHex := hex.EncodeToString(hasher.Sum(nil))
 
 		deleteKey := func(key string, msg string) {
@@ -172,16 +166,11 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 			deleteKey(newKey, "failed to delete orphaned upload object")
 			return fmt.Errorf("failed to begin transaction: %w", err)
 		}
-		txCommitted := false
-		defer func() {
-			if !txCommitted {
-				_ = tx.Rollback()
-				deleteKey(newKey, "failed to delete orphaned upload object")
-			}
-		}()
+		defer tx.Rollback()
 
 		existing, err := tx.Asset.Query().Where(asset.Name(assetName)).Only(ctx)
 		if err != nil && !ent.IsNotFound(err) {
+			deleteKey(newKey, "failed to delete orphaned upload object")
 			return fmt.Errorf("failed to query existing asset: %w", err)
 		}
 
@@ -198,6 +187,7 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 				SetNillableCreatorID(creatorID).
 				Save(ctx)
 			if err != nil {
+				deleteKey(newKey, "failed to delete orphaned upload object")
 				return fmt.Errorf("failed to update asset: %w", err)
 			}
 		} else {
@@ -210,13 +200,14 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 				SetNillableCreatorID(creatorID).
 				Save(ctx)
 			if err != nil {
+				deleteKey(newKey, "failed to delete orphaned upload object")
 				return fmt.Errorf("failed to create asset: %w", err)
 			}
 		}
 		if err := tx.Commit(); err != nil {
+			deleteKey(newKey, "failed to delete orphaned upload object")
 			return fmt.Errorf("failed to commit asset upload: %w", err)
 		}
-		txCommitted = true
 
 		if oldKey != "" && oldKey != newKey {
 			deleteKey(oldKey, "failed to delete replaced asset object")

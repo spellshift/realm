@@ -172,12 +172,7 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	if err != nil {
 		return status.Errorf(codes.Internal, "failed to open file storage: %v", err)
 	}
-	closed := false
-	defer func() {
-		if !closed {
-			_ = writer.Abort()
-		}
-	}()
+	defer writer.Abort()
 	digest := sha1.New()
 	var totalBytes uint64
 	var preview []byte
@@ -229,7 +224,6 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	if err := writer.Close(); err != nil {
 		return status.Errorf(codes.Internal, "failed to finish file: %v", err)
 	}
-	closed = true
 	// kind may have arrived on a later message; re-evaluate now that streaming is done
 	// so a screenshot reported late still becomes a Screenshot (with thumbnail) below.
 	isScreenshot = kind == c2pb.ReportFileKind_REPORT_FILE_KIND_SCREENSHOT
@@ -254,12 +248,7 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		if err != nil {
 			return fmt.Errorf("failed to initialize transaction: %w", err)
 		}
-		committed := false
-		defer func() {
-			if !committed {
-				_ = tx.Rollback()
-			}
-		}()
+		defer tx.Rollback()
 		client := tx.Client()
 		if isScreenshot {
 			builder := client.Screenshot.Create().SetHostID(host.ID).SetName(path).SetStorageKey(storageKey).SetSize(totalBytes).SetHash(finalHash)
@@ -307,7 +296,6 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		if err := tx.Commit(); err != nil {
 			return fmt.Errorf("failed to commit transaction: %w", err)
 		}
-		committed = true
 		return nil
 	}
 	var persistErr error

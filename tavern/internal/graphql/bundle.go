@@ -53,12 +53,7 @@ func createBundle(ctx context.Context, client *ent.Client, store filestorage.Sto
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to open tome bundle storage: %w", err)
 	}
-	writerClosed := false
-	defer func() {
-		if !writerClosed {
-			_ = writer.Abort()
-		}
-	}()
+	defer writer.Abort()
 
 	hasher := sha1.New()
 	counter := &byteCounter{}
@@ -68,7 +63,6 @@ func createBundle(ctx context.Context, client *ent.Client, store filestorage.Sto
 	if err := writer.Close(); err != nil {
 		return nil, "", fmt.Errorf("failed to close tome bundle storage: %w", err)
 	}
-	writerClosed = true
 
 	bundle, err = client.Asset.Create().
 		SetName(bundleName).

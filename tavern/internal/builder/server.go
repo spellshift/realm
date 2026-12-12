@@ -451,40 +451,42 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 	uploadedHash := hex.EncodeToString(hasher.Sum(nil))
 	uploadedSize := int(totalBytes)
 
-	committed := false
-	defer func() {
-		if committed {
-			return
-		}
+	cleanupNewKey := func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if delErr := s.fileStore.Delete(cleanupCtx, newKey); delErr != nil {
 			serverLog.WarnContext(ctx, "failed to clean up unreferenced build artifact object",
 				"task_id", taskID, "storage_key", newKey, "error", delErr)
 		}
-	}()
+	}
 
 	tx, err := s.graph.Tx(ctx)
 	if err != nil {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "begin artifact transaction: %v", err)
 	}
 	defer tx.Rollback()
 	bt, err = tx.Client().BuildTask.Get(ctx, bt.ID)
 	if err != nil {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "load build task: %v", err)
 	}
 	artifact, err := bt.QueryArtifact().Only(ctx)
 	if err == nil && artifact.Status == asset.StatusFINISHED {
 		_ = tx.Rollback()
+		cleanupNewKey()
 		return sendFinishedArtifact(stream, artifact, uploadedHash, uploadedSize)
 	}
 	if err != nil && !ent.IsNotFound(err) {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "load build artifact: %v", err)
 	}
 	if bt.ProfileAtCreation == nil {
+		cleanupNewKey()
 		return status.Error(codes.FailedPrecondition, "build task has no saved profile")
 	}
 	if !bt.FinishedAt.IsZero() && (bt.ExitCode == nil || *bt.ExitCode != 0) {
+		cleanupNewKey()
 		return status.Error(codes.FailedPrecondition, "cannot upload artifact for failed build")
 	}
 	if err == nil {
@@ -498,12 +500,15 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 			SetStatus(asset.StatusFINISHED).
 			Save(ctx)
 		if updateErr != nil {
+			cleanupNewKey()
 			return status.Errorf(codes.Internal, "save build artifact: %v", updateErr)
 		}
 		if updated == 0 {
 			if err := tx.Rollback(); err != nil {
+				cleanupNewKey()
 				return status.Errorf(codes.Internal, "rollback artifact transaction: %v", err)
 			}
+			cleanupNewKey()
 			return s.replyWithFinishedArtifact(ctx, stream, bt.ID, uploadedHash, uploadedSize)
 		}
 		artifact, err = tx.Client().Asset.Get(ctx, artifact.ID)
@@ -524,24 +529,28 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 		}
 		if err != nil {
 			if !ent.IsConstraintError(err) {
+				cleanupNewKey()
 				return status.Errorf(codes.Internal, "save build artifact: %v", err)
 			}
 			// Legacy tasks have no placeholder. Concurrent uploads race to
 			// create the same deterministic asset name; read the winner after
 			// rolling back this transaction.
 			if rollbackErr := tx.Rollback(); rollbackErr != nil {
+				cleanupNewKey()
 				return status.Errorf(codes.Internal, "rollback artifact transaction: %v", rollbackErr)
 			}
+			cleanupNewKey()
 			return s.replyWithFinishedArtifact(ctx, stream, bt.ID, uploadedHash, uploadedSize)
 		}
 	}
 	if err != nil {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "save build artifact: %v", err)
 	}
 	if err := tx.Commit(); err != nil {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "commit build artifact: %v", err)
 	}
-	committed = true
 
 	auditAttrs := make([]any, 0, 12)
 	auditAttrs = append(auditAttrs,
