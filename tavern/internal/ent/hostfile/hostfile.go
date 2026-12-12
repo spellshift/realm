@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"time"
 
-	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 )
@@ -34,8 +33,8 @@ const (
 	FieldSize = "size"
 	// FieldHash holds the string denoting the hash field in the database.
 	FieldHash = "hash"
-	// FieldContent holds the string denoting the content field in the database.
-	FieldContent = "content"
+	// FieldStorageKey holds the string denoting the storage_key field in the database.
+	FieldStorageKey = "storage_key"
 	// FieldPreviewType holds the string denoting the preview_type field in the database.
 	FieldPreviewType = "preview_type"
 	// FieldPreview holds the string denoting the preview field in the database.
@@ -82,7 +81,7 @@ var Columns = []string{
 	FieldPermissions,
 	FieldSize,
 	FieldHash,
-	FieldContent,
+	FieldStorageKey,
 	FieldPreviewType,
 	FieldPreview,
 }
@@ -111,13 +110,7 @@ func ValidColumn(column string) bool {
 	return false
 }
 
-// Note that the variables below are initialized by the runtime
-// package on the initialization of the application. Therefore,
-// it should be imported in the main as follows:
-//
-//	import _ "realm.pub/tavern/internal/ent/runtime"
 var (
-	Hooks [1]ent.Hook
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
 	// DefaultLastModifiedAt holds the default value on creation for the "last_modified_at" field.
@@ -132,6 +125,10 @@ var (
 	SizeValidator func(uint64) error
 	// HashValidator is a validator for the "hash" field. It is called by the builders before save.
 	HashValidator func(string) error
+	// DefaultStorageKey holds the default value on creation for the "storage_key" field.
+	DefaultStorageKey func() string
+	// StorageKeyValidator is a validator for the "storage_key" field. It is called by the builders before save.
+	StorageKeyValidator func(string) error
 )
 
 // PreviewType defines the type for the "preview_type" enum field.
@@ -206,6 +203,11 @@ func BySize(opts ...sql.OrderTermOption) OrderOption {
 // ByHash orders the results by the hash field.
 func ByHash(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldHash, opts...).ToFunc()
+}
+
+// ByStorageKey orders the results by the storage_key field.
+func ByStorageKey(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldStorageKey, opts...).ToFunc()
 }
 
 // ByPreviewType orders the results by the preview_type field.

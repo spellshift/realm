@@ -437,11 +437,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	}
 	serverPubkeyB64 := base64.StdEncoding.EncodeToString(serverX25519PubKey.Bytes())
 
-	// Initialize Test Data
-	if cfg.IsTestDataEnabled() {
-		createTestData(ctx, client)
-	}
-
 	// Configure Authentication
 	var withAuthentication tavernhttp.Option
 	if cfg.oauth.ClientID != "" || cfg.oauthProxyEnabled() {
@@ -461,6 +456,11 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			_ = fileStore.Close()
 		}
 	}()
+
+	// Initialize Test Data
+	if cfg.IsTestDataEnabled() {
+		createTestData(ctx, client, fileStore)
+	}
 
 	// Configure Shell Muxes
 	wsShellMux, grpcShellMux := cfg.NewShellMuxes(ctx)
@@ -629,16 +629,16 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			AllowUnactivated:     true,
 		},
 		"/cdn/hostfiles/": tavernhttp.Endpoint{
-			Handler: cdn.NewHostFileDownloadHandler(client, "/cdn/hostfiles/"),
+			Handler: cdn.NewHostFileDownloadHandler(client, fileStore, "/cdn/hostfiles/"),
 		},
 		"/cdn/screenshots/": tavernhttp.Endpoint{
-			Handler: cdn.NewScreenshotDownloadHandler(client, "/cdn/screenshots/"),
+			Handler: cdn.NewScreenshotDownloadHandler(client, fileStore, "/cdn/screenshots/"),
 		},
 		"/cdn/screenshots/all/": tavernhttp.Endpoint{
-			Handler: cdn.NewHostScreenshotsDownloadHandler(client, "/cdn/screenshots/all/"),
+			Handler: cdn.NewHostScreenshotsDownloadHandler(client, fileStore, "/cdn/screenshots/all/"),
 		},
 		"/cdn/screenshots/thumbnail/": tavernhttp.Endpoint{
-			Handler: cdn.NewScreenshotThumbnailDownloadHandler(client, "/cdn/screenshots/thumbnail/"),
+			Handler: cdn.NewScreenshotThumbnailDownloadHandler(client, fileStore, "/cdn/screenshots/thumbnail/"),
 		},
 		"/assets/download/": tavernhttp.Endpoint{
 			Handler: cdn.NewDownloadHandler(client, "/assets/download/"),

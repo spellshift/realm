@@ -53,6 +53,21 @@ func (r *mutationResolver) DropAllData(ctx context.Context) (bool, error) {
 	}
 	client := tx.Client()
 
+	fileRows, err := client.HostFile.Query().All(ctx)
+	if err != nil {
+		return failDrop(rollback(tx, err))
+	}
+	screenshotRows, err := client.Screenshot.Query().All(ctx)
+	if err != nil {
+		return failDrop(rollback(tx, err))
+	}
+	storageKeys := make([]string, 0, len(fileRows)+len(screenshotRows))
+	for _, f := range fileRows {
+		storageKeys = append(storageKeys, f.StorageKey)
+	}
+	for _, sc := range screenshotRows {
+		storageKeys = append(storageKeys, sc.StorageKey)
+	}
 	// Delete relevant ents
 	// We must delete children before parents to avoid foreign key constraint violations
 	if _, err := client.Notification.Delete().Exec(ctx); err != nil {
@@ -81,6 +96,9 @@ func (r *mutationResolver) DropAllData(ctx context.Context) (bool, error) {
 	}
 	if _, err := client.HostCredential.Delete().Exec(ctx); err != nil {
 		return failDrop(rollback(tx, fmt.Errorf("failed to delete hostcredentials: %w", err)))
+	}
+	if _, err := client.Screenshot.Delete().Exec(ctx); err != nil {
+		return failDrop(rollback(tx, fmt.Errorf("failed to delete screenshots: %w", err)))
 	}
 	if _, err := client.HostFile.Delete().Exec(ctx); err != nil {
 		return failDrop(rollback(tx, fmt.Errorf("failed to delete hostfiles: %w", err)))
@@ -128,6 +146,14 @@ func (r *mutationResolver) DropAllData(ctx context.Context) (bool, error) {
 	// Commit
 	if err := tx.Commit(); err != nil {
 		return failDrop(rollback(tx, fmt.Errorf("failed to commit transaction: %w", err)))
+	}
+
+	if r.fileStore != nil {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		for _, key := range storageKeys {
+			_ = r.fileStore.Delete(cleanupCtx, key)
+		}
 	}
 
 	logging.Audit(actx, "admin", "admin.drop_all_data", "dropped all engagement data")

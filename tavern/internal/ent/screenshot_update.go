@@ -92,15 +92,17 @@ func (su *ScreenshotUpdate) ClearHash() *ScreenshotUpdate {
 	return su
 }
 
-// SetContent sets the "content" field.
-func (su *ScreenshotUpdate) SetContent(b []byte) *ScreenshotUpdate {
-	su.mutation.SetContent(b)
+// SetStorageKey sets the "storage_key" field.
+func (su *ScreenshotUpdate) SetStorageKey(s string) *ScreenshotUpdate {
+	su.mutation.SetStorageKey(s)
 	return su
 }
 
-// ClearContent clears the value of the "content" field.
-func (su *ScreenshotUpdate) ClearContent() *ScreenshotUpdate {
-	su.mutation.ClearContent()
+// SetNillableStorageKey sets the "storage_key" field if the given value is not nil.
+func (su *ScreenshotUpdate) SetNillableStorageKey(s *string) *ScreenshotUpdate {
+	if s != nil {
+		su.SetStorageKey(*s)
+	}
 	return su
 }
 
@@ -190,9 +192,7 @@ func (su *ScreenshotUpdate) ClearShellTask() *ScreenshotUpdate {
 
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (su *ScreenshotUpdate) Save(ctx context.Context) (int, error) {
-	if err := su.defaults(); err != nil {
-		return 0, err
-	}
+	su.defaults()
 	return withHooks(ctx, su.sqlSave, su.mutation, su.hooks)
 }
 
@@ -219,15 +219,11 @@ func (su *ScreenshotUpdate) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (su *ScreenshotUpdate) defaults() error {
+func (su *ScreenshotUpdate) defaults() {
 	if _, ok := su.mutation.LastModifiedAt(); !ok {
-		if screenshot.UpdateDefaultLastModifiedAt == nil {
-			return fmt.Errorf("ent: uninitialized screenshot.UpdateDefaultLastModifiedAt (forgotten import ent/runtime?)")
-		}
 		v := screenshot.UpdateDefaultLastModifiedAt()
 		su.mutation.SetLastModifiedAt(v)
 	}
-	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -245,6 +241,11 @@ func (su *ScreenshotUpdate) check() error {
 	if v, ok := su.mutation.Hash(); ok {
 		if err := screenshot.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "Screenshot.hash": %w`, err)}
+		}
+	}
+	if v, ok := su.mutation.StorageKey(); ok {
+		if err := screenshot.StorageKeyValidator(v); err != nil {
+			return &ValidationError{Name: "storage_key", err: fmt.Errorf(`ent: validator failed for field "Screenshot.storage_key": %w`, err)}
 		}
 	}
 	if su.mutation.HostCleared() && len(su.mutation.HostIDs()) > 0 {
@@ -283,11 +284,8 @@ func (su *ScreenshotUpdate) sqlSave(ctx context.Context) (n int, err error) {
 	if su.mutation.HashCleared() {
 		_spec.ClearField(screenshot.FieldHash, field.TypeString)
 	}
-	if value, ok := su.mutation.Content(); ok {
-		_spec.SetField(screenshot.FieldContent, field.TypeBytes, value)
-	}
-	if su.mutation.ContentCleared() {
-		_spec.ClearField(screenshot.FieldContent, field.TypeBytes)
+	if value, ok := su.mutation.StorageKey(); ok {
+		_spec.SetField(screenshot.FieldStorageKey, field.TypeString, value)
 	}
 	if value, ok := su.mutation.Thumbnail(); ok {
 		_spec.SetField(screenshot.FieldThumbnail, field.TypeBytes, value)
@@ -463,15 +461,17 @@ func (suo *ScreenshotUpdateOne) ClearHash() *ScreenshotUpdateOne {
 	return suo
 }
 
-// SetContent sets the "content" field.
-func (suo *ScreenshotUpdateOne) SetContent(b []byte) *ScreenshotUpdateOne {
-	suo.mutation.SetContent(b)
+// SetStorageKey sets the "storage_key" field.
+func (suo *ScreenshotUpdateOne) SetStorageKey(s string) *ScreenshotUpdateOne {
+	suo.mutation.SetStorageKey(s)
 	return suo
 }
 
-// ClearContent clears the value of the "content" field.
-func (suo *ScreenshotUpdateOne) ClearContent() *ScreenshotUpdateOne {
-	suo.mutation.ClearContent()
+// SetNillableStorageKey sets the "storage_key" field if the given value is not nil.
+func (suo *ScreenshotUpdateOne) SetNillableStorageKey(s *string) *ScreenshotUpdateOne {
+	if s != nil {
+		suo.SetStorageKey(*s)
+	}
 	return suo
 }
 
@@ -574,9 +574,7 @@ func (suo *ScreenshotUpdateOne) Select(field string, fields ...string) *Screensh
 
 // Save executes the query and returns the updated Screenshot entity.
 func (suo *ScreenshotUpdateOne) Save(ctx context.Context) (*Screenshot, error) {
-	if err := suo.defaults(); err != nil {
-		return nil, err
-	}
+	suo.defaults()
 	return withHooks(ctx, suo.sqlSave, suo.mutation, suo.hooks)
 }
 
@@ -603,15 +601,11 @@ func (suo *ScreenshotUpdateOne) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (suo *ScreenshotUpdateOne) defaults() error {
+func (suo *ScreenshotUpdateOne) defaults() {
 	if _, ok := suo.mutation.LastModifiedAt(); !ok {
-		if screenshot.UpdateDefaultLastModifiedAt == nil {
-			return fmt.Errorf("ent: uninitialized screenshot.UpdateDefaultLastModifiedAt (forgotten import ent/runtime?)")
-		}
 		v := screenshot.UpdateDefaultLastModifiedAt()
 		suo.mutation.SetLastModifiedAt(v)
 	}
-	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -629,6 +623,11 @@ func (suo *ScreenshotUpdateOne) check() error {
 	if v, ok := suo.mutation.Hash(); ok {
 		if err := screenshot.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "Screenshot.hash": %w`, err)}
+		}
+	}
+	if v, ok := suo.mutation.StorageKey(); ok {
+		if err := screenshot.StorageKeyValidator(v); err != nil {
+			return &ValidationError{Name: "storage_key", err: fmt.Errorf(`ent: validator failed for field "Screenshot.storage_key": %w`, err)}
 		}
 	}
 	if suo.mutation.HostCleared() && len(suo.mutation.HostIDs()) > 0 {
@@ -684,11 +683,8 @@ func (suo *ScreenshotUpdateOne) sqlSave(ctx context.Context) (_node *Screenshot,
 	if suo.mutation.HashCleared() {
 		_spec.ClearField(screenshot.FieldHash, field.TypeString)
 	}
-	if value, ok := suo.mutation.Content(); ok {
-		_spec.SetField(screenshot.FieldContent, field.TypeBytes, value)
-	}
-	if suo.mutation.ContentCleared() {
-		_spec.ClearField(screenshot.FieldContent, field.TypeBytes)
+	if value, ok := suo.mutation.StorageKey(); ok {
+		_spec.SetField(screenshot.FieldStorageKey, field.TypeString, value)
 	}
 	if value, ok := suo.mutation.Thumbnail(); ok {
 		_spec.SetField(screenshot.FieldThumbnail, field.TypeBytes, value)

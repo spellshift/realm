@@ -1,13 +1,15 @@
 package cdn
 
 import (
+	"errors"
 	"net/http"
+	"realm.pub/tavern/internal/filestorage"
 	"strconv"
 	"strings"
 
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/hostfile"
-	"realm.pub/tavern/internal/errors"
+	appErrors "realm.pub/tavern/internal/errors"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -17,8 +19,8 @@ const (
 )
 
 // NewHostFileDownloadHandler returns an HTTP handler responsible for downloading a HostFile from the CDN.
-func NewHostFileDownloadHandler(graph *ent.Client, prefix string) http.Handler {
-	return errors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+func NewHostFileDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
+	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
 		ctx := cdnAuditCtx(req)
 
 		// Get the HostFile ID from the request URI
@@ -56,7 +58,17 @@ func NewHostFileDownloadHandler(graph *ent.Client, prefix string) http.Handler {
 
 		// Set Content-Type and serve content in chunks
 		w.Header().Set("Content-Type", "application/octet-stream")
-		serveChunkedContent(w, f.Content, f.LastModifiedAt)
+		rc, err := store.NewReader(ctx, f.StorageKey)
+		if errors.Is(err, filestorage.ErrNotFound) {
+			return ErrFileNotFound
+		}
+		if err != nil {
+			return err
+		}
+		defer rc.Close()
+		if err := serveChunkedReader(w, rc, f.LastModifiedAt); err != nil {
+			return err
+		}
 
 		attrs := append(logging.TargetIntAttrs("host_file", f.ID, f.Path),
 			"host_file_id", f.ID,

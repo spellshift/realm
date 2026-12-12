@@ -1,14 +1,16 @@
 package cdn
 
 import (
+	"errors"
 	"net/http"
+	"realm.pub/tavern/internal/filestorage"
 	"strconv"
 	"strings"
 
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/host"
 	"realm.pub/tavern/internal/ent/screenshot"
-	"realm.pub/tavern/internal/errors"
+	appErrors "realm.pub/tavern/internal/errors"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -16,8 +18,8 @@ import (
 // from the CDN. If the screenshot does not have a generated thumbnail (e.g. it was created
 // before thumbnails were introduced, or its content could not be decoded as an image), the
 // full resolution content is served instead.
-func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, prefix string) http.Handler {
-	return errors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
+	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
 		screenshotIDStr := strings.TrimPrefix(req.URL.Path, prefix)
 		if screenshotIDStr == "" || screenshotIDStr == "." || screenshotIDStr == "/" || len(screenshotIDStr) > maxFileIDLen {
 			return ErrInvalidFileID
@@ -48,7 +50,7 @@ func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, prefix string) htt
 		// full resolution content is loaded separately, and only as a fallback for screenshots
 		// that have no thumbnail generated.
 		item := screenshotQuery.Clone().
-			Select(screenshot.FieldHash, screenshot.FieldCreatedAt, screenshot.FieldThumbnail, screenshot.FieldName).
+			Select(screenshot.FieldHash, screenshot.FieldCreatedAt, screenshot.FieldThumbnail, screenshot.FieldName, screenshot.FieldStorageKey).
 			WithHost(func(hq *ent.HostQuery) {
 				hq.Select(host.FieldID)
 			}).
@@ -58,14 +60,22 @@ func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, prefix string) htt
 		w.Header().Set(HeaderEtag, item.Hash)
 
 		// Fall back to the full resolution content if no thumbnail was generated.
-		content := item.Thumbnail
-		if len(content) == 0 {
-			content = screenshotQuery.Clone().Select(screenshot.FieldContent).OnlyX(ctx).Content
-		}
-
-		// Set Content-Type and serve content in chunks
 		w.Header().Set("Content-Type", "image/png")
-		serveChunkedContent(w, content, item.CreatedAt)
+		if len(item.Thumbnail) > 0 {
+			serveChunkedContent(w, item.Thumbnail, item.CreatedAt)
+		} else {
+			rc, err := store.NewReader(ctx, item.StorageKey)
+			if errors.Is(err, filestorage.ErrNotFound) {
+				return ErrFileNotFound
+			}
+			if err != nil {
+				return err
+			}
+			defer rc.Close()
+			if err := serveChunkedReader(w, rc, item.CreatedAt); err != nil {
+				return err
+			}
+		}
 
 		attrs := append(logging.TargetIntAttrs("screenshot", screenshotID, item.Name),
 			"screenshot_id", screenshotID,

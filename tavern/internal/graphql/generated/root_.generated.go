@@ -9355,7 +9355,7 @@ type HostFile implements Node {
   """
   size: Uint64!
   """
-  A SHA1 digest of the content field
+  A SHA1 digest of the file content
   """
   hash: String
   """
@@ -9363,7 +9363,7 @@ type HostFile implements Node {
   """
   previewType: HostFilePreviewType!
   """
-  A preview of the file content (max 512kb)
+  A preview of the file content (max 100kb)
   """
   preview: String
   """
@@ -12339,7 +12339,7 @@ type Screenshot implements Node {
   """
   size: Uint64!
   """
-  A SHA1 digest of the content field
+  A SHA1 digest of the file content
   """
   hash: String
   """

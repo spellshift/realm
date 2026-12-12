@@ -28,10 +28,10 @@ type Screenshot struct {
 	Name string `json:"name,omitempty"`
 	// The size of the screenshot in bytes
 	Size uint64 `json:"size,omitempty"`
-	// A SHA1 digest of the content field
+	// A SHA1 digest of the file content
 	Hash string `json:"hash,omitempty"`
-	// The content of the screenshot
-	Content []byte `json:"content,omitempty"`
+	// Unique object key pointing to the screenshot content in external file storage.
+	StorageKey string `json:"storage_key,omitempty"`
 	// A low resolution, downscaled version of the screenshot content, used for thumbnail previews
 	Thumbnail []byte `json:"thumbnail,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -96,11 +96,11 @@ func (*Screenshot) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case screenshot.FieldContent, screenshot.FieldThumbnail:
+		case screenshot.FieldThumbnail:
 			values[i] = new([]byte)
 		case screenshot.FieldID, screenshot.FieldSize:
 			values[i] = new(sql.NullInt64)
-		case screenshot.FieldName, screenshot.FieldHash:
+		case screenshot.FieldName, screenshot.FieldHash, screenshot.FieldStorageKey:
 			values[i] = new(sql.NullString)
 		case screenshot.FieldCreatedAt, screenshot.FieldLastModifiedAt:
 			values[i] = new(sql.NullTime)
@@ -161,11 +161,11 @@ func (s *Screenshot) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				s.Hash = value.String
 			}
-		case screenshot.FieldContent:
-			if value, ok := values[i].(*[]byte); !ok {
-				return fmt.Errorf("unexpected type %T for field content", values[i])
-			} else if value != nil {
-				s.Content = *value
+		case screenshot.FieldStorageKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field storage_key", values[i])
+			} else if value.Valid {
+				s.StorageKey = value.String
 			}
 		case screenshot.FieldThumbnail:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -260,8 +260,8 @@ func (s *Screenshot) String() string {
 	builder.WriteString("hash=")
 	builder.WriteString(s.Hash)
 	builder.WriteString(", ")
-	builder.WriteString("content=")
-	builder.WriteString(fmt.Sprintf("%v", s.Content))
+	builder.WriteString("storage_key=")
+	builder.WriteString(s.StorageKey)
 	builder.WriteString(", ")
 	builder.WriteString("thumbnail=")
 	builder.WriteString(fmt.Sprintf("%v", s.Thumbnail))

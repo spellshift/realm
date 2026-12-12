@@ -21,11 +21,17 @@ import (
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/http/stream"
 	"realm.pub/tavern/internal/portals/mux"
 )
 
-func New(t *testing.T) (c2pb.C2Client, *ent.Client, func(), func(int) string) {
+func New(t testing.TB) (c2pb.C2Client, *ent.Client, func(), func(int) string) {
+	return NewWithFileStorage(t, mem.New())
+}
+
+func NewWithFileStorage(t testing.TB, store filestorage.Store) (c2pb.C2Client, *ent.Client, func(), func(int) string) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -66,7 +72,7 @@ func New(t *testing.T) (c2pb.C2Client, *ent.Client, func(), func(int) string) {
 	// gRPC Server
 	lis := bufconn.Listen(1024 * 1024 * 10)
 	baseSrv := grpc.NewServer()
-	c2pb.RegisterC2Server(baseSrv, c2.New(graph, grpcShellMux, portalMux, testPubKey, testPrivKey))
+	c2pb.RegisterC2Server(baseSrv, c2.New(graph, grpcShellMux, portalMux, testPubKey, testPrivKey, c2.WithFileStorage(store)))
 
 	grpcErrCh := make(chan error, 1)
 	go func() {

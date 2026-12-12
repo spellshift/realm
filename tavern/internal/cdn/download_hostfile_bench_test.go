@@ -1,0 +1,53 @@
+package cdn_test
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"realm.pub/tavern/internal/c2/c2pb"
+	"realm.pub/tavern/internal/cdn"
+	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage"
+	"realm.pub/tavern/internal/filestorage/local"
+)
+
+type discardResponse struct{ header http.Header }
+
+func (w *discardResponse) Header() http.Header         { return w.header }
+func (w *discardResponse) Write(p []byte) (int, error) { return len(p), nil }
+func (w *discardResponse) WriteHeader(int)             {}
+func (w *discardResponse) Flush()                      {}
+
+func BenchmarkDownloadHostFile(b *testing.B) {
+	for _, size := range []int{1 << 20, 10 << 20} {
+		b.Run(fmt.Sprintf("%dMB", size>>20), func(b *testing.B) {
+			ctx := context.Background()
+			graph := enttest.OpenTempDB(b)
+			defer graph.Close()
+			store, err := local.New(b.TempDir())
+			require.NoError(b, err)
+			key := filestorage.NewKey("hostfiles")
+			writer, err := store.NewWriter(ctx, key)
+			require.NoError(b, err)
+			_, err = writer.Write(bytes.Repeat([]byte("x"), size))
+			require.NoError(b, err)
+			require.NoError(b, writer.Close())
+			host := graph.Host.Create().SetIdentifier("benchmark-host").SetPlatform(c2pb.Host_PLATFORM_LINUX).SaveX(ctx)
+			file := graph.HostFile.Create().SetHost(host).SetPath("/benchmark").SetStorageKey(key).SetSize(uint64(size)).SaveX(ctx)
+			handler := cdn.NewHostFileDownloadHandler(graph, store, "/download/")
+			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/download/%d", file.ID), nil)
+			b.SetBytes(int64(size))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				w := &discardResponse{header: make(http.Header)}
+				handler.ServeHTTP(w, req)
+			}
+		})
+	}
+}

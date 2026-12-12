@@ -1,6 +1,7 @@
 package cdn
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -91,4 +92,49 @@ func NewDownloadHandler(graph *ent.Client, prefix string) http.Handler {
 		)
 		return nil
 	})
+}
+
+func serveChunkedReader(w http.ResponseWriter, r io.Reader, modTime time.Time) error {
+	if !modTime.IsZero() {
+		w.Header().Set("Last-Modified", modTime.UTC().Format(http.TimeFormat))
+	}
+	chunkSize := MaxChunkSize
+	if chunkSize <= 0 {
+		return io.ErrShortBuffer
+	}
+	bufferSize := min(64*1024, chunkSize)
+	buf := make([]byte, bufferSize)
+	sinceFlush := 0
+	for {
+		limit := min(len(buf), chunkSize-sinceFlush)
+		n, err := r.Read(buf[:limit])
+		if n > 0 {
+			written, werr := w.Write(buf[:n])
+			if werr != nil {
+				return werr
+			}
+			if written != n {
+				return io.ErrShortWrite
+			}
+			sinceFlush += n
+			if sinceFlush == chunkSize {
+				if f, ok := w.(http.Flusher); ok {
+					f.Flush()
+				}
+				sinceFlush = 0
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if sinceFlush > 0 {
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+	}
+	return nil
 }

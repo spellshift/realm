@@ -7,6 +7,8 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"io"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,7 +34,8 @@ func newTestScreenshotPNG(t *testing.T, width, height int) []byte {
 // TestReportFile_Screenshot asserts that reporting a screenshot via ReportFile generates and
 // persists a downscaled thumbnail alongside the full resolution content.
 func TestReportFile_Screenshot(t *testing.T) {
-	client, graph, close, mintJWT := c2test.New(t)
+	store := mem.New()
+	client, graph, close, mintJWT := c2test.NewWithFileStorage(t, store)
 	defer close()
 	ctx := context.Background()
 
@@ -65,9 +68,14 @@ func TestReportFile_Screenshot(t *testing.T) {
 		require.Len(t, screenshots, 1)
 
 		saved := screenshots[0]
-		assert.Equal(t, content, saved.Content)
+		rc, err := store.NewReader(ctx, saved.StorageKey)
+		require.NoError(t, err)
+		stored, err := io.ReadAll(rc)
+		require.NoError(t, err)
+		require.NoError(t, rc.Close())
+		assert.Equal(t, content, stored)
 		require.NotEmpty(t, saved.Thumbnail)
-		assert.NotEqual(t, saved.Content, saved.Thumbnail)
+		assert.NotEqual(t, stored, saved.Thumbnail)
 
 		thumb, _, err := image.Decode(bytes.NewReader(saved.Thumbnail))
 		require.NoError(t, err)

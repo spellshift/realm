@@ -2,22 +2,25 @@ package cdn
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
+	"realm.pub/tavern/internal/filestorage"
 	"strconv"
 	"strings"
 
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/host"
 	"realm.pub/tavern/internal/ent/screenshot"
-	"realm.pub/tavern/internal/errors"
+	appErrors "realm.pub/tavern/internal/errors"
 	"realm.pub/tavern/internal/logging"
 )
 
 // NewHostScreenshotsDownloadHandler streams all screenshots for a host as a ZIP archive.
-func NewHostScreenshotsDownloadHandler(graph *ent.Client, prefix string) http.Handler {
-	return errors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
+	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
 		hostIDStr := strings.TrimPrefix(req.URL.Path, prefix)
 		if hostIDStr == "" || hostIDStr == "." || hostIDStr == "/" || len(hostIDStr) > maxFileIDLen {
 			return ErrInvalidFileID
@@ -59,8 +62,20 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, prefix string) http.Ha
 			if err != nil {
 				return err
 			}
-			if _, err := entry.Write(item.Content); err != nil {
+			rc, err := store.NewReader(ctx, item.StorageKey)
+			if errors.Is(err, filestorage.ErrNotFound) {
+				return ErrFileNotFound
+			}
+			if err != nil {
 				return err
+			}
+			_, copyErr := io.Copy(entry, rc)
+			closeErr := rc.Close()
+			if copyErr != nil {
+				return copyErr
+			}
+			if closeErr != nil {
+				return closeErr
 			}
 		}
 		if err := archive.Close(); err != nil {

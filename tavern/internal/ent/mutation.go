@@ -11622,7 +11622,7 @@ type HostFileMutation struct {
 	size              *uint64
 	addsize           *int64
 	hash              *string
-	content           *[]byte
+	storage_key       *string
 	preview_type      *hostfile.PreviewType
 	preview           *[]byte
 	clearedFields     map[string]struct{}
@@ -12095,53 +12095,40 @@ func (m *HostFileMutation) ResetHash() {
 	delete(m.clearedFields, hostfile.FieldHash)
 }
 
-// SetContent sets the "content" field.
-func (m *HostFileMutation) SetContent(b []byte) {
-	m.content = &b
+// SetStorageKey sets the "storage_key" field.
+func (m *HostFileMutation) SetStorageKey(s string) {
+	m.storage_key = &s
 }
 
-// Content returns the value of the "content" field in the mutation.
-func (m *HostFileMutation) Content() (r []byte, exists bool) {
-	v := m.content
+// StorageKey returns the value of the "storage_key" field in the mutation.
+func (m *HostFileMutation) StorageKey() (r string, exists bool) {
+	v := m.storage_key
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldContent returns the old "content" field's value of the HostFile entity.
+// OldStorageKey returns the old "storage_key" field's value of the HostFile entity.
 // If the HostFile object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *HostFileMutation) OldContent(ctx context.Context) (v []byte, err error) {
+func (m *HostFileMutation) OldStorageKey(ctx context.Context) (v string, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldContent is only allowed on UpdateOne operations")
+		return v, errors.New("OldStorageKey is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldContent requires an ID field in the mutation")
+		return v, errors.New("OldStorageKey requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldContent: %w", err)
+		return v, fmt.Errorf("querying old value for OldStorageKey: %w", err)
 	}
-	return oldValue.Content, nil
+	return oldValue.StorageKey, nil
 }
 
-// ClearContent clears the value of the "content" field.
-func (m *HostFileMutation) ClearContent() {
-	m.content = nil
-	m.clearedFields[hostfile.FieldContent] = struct{}{}
-}
-
-// ContentCleared returns if the "content" field was cleared in this mutation.
-func (m *HostFileMutation) ContentCleared() bool {
-	_, ok := m.clearedFields[hostfile.FieldContent]
-	return ok
-}
-
-// ResetContent resets all changes to the "content" field.
-func (m *HostFileMutation) ResetContent() {
-	m.content = nil
-	delete(m.clearedFields, hostfile.FieldContent)
+// ResetStorageKey resets all changes to the "storage_key" field.
+func (m *HostFileMutation) ResetStorageKey() {
+	m.storage_key = nil
 }
 
 // SetPreviewType sets the "preview_type" field.
@@ -12405,8 +12392,8 @@ func (m *HostFileMutation) Fields() []string {
 	if m.hash != nil {
 		fields = append(fields, hostfile.FieldHash)
 	}
-	if m.content != nil {
-		fields = append(fields, hostfile.FieldContent)
+	if m.storage_key != nil {
+		fields = append(fields, hostfile.FieldStorageKey)
 	}
 	if m.preview_type != nil {
 		fields = append(fields, hostfile.FieldPreviewType)
@@ -12438,8 +12425,8 @@ func (m *HostFileMutation) Field(name string) (ent.Value, bool) {
 		return m.Size()
 	case hostfile.FieldHash:
 		return m.Hash()
-	case hostfile.FieldContent:
-		return m.Content()
+	case hostfile.FieldStorageKey:
+		return m.StorageKey()
 	case hostfile.FieldPreviewType:
 		return m.PreviewType()
 	case hostfile.FieldPreview:
@@ -12469,8 +12456,8 @@ func (m *HostFileMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldSize(ctx)
 	case hostfile.FieldHash:
 		return m.OldHash(ctx)
-	case hostfile.FieldContent:
-		return m.OldContent(ctx)
+	case hostfile.FieldStorageKey:
+		return m.OldStorageKey(ctx)
 	case hostfile.FieldPreviewType:
 		return m.OldPreviewType(ctx)
 	case hostfile.FieldPreview:
@@ -12540,12 +12527,12 @@ func (m *HostFileMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetHash(v)
 		return nil
-	case hostfile.FieldContent:
-		v, ok := value.([]byte)
+	case hostfile.FieldStorageKey:
+		v, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetContent(v)
+		m.SetStorageKey(v)
 		return nil
 	case hostfile.FieldPreviewType:
 		v, ok := value.(hostfile.PreviewType)
@@ -12618,9 +12605,6 @@ func (m *HostFileMutation) ClearedFields() []string {
 	if m.FieldCleared(hostfile.FieldHash) {
 		fields = append(fields, hostfile.FieldHash)
 	}
-	if m.FieldCleared(hostfile.FieldContent) {
-		fields = append(fields, hostfile.FieldContent)
-	}
 	if m.FieldCleared(hostfile.FieldPreview) {
 		fields = append(fields, hostfile.FieldPreview)
 	}
@@ -12649,9 +12633,6 @@ func (m *HostFileMutation) ClearField(name string) error {
 		return nil
 	case hostfile.FieldHash:
 		m.ClearHash()
-		return nil
-	case hostfile.FieldContent:
-		m.ClearContent()
 		return nil
 	case hostfile.FieldPreview:
 		m.ClearPreview()
@@ -12688,8 +12669,8 @@ func (m *HostFileMutation) ResetField(name string) error {
 	case hostfile.FieldHash:
 		m.ResetHash()
 		return nil
-	case hostfile.FieldContent:
-		m.ResetContent()
+	case hostfile.FieldStorageKey:
+		m.ResetStorageKey()
 		return nil
 	case hostfile.FieldPreviewType:
 		m.ResetPreviewType()
@@ -21880,7 +21861,7 @@ type ScreenshotMutation struct {
 	size              *uint64
 	addsize           *int64
 	hash              *string
-	content           *[]byte
+	storage_key       *string
 	thumbnail         *[]byte
 	clearedFields     map[string]struct{}
 	host              *int
@@ -22205,53 +22186,40 @@ func (m *ScreenshotMutation) ResetHash() {
 	delete(m.clearedFields, screenshot.FieldHash)
 }
 
-// SetContent sets the "content" field.
-func (m *ScreenshotMutation) SetContent(b []byte) {
-	m.content = &b
+// SetStorageKey sets the "storage_key" field.
+func (m *ScreenshotMutation) SetStorageKey(s string) {
+	m.storage_key = &s
 }
 
-// Content returns the value of the "content" field in the mutation.
-func (m *ScreenshotMutation) Content() (r []byte, exists bool) {
-	v := m.content
+// StorageKey returns the value of the "storage_key" field in the mutation.
+func (m *ScreenshotMutation) StorageKey() (r string, exists bool) {
+	v := m.storage_key
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldContent returns the old "content" field's value of the Screenshot entity.
+// OldStorageKey returns the old "storage_key" field's value of the Screenshot entity.
 // If the Screenshot object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *ScreenshotMutation) OldContent(ctx context.Context) (v []byte, err error) {
+func (m *ScreenshotMutation) OldStorageKey(ctx context.Context) (v string, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldContent is only allowed on UpdateOne operations")
+		return v, errors.New("OldStorageKey is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldContent requires an ID field in the mutation")
+		return v, errors.New("OldStorageKey requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldContent: %w", err)
+		return v, fmt.Errorf("querying old value for OldStorageKey: %w", err)
 	}
-	return oldValue.Content, nil
+	return oldValue.StorageKey, nil
 }
 
-// ClearContent clears the value of the "content" field.
-func (m *ScreenshotMutation) ClearContent() {
-	m.content = nil
-	m.clearedFields[screenshot.FieldContent] = struct{}{}
-}
-
-// ContentCleared returns if the "content" field was cleared in this mutation.
-func (m *ScreenshotMutation) ContentCleared() bool {
-	_, ok := m.clearedFields[screenshot.FieldContent]
-	return ok
-}
-
-// ResetContent resets all changes to the "content" field.
-func (m *ScreenshotMutation) ResetContent() {
-	m.content = nil
-	delete(m.clearedFields, screenshot.FieldContent)
+// ResetStorageKey resets all changes to the "storage_key" field.
+func (m *ScreenshotMutation) ResetStorageKey() {
+	m.storage_key = nil
 }
 
 // SetThumbnail sets the "thumbnail" field.
@@ -22470,8 +22438,8 @@ func (m *ScreenshotMutation) Fields() []string {
 	if m.hash != nil {
 		fields = append(fields, screenshot.FieldHash)
 	}
-	if m.content != nil {
-		fields = append(fields, screenshot.FieldContent)
+	if m.storage_key != nil {
+		fields = append(fields, screenshot.FieldStorageKey)
 	}
 	if m.thumbnail != nil {
 		fields = append(fields, screenshot.FieldThumbnail)
@@ -22494,8 +22462,8 @@ func (m *ScreenshotMutation) Field(name string) (ent.Value, bool) {
 		return m.Size()
 	case screenshot.FieldHash:
 		return m.Hash()
-	case screenshot.FieldContent:
-		return m.Content()
+	case screenshot.FieldStorageKey:
+		return m.StorageKey()
 	case screenshot.FieldThumbnail:
 		return m.Thumbnail()
 	}
@@ -22517,8 +22485,8 @@ func (m *ScreenshotMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldSize(ctx)
 	case screenshot.FieldHash:
 		return m.OldHash(ctx)
-	case screenshot.FieldContent:
-		return m.OldContent(ctx)
+	case screenshot.FieldStorageKey:
+		return m.OldStorageKey(ctx)
 	case screenshot.FieldThumbnail:
 		return m.OldThumbnail(ctx)
 	}
@@ -22565,12 +22533,12 @@ func (m *ScreenshotMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetHash(v)
 		return nil
-	case screenshot.FieldContent:
-		v, ok := value.([]byte)
+	case screenshot.FieldStorageKey:
+		v, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetContent(v)
+		m.SetStorageKey(v)
 		return nil
 	case screenshot.FieldThumbnail:
 		v, ok := value.([]byte)
@@ -22627,9 +22595,6 @@ func (m *ScreenshotMutation) ClearedFields() []string {
 	if m.FieldCleared(screenshot.FieldHash) {
 		fields = append(fields, screenshot.FieldHash)
 	}
-	if m.FieldCleared(screenshot.FieldContent) {
-		fields = append(fields, screenshot.FieldContent)
-	}
 	if m.FieldCleared(screenshot.FieldThumbnail) {
 		fields = append(fields, screenshot.FieldThumbnail)
 	}
@@ -22649,9 +22614,6 @@ func (m *ScreenshotMutation) ClearField(name string) error {
 	switch name {
 	case screenshot.FieldHash:
 		m.ClearHash()
-		return nil
-	case screenshot.FieldContent:
-		m.ClearContent()
 		return nil
 	case screenshot.FieldThumbnail:
 		m.ClearThumbnail()
@@ -22679,8 +22641,8 @@ func (m *ScreenshotMutation) ResetField(name string) error {
 	case screenshot.FieldHash:
 		m.ResetHash()
 		return nil
-	case screenshot.FieldContent:
-		m.ResetContent()
+	case screenshot.FieldStorageKey:
+		m.ResetStorageKey()
 		return nil
 	case screenshot.FieldThumbnail:
 		m.ResetThumbnail()

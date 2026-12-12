@@ -33,18 +33,18 @@ func TestDownloadScreenshotThumbnail(t *testing.T) {
 	expectedThumbnail := []byte("fake_thumbnail_content")
 	existingScreenshot := graph.Screenshot.Create().
 		SetName("test-screenshot.png").
-		SetContent(expectedContent).
+		SetStorageKey(storeFile(expectedContent)).SetSize(uint64(len(expectedContent))).SetHash(hashContent(expectedContent)).
 		SetThumbnail(expectedThumbnail).
 		SetHost(existingHost).
 		SaveX(ctx)
 
 	screenshotWithoutThumbnail := graph.Screenshot.Create().
 		SetName("no-thumbnail.png").
-		SetContent(expectedContent).
+		SetStorageKey(storeFile(expectedContent)).SetSize(uint64(len(expectedContent))).SetHash(hashContent(expectedContent)).
 		SetHost(existingHost).
 		SaveX(ctx)
 
-	handler := cdn.NewScreenshotThumbnailDownloadHandler(graph, "/download/")
+	handler := cdn.NewScreenshotThumbnailDownloadHandler(graph, testStore, "/download/")
 
 	tests := []struct {
 		name       string

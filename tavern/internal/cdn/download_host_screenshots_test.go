@@ -23,11 +23,11 @@ func TestDownloadHostScreenshots(t *testing.T) {
 
 	host := graph.Host.Create().SetIdentifier("screen-host").SetPlatform(c2pb.Host_PLATFORM_LINUX).SaveX(ctx)
 	other := graph.Host.Create().SetIdentifier("other-host").SetPlatform(c2pb.Host_PLATFORM_LINUX).SaveX(ctx)
-	first := graph.Screenshot.Create().SetName("first.png").SetContent([]byte("first image")).SetHost(host).SaveX(ctx)
-	second := graph.Screenshot.Create().SetName("../../second.png").SetContent([]byte("second image")).SetHost(host).SaveX(ctx)
-	graph.Screenshot.Create().SetName("other.png").SetContent([]byte("other image")).SetHost(other).SaveX(ctx)
+	first := graph.Screenshot.Create().SetName("first.png").SetStorageKey(storeFile([]byte("first image"))).SetSize(uint64(len([]byte("first image")))).SetHash(hashContent([]byte("first image"))).SetHost(host).SaveX(ctx)
+	second := graph.Screenshot.Create().SetName("../../second.png").SetStorageKey(storeFile([]byte("second image"))).SetSize(uint64(len([]byte("second image")))).SetHash(hashContent([]byte("second image"))).SetHost(host).SaveX(ctx)
+	graph.Screenshot.Create().SetName("other.png").SetStorageKey(storeFile([]byte("other image"))).SetSize(uint64(len([]byte("other image")))).SetHash(hashContent([]byte("other image"))).SetHost(other).SaveX(ctx)
 
-	handler := cdn.NewHostScreenshotsDownloadHandler(graph, "/download/")
+	handler := cdn.NewHostScreenshotsDownloadHandler(graph, testStore, "/download/")
 	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/download/%d", host.ID), nil)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)

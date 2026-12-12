@@ -1,19 +1,21 @@
 package cdn
 
 import (
+	"errors"
 	"net/http"
+	"realm.pub/tavern/internal/filestorage"
 	"strconv"
 	"strings"
 
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/screenshot"
-	"realm.pub/tavern/internal/errors"
+	appErrors "realm.pub/tavern/internal/errors"
 	"realm.pub/tavern/internal/logging"
 )
 
 // NewScreenshotDownloadHandler returns an HTTP handler responsible for downloading a Screenshot from the CDN.
-func NewScreenshotDownloadHandler(graph *ent.Client, prefix string) http.Handler {
-	return errors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+func NewScreenshotDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
+	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
 		ctx := cdnAuditCtx(req)
 
 		// Get the Screenshot ID from the request URI
@@ -49,7 +51,17 @@ func NewScreenshotDownloadHandler(graph *ent.Client, prefix string) http.Handler
 
 		// Set Content-Type and serve content in chunks
 		w.Header().Set("Content-Type", "image/png")
-		serveChunkedContent(w, f.Content, f.CreatedAt)
+		rc, err := store.NewReader(ctx, f.StorageKey)
+		if errors.Is(err, filestorage.ErrNotFound) {
+			return ErrFileNotFound
+		}
+		if err != nil {
+			return err
+		}
+		defer rc.Close()
+		if err := serveChunkedReader(w, rc, f.CreatedAt); err != nil {
+			return err
+		}
 
 		attrs := append(logging.TargetIntAttrs("screenshot", f.ID, f.Name),
 			"screenshot_id", f.ID,

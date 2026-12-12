@@ -201,30 +201,30 @@ func TestCDNAuditLogging(t *testing.T) {
 			SetHost(h).
 			SetTask(tsk).
 			SetPath("/etc/shadow").
-			SetContent([]byte("root:*:19000:0:99999:7:::")).
+			SetStorageKey(storeFile([]byte("root:*:19000:0:99999:7:::"))).SetSize(uint64(len([]byte("root:*:19000:0:99999:7:::")))).SetHash(hashContent([]byte("root:*:19000:0:99999:7:::"))).
 			SaveX(ctx)
 		sc := graph.Screenshot.Create().
 			SetHost(h).
 			SetName("desktop.png").
-			SetContent([]byte("png_bytes")).
+			SetStorageKey(storeFile([]byte("png_bytes"))).SetSize(uint64(len([]byte("png_bytes")))).SetHash(hashContent([]byte("png_bytes"))).
 			SaveX(ctx)
 
-		hfHandler := cdn.NewHostFileDownloadHandler(graph, "/cdn/hostfiles/")
+		hfHandler := cdn.NewHostFileDownloadHandler(graph, testStore, "/cdn/hostfiles/")
 		hfRec := httptest.NewRecorder()
 		hfHandler.ServeHTTP(hfRec, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/cdn/hostfiles/%d", hf.ID), nil))
 		require.Equal(t, http.StatusOK, hfRec.Result().StatusCode)
 
-		scSingle := cdn.NewScreenshotDownloadHandler(graph, "/cdn/screenshots/")
+		scSingle := cdn.NewScreenshotDownloadHandler(graph, testStore, "/cdn/screenshots/")
 		scSingleRec := httptest.NewRecorder()
 		scSingle.ServeHTTP(scSingleRec, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/cdn/screenshots/%d", sc.ID), nil))
 		require.Equal(t, http.StatusOK, scSingleRec.Result().StatusCode)
 
-		scThumb := cdn.NewScreenshotThumbnailDownloadHandler(graph, "/cdn/thumbnails/")
+		scThumb := cdn.NewScreenshotThumbnailDownloadHandler(graph, testStore, "/cdn/thumbnails/")
 		scThumbRec := httptest.NewRecorder()
 		scThumb.ServeHTTP(scThumbRec, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/cdn/thumbnails/%d", sc.ID), nil))
 		require.Equal(t, http.StatusOK, scThumbRec.Result().StatusCode)
 
-		scAll := cdn.NewHostScreenshotsDownloadHandler(graph, "/cdn/host-screenshots/")
+		scAll := cdn.NewHostScreenshotsDownloadHandler(graph, testStore, "/cdn/host-screenshots/")
 		scAllRec := httptest.NewRecorder()
 		scAll.ServeHTTP(scAllRec, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/cdn/host-screenshots/%d", h.ID), nil))
 		require.Equal(t, http.StatusOK, scAllRec.Result().StatusCode)
