@@ -16,12 +16,22 @@ import (
 	"realm.pub/tavern/internal/filestorage/local"
 )
 
-type discardResponse struct{ header http.Header }
+type discardResponse struct {
+	header       http.Header
+	status       int
+	bytesWritten int
+}
 
-func (w *discardResponse) Header() http.Header         { return w.header }
-func (w *discardResponse) Write(p []byte) (int, error) { return len(p), nil }
-func (w *discardResponse) WriteHeader(int)             {}
-func (w *discardResponse) Flush()                      {}
+func (w *discardResponse) Header() http.Header { return w.header }
+func (w *discardResponse) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	w.bytesWritten += len(p)
+	return len(p), nil
+}
+func (w *discardResponse) WriteHeader(status int) { w.status = status }
+func (w *discardResponse) Flush()                 {}
 
 func BenchmarkDownloadHostFile(b *testing.B) {
 	for _, size := range []int{1 << 20, 10 << 20} {
@@ -47,6 +57,9 @@ func BenchmarkDownloadHostFile(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				w := &discardResponse{header: make(http.Header)}
 				handler.ServeHTTP(w, req)
+				if w.status != http.StatusOK || w.bytesWritten != size {
+					b.Fatalf("download: status %d, bytes %d; want 200 and %d", w.status, w.bytesWritten, size)
+				}
 			}
 		})
 	}

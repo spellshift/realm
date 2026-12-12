@@ -26,9 +26,11 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/asset"
 	entbuilder "realm.pub/tavern/internal/ent/builder"
+	"realm.pub/tavern/internal/ent/hostfile"
 	"realm.pub/tavern/internal/ent/link"
 	"realm.pub/tavern/internal/ent/notification"
 	"realm.pub/tavern/internal/ent/operatornote"
+	"realm.pub/tavern/internal/ent/screenshot"
 	"realm.pub/tavern/internal/ent/shell"
 	"realm.pub/tavern/internal/ent/shellpivot"
 	"realm.pub/tavern/internal/ent/user"
@@ -53,21 +55,15 @@ func (r *mutationResolver) DropAllData(ctx context.Context) (bool, error) {
 	}
 	client := tx.Client()
 
-	fileRows, err := client.HostFile.Query().All(ctx)
+	fileKeys, err := client.HostFile.Query().Select(hostfile.FieldStorageKey).Strings(ctx)
 	if err != nil {
 		return failDrop(rollback(tx, err))
 	}
-	screenshotRows, err := client.Screenshot.Query().All(ctx)
+	screenshotKeys, err := client.Screenshot.Query().Select(screenshot.FieldStorageKey).Strings(ctx)
 	if err != nil {
 		return failDrop(rollback(tx, err))
 	}
-	storageKeys := make([]string, 0, len(fileRows)+len(screenshotRows))
-	for _, f := range fileRows {
-		storageKeys = append(storageKeys, f.StorageKey)
-	}
-	for _, sc := range screenshotRows {
-		storageKeys = append(storageKeys, sc.StorageKey)
-	}
+	storageKeys := append(fileKeys, screenshotKeys...)
 	// Delete relevant ents
 	// We must delete children before parents to avoid foreign key constraint violations
 	if _, err := client.Notification.Delete().Exec(ctx); err != nil {
@@ -149,10 +145,13 @@ func (r *mutationResolver) DropAllData(ctx context.Context) (bool, error) {
 	}
 
 	if r.fileStore != nil {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
 		for _, key := range storageKeys {
-			_ = r.fileStore.Delete(cleanupCtx, key)
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			err := r.fileStore.Delete(cleanupCtx, key)
+			cancel()
+			if err != nil {
+				logging.For("graphql").WarnContext(ctx, "failed to delete file storage object", "storage_key", key, "error", err)
+			}
 		}
 	}
 

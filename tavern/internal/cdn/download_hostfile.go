@@ -21,6 +21,9 @@ const (
 // NewHostFileDownloadHandler returns an HTTP handler responsible for downloading a HostFile from the CDN.
 func NewHostFileDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
 	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+		if store == nil {
+			return errFileStorageUnavailable
+		}
 		ctx := cdnAuditCtx(req)
 
 		// Get the HostFile ID from the request URI
@@ -53,11 +56,6 @@ func NewHostFileDownloadHandler(graph *ent.Client, store filestorage.Store, pref
 
 		f := fileQuery.WithHost().OnlyX(ctx)
 
-		// Set Etag to hash of file
-		w.Header().Set(HeaderEtag, f.Hash)
-
-		// Set Content-Type and serve content in chunks
-		w.Header().Set("Content-Type", "application/octet-stream")
 		rc, err := store.NewReader(ctx, f.StorageKey)
 		if errors.Is(err, filestorage.ErrNotFound) {
 			return ErrFileNotFound
@@ -66,6 +64,8 @@ func NewHostFileDownloadHandler(graph *ent.Client, store filestorage.Store, pref
 			return err
 		}
 		defer rc.Close()
+		w.Header().Set(HeaderEtag, f.Hash)
+		w.Header().Set("Content-Type", "application/octet-stream")
 		if err := serveChunkedReader(w, rc, f.LastModifiedAt); err != nil {
 			return err
 		}

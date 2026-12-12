@@ -12,10 +12,13 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/c2/c2test"
 	"realm.pub/tavern/internal/c2/epb"
 	"realm.pub/tavern/internal/cdn"
+	"realm.pub/tavern/internal/ent/hostfile"
 	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/filestorage/mem"
 )
@@ -88,9 +91,33 @@ func TestReportFileSplitUTF8(t *testing.T) {
 	defer close()
 	beacon := c2test.NewRandomBeacon(ctx, graph)
 	task := c2test.NewRandomAssignedTask(ctx, graph, beacon.Identifier)
-	reportTestFile(t, client, task.ID, mint(beacon.ID), "/utf8", c2pb.ReportFileKind_REPORT_FILE_KIND_UNSPECIFIED, []byte{0xe2}, []byte{0x82}, []byte{0xac})
-	file := graph.HostFile.Query().OnlyX(ctx)
-	require.Equal(t, []byte("€"), file.Preview)
+	token := mint(beacon.ID)
+	reportTestFile(t, client, task.ID, token, "/utf8", c2pb.ReportFileKind_REPORT_FILE_KIND_UNSPECIFIED, []byte{0xe2}, []byte{0x82}, []byte{0xac})
+	reportTestFile(t, client, task.ID, token, "/utf8-valid", c2pb.ReportFileKind_REPORT_FILE_KIND_UNSPECIFIED, []byte{0xe2, 0x82}, []byte{0xac, 0xe2, 0x82, 0xac, 'a'})
+	reportTestFile(t, client, task.ID, token, "/utf8-invalid", c2pb.ReportFileKind_REPORT_FILE_KIND_UNSPECIFIED, []byte{0xe2}, []byte{0x82, 0xac, 0xe2, 'a'}, []byte{0x82, 0xac})
+	require.Equal(t, []byte("€"), graph.HostFile.Query().Where(hostfile.Path("/utf8")).OnlyX(ctx).Preview)
+	require.Equal(t, []byte("€€a"), graph.HostFile.Query().Where(hostfile.Path("/utf8-valid")).OnlyX(ctx).Preview)
+	invalid := graph.HostFile.Query().Where(hostfile.Path("/utf8-invalid")).OnlyX(ctx)
+	require.Empty(t, invalid.Preview)
+	require.Equal(t, hostfile.PreviewTypeNONE, invalid.PreviewType)
+}
+
+func TestReportFileRejectsOversizedPreMetadataChunks(t *testing.T) {
+	ctx := context.Background()
+	store := mem.New()
+	client, graph, close, mint := c2test.NewWithFileStorage(t, store)
+	defer close()
+	beacon := c2test.NewRandomBeacon(ctx, graph)
+	task := c2test.NewRandomAssignedTask(ctx, graph, beacon.Identifier)
+	stream, err := client.ReportFile(ctx)
+	require.NoError(t, err)
+	require.NoError(t, stream.Send(&c2pb.ReportFileRequest{
+		Context: &c2pb.ReportFileRequest_TaskContext{TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: mint(beacon.ID)}},
+		Chunk:   &epb.File{Chunk: bytes.Repeat([]byte("x"), (1<<20)+1)},
+	}))
+	_, err = stream.CloseAndRecv()
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	require.Zero(t, graph.HostFile.Query().CountX(ctx))
 }
 
 func TestReportFileConcurrentVersions(t *testing.T) {
@@ -101,23 +128,35 @@ func TestReportFileConcurrentVersions(t *testing.T) {
 	beacon := c2test.NewRandomBeacon(ctx, graph)
 	task := c2test.NewRandomAssignedTask(ctx, graph, beacon.Identifier)
 	token := mint(beacon.ID)
+	host := beacon.QueryHost().OnlyX(ctx)
 	var wg sync.WaitGroup
+	errs := make(chan error, 2)
 	for i := 0; i < 2; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
 			stream, err := client.ReportFile(ctx)
 			if err != nil {
+				errs <- err
 				return
 			}
-			_ = stream.Send(&c2pb.ReportFileRequest{Context: &c2pb.ReportFileRequest_TaskContext{TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: token}}, Chunk: &epb.File{Metadata: &epb.FileMetadata{Path: "/concurrent"}, Chunk: []byte(fmt.Sprintf("version-%d", i))}})
-			_, _ = stream.CloseAndRecv()
+			if err := stream.Send(&c2pb.ReportFileRequest{Context: &c2pb.ReportFileRequest_TaskContext{TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: token}}, Chunk: &epb.File{Metadata: &epb.FileMetadata{Path: "/concurrent"}, Chunk: []byte(fmt.Sprintf("version-%d", i))}}); err != nil {
+				errs <- err
+				return
+			}
+			_, err = stream.CloseAndRecv()
+			errs <- err
 		}(i)
 	}
 	wg.Wait()
+	for i := 0; i < 2; i++ {
+		require.NoError(t, <-errs)
+	}
 	files := graph.HostFile.Query().AllX(ctx)
 	require.Len(t, files, 2)
+	require.Len(t, host.QueryFiles().Where(hostfile.Path("/concurrent")).AllX(ctx), 1)
 	require.NotEqual(t, files[0].StorageKey, files[1].StorageKey)
+	contents := make(map[string]bool)
 	for _, file := range files {
 		rc, err := store.NewReader(ctx, file.StorageKey)
 		require.NoError(t, err)
@@ -125,7 +164,9 @@ func TestReportFileConcurrentVersions(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, rc.Close())
 		require.Contains(t, []string{"version-0", "version-1"}, string(content))
+		contents[string(content)] = true
 	}
+	require.Equal(t, map[string]bool{"version-0": true, "version-1": true}, contents)
 }
 
 type failSecondWriteStore struct {

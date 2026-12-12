@@ -21,6 +21,9 @@ import (
 // NewHostScreenshotsDownloadHandler streams all screenshots for a host as a ZIP archive.
 func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
 	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+		if store == nil {
+			return errFileStorageUnavailable
+		}
 		hostIDStr := strings.TrimPrefix(req.URL.Path, prefix)
 		if hostIDStr == "" || hostIDStr == "." || hostIDStr == "/" || len(hostIDStr) > maxFileIDLen {
 			return ErrInvalidFileID
@@ -45,41 +48,58 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 			return err
 		}
 
-		w.Header().Set("Content-Type", "application/zip")
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=host-%d-screenshots.zip", hostID))
 		archive := zip.NewWriter(w)
+		started := false
+		setArchiveHeaders := func() {
+			w.Header().Set("Content-Type", "application/zip")
+			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=host-%d-screenshots.zip", hostID))
+		}
+		handleArchiveError := func(err error) error {
+			if !started {
+				return err
+			}
+			downloadLog.ErrorContext(ctx, "failed to stream screenshot archive", "host_id", hostID, "error", err)
+			return nil
+		}
 		for _, id := range ids {
 			item, err := graph.Screenshot.Get(ctx, id)
 			if err != nil {
-				downloadLog.ErrorContext(ctx, "failed to load screenshot for archive", "host_id", hostID, "screenshot_id", id, "error", err)
-				return err
+				return handleArchiveError(err)
 			}
 			name := path.Base(strings.ReplaceAll(item.Name, "\\", "/"))
 			if name == "." || name == "/" || name == "" {
 				name = "screenshot.png"
 			}
-			entry, err := archive.Create(fmt.Sprintf("%d-%s", id, name))
-			if err != nil {
-				return err
-			}
 			rc, err := store.NewReader(ctx, item.StorageKey)
 			if errors.Is(err, filestorage.ErrNotFound) {
-				return ErrFileNotFound
+				return handleArchiveError(ErrFileNotFound)
 			}
 			if err != nil {
-				return err
+				return handleArchiveError(err)
+			}
+			if !started {
+				setArchiveHeaders()
+			}
+			started = true
+			entry, err := archive.Create(fmt.Sprintf("%d-%s", id, name))
+			if err != nil {
+				_ = rc.Close()
+				return handleArchiveError(err)
 			}
 			_, copyErr := io.Copy(entry, rc)
 			closeErr := rc.Close()
 			if copyErr != nil {
-				return copyErr
+				return handleArchiveError(copyErr)
 			}
 			if closeErr != nil {
-				return closeErr
+				return handleArchiveError(closeErr)
 			}
 		}
+		if !started {
+			setArchiveHeaders()
+		}
 		if err := archive.Close(); err != nil {
-			return err
+			return handleArchiveError(err)
 		}
 
 		logging.Audit(ctx, "cdn", "cdn.screenshot_downloaded", "host screenshots archive downloaded from CDN",

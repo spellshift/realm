@@ -16,6 +16,9 @@ import (
 // NewScreenshotDownloadHandler returns an HTTP handler responsible for downloading a Screenshot from the CDN.
 func NewScreenshotDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
 	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+		if store == nil {
+			return errFileStorageUnavailable
+		}
 		ctx := cdnAuditCtx(req)
 
 		// Get the Screenshot ID from the request URI
@@ -46,11 +49,6 @@ func NewScreenshotDownloadHandler(graph *ent.Client, store filestorage.Store, pr
 
 		f := fileQuery.WithHost().OnlyX(ctx)
 
-		// Set Etag to hash of file
-		w.Header().Set(HeaderEtag, f.Hash)
-
-		// Set Content-Type and serve content in chunks
-		w.Header().Set("Content-Type", "image/png")
 		rc, err := store.NewReader(ctx, f.StorageKey)
 		if errors.Is(err, filestorage.ErrNotFound) {
 			return ErrFileNotFound
@@ -59,6 +57,8 @@ func NewScreenshotDownloadHandler(graph *ent.Client, store filestorage.Store, pr
 			return err
 		}
 		defer rc.Close()
+		w.Header().Set(HeaderEtag, f.Hash)
+		w.Header().Set("Content-Type", "image/png")
 		if err := serveChunkedReader(w, rc, f.CreatedAt); err != nil {
 			return err
 		}

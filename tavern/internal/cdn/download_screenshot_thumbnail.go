@@ -2,6 +2,7 @@ package cdn
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"realm.pub/tavern/internal/filestorage"
 	"strconv"
@@ -20,6 +21,9 @@ import (
 // full resolution content is served instead.
 func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
 	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+		if store == nil {
+			return errFileStorageUnavailable
+		}
 		screenshotIDStr := strings.TrimPrefix(req.URL.Path, prefix)
 		if screenshotIDStr == "" || screenshotIDStr == "." || screenshotIDStr == "/" || len(screenshotIDStr) > maxFileIDLen {
 			return ErrInvalidFileID
@@ -56,15 +60,9 @@ func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, store filestorage.
 			}).
 			OnlyX(ctx)
 
-		// Set Etag to hash of file
-		w.Header().Set(HeaderEtag, item.Hash)
-
-		// Fall back to the full resolution content if no thumbnail was generated.
-		w.Header().Set("Content-Type", "image/png")
-		if len(item.Thumbnail) > 0 {
-			serveChunkedContent(w, item.Thumbnail, item.CreatedAt)
-		} else {
-			rc, err := store.NewReader(ctx, item.StorageKey)
+		var rc io.ReadCloser
+		if len(item.Thumbnail) == 0 {
+			rc, err = store.NewReader(ctx, item.StorageKey)
 			if errors.Is(err, filestorage.ErrNotFound) {
 				return ErrFileNotFound
 			}
@@ -72,6 +70,12 @@ func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, store filestorage.
 				return err
 			}
 			defer rc.Close()
+		}
+		w.Header().Set(HeaderEtag, item.Hash)
+		w.Header().Set("Content-Type", "image/png")
+		if len(item.Thumbnail) > 0 {
+			serveChunkedContent(w, item.Thumbnail, item.CreatedAt)
+		} else {
 			if err := serveChunkedReader(w, rc, item.CreatedAt); err != nil {
 				return err
 			}

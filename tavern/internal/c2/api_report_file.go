@@ -5,7 +5,6 @@ import (
 	"crypto/sha1"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,33 +30,22 @@ func (v *utf8Stream) Add(p []byte) {
 	if !v.valid {
 		return
 	}
-	if v.n != 0 {
-		needed := 4 - v.n
-		if needed > len(p) {
-			needed = len(p)
+	for v.n != 0 && len(p) > 0 {
+		v.tail[v.n] = p[0]
+		v.n++
+		p = p[1:]
+		if !utf8.FullRune(v.tail[:v.n]) {
+			continue
 		}
-		copy(v.tail[v.n:], p[:needed])
-		v.n += needed
-		p = p[needed:]
-		for i := 0; i < v.n; {
-			if !utf8.FullRune(v.tail[i:v.n]) {
-				copy(v.tail[:], v.tail[i:v.n])
-				v.n -= i
-				break
-			}
-			r, size := utf8.DecodeRune(v.tail[i:v.n])
-			if r == utf8.RuneError && size == 1 {
-				v.valid = false
-				return
-			}
-			i += size
-			if i == v.n {
-				v.n = 0
-			}
-		}
-		if v.n != 0 && len(p) == 0 {
+		r, size := utf8.DecodeRune(v.tail[:v.n])
+		if r == utf8.RuneError && size == 1 {
+			v.valid = false
 			return
 		}
+		v.n = 0
+	}
+	if v.n != 0 {
+		return
 	}
 	for len(p) > 0 {
 		if !utf8.FullRune(p) {
@@ -82,39 +70,11 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	var jwtToken, path, owner, group, permissions string
 	var kind c2pb.ReportFileKind
 	var initial []byte
-	var spool *os.File
-	defer func() {
-		if spool != nil {
-			name := spool.Name()
-			_ = spool.Close()
-			_ = os.Remove(name)
-		}
-	}()
-	saveInitial := func(p []byte) error {
-		if len(p) == 0 {
-			return nil
-		}
-		if initial == nil && spool == nil {
-			initial = p
-			return nil
-		}
-		if spool == nil {
-			var err error
-			spool, err = os.CreateTemp("", "realm-report-file-*")
-			if err != nil {
-				return err
-			}
-			if _, err = spool.Write(initial); err != nil {
-				return err
-			}
-			initial = nil
-		}
-		n, err := spool.Write(p)
-		if err == nil && n != len(p) {
-			return io.ErrShortWrite
-		}
-		return err
-	}
+	var finalInitial []byte
+	var beaconID int
+	validated := false
+	contextSeen := false
+	const maxInitialBytes = 1 << 20
 	for (taskID == 0 && shellTaskID == 0) || path == "" {
 		req, err := stream.Recv()
 		if err == io.EOF {
@@ -128,12 +88,21 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		}
 		if taskID == 0 && shellTaskID == 0 {
 			if tc := req.GetTaskContext(); tc != nil {
+				contextSeen = true
 				taskID = tc.TaskId
 				jwtToken = tc.Jwt
 			} else if stc := req.GetShellTaskContext(); stc != nil {
+				contextSeen = true
 				shellTaskID = stc.ShellTaskId
 				jwtToken = stc.Jwt
 			}
+		}
+		if !validated && contextSeen {
+			ctx, beaconID, err = srv.ValidateJWTContext(ctx, jwtToken)
+			if err != nil {
+				return err
+			}
+			validated = true
 		}
 		if req.Chunk != nil {
 			if path == "" && req.Chunk.Metadata != nil {
@@ -142,14 +111,17 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 				group = req.Chunk.Metadata.GetGroup()
 				permissions = req.Chunk.Metadata.GetPermissions()
 			}
-			if err := saveInitial(req.Chunk.Chunk); err != nil {
-				return status.Errorf(codes.Internal, "failed to spool initial file chunks: %v", err)
+			if len(req.Chunk.Chunk) > 0 {
+				if (taskID == 0 && shellTaskID == 0) || path == "" {
+					if len(req.Chunk.Chunk) > maxInitialBytes-len(initial) {
+						return status.Error(codes.InvalidArgument, "file chunks before task context and path exceed 1 MiB")
+					}
+					initial = append(initial, req.Chunk.Chunk...)
+				} else {
+					finalInitial = req.Chunk.Chunk
+				}
 			}
 		}
-	}
-	ctx, beaconID, err := srv.ValidateJWTContext(ctx, jwtToken)
-	if err != nil {
-		return err
 	}
 	var host *ent.Host
 	var task *ent.Task
@@ -195,9 +167,15 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	if err != nil {
 		return status.Errorf(codes.Internal, "failed to open file storage: %v", err)
 	}
+	closed := false
+	defer func() {
+		if !closed {
+			_ = writer.Abort()
+		}
+	}()
 	digest := sha1.New()
 	var totalBytes uint64
-	preview := make([]byte, 0, maxPreviewSize)
+	var preview []byte
 	validator := utf8Stream{valid: true}
 	write := func(p []byte) error {
 		if len(p) == 0 {
@@ -214,36 +192,16 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		totalBytes += uint64(len(p))
 		if !isScreenshot {
 			validator.Add(p)
-			if len(preview) < maxPreviewSize {
+			if validator.valid && len(preview) < maxPreviewSize {
 				preview = append(preview, p[:min(len(p), maxPreviewSize-len(preview))]...)
 			}
 		}
 		return nil
 	}
-	if spool != nil {
-		if _, err := spool.Seek(0, io.SeekStart); err != nil {
-			writer.Abort()
-			return status.Errorf(codes.Internal, "failed to replay initial file chunks: %v", err)
-		}
-		buf := make([]byte, 64*1024)
-		for {
-			n, readErr := spool.Read(buf)
-			if n > 0 {
-				if err := write(buf[:n]); err != nil {
-					writer.Abort()
-					return status.Errorf(codes.Internal, "failed to write file: %v", err)
-				}
-			}
-			if readErr == io.EOF {
-				break
-			}
-			if readErr != nil {
-				writer.Abort()
-				return status.Errorf(codes.Internal, "failed to replay initial file chunks: %v", readErr)
-			}
-		}
-	} else if err := write(initial); err != nil {
-		writer.Abort()
+	if err := write(initial); err != nil {
+		return status.Errorf(codes.Internal, "failed to write file: %v", err)
+	}
+	if err := write(finalInitial); err != nil {
 		return status.Errorf(codes.Internal, "failed to write file: %v", err)
 	}
 	for {
@@ -252,20 +210,18 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 			break
 		}
 		if err != nil {
-			writer.Abort()
 			return status.Errorf(codes.Internal, "failed to receive report_file request: %v", err)
 		}
 		if req.Chunk != nil {
 			if err := write(req.Chunk.Chunk); err != nil {
-				writer.Abort()
 				return status.Errorf(codes.Internal, "failed to write file: %v", err)
 			}
 		}
 	}
 	if err := writer.Close(); err != nil {
-		writer.Abort()
 		return status.Errorf(codes.Internal, "failed to finish file: %v", err)
 	}
+	closed = true
 	cleanup := func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
@@ -341,7 +297,12 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		return nil
 	}
 	var persistErr error
+retry:
 	for attempt := 0; attempt < 5; attempt++ {
+		if err := ctx.Err(); err != nil {
+			persistErr = err
+			break
+		}
 		persistErr = persist()
 		if persistErr == nil {
 			break
@@ -351,7 +312,8 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		}
 		select {
 		case <-ctx.Done():
-			break
+			persistErr = ctx.Err()
+			break retry
 		case <-time.After(time.Duration(attempt+1) * 20 * time.Millisecond):
 		}
 	}

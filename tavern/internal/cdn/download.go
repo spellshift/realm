@@ -1,6 +1,7 @@
 package cdn
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -8,7 +9,7 @@ import (
 
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/asset"
-	"realm.pub/tavern/internal/errors"
+	appErrors "realm.pub/tavern/internal/errors"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -22,6 +23,8 @@ const (
 // MaxChunkSize is the maximum number of bytes written in a single chunk when serving downloads.
 // This is set to 31MB to accommodate GCP's 32MB response size limit.
 var MaxChunkSize = 31 * 1024 * 1024
+
+var errFileStorageUnavailable = errors.New("file storage is not configured")
 
 // serveChunkedContent writes the content to w in chunks of at most MaxChunkSize bytes,
 // flushing after each chunk to ensure data is sent to the client incrementally.
@@ -48,7 +51,7 @@ func serveChunkedContent(w http.ResponseWriter, content []byte, modTime time.Tim
 
 // NewDownloadHandler returns an HTTP handler responsible for downloading a asset from the CDN.
 func NewDownloadHandler(graph *ent.Client, prefix string) http.Handler {
-	return errors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
 		ctx := cdnAuditCtx(req)
 
 		// Get the Asset name from the request URI
@@ -105,16 +108,25 @@ func serveChunkedReader(w http.ResponseWriter, r io.Reader, modTime time.Time) e
 	bufferSize := min(64*1024, chunkSize)
 	buf := make([]byte, bufferSize)
 	sinceFlush := 0
+	wroteAny := false
+	handleStreamError := func(err error) error {
+		if !wroteAny {
+			return err
+		}
+		downloadLog.Error("failed to stream download", "error", err)
+		return nil
+	}
 	for {
 		limit := min(len(buf), chunkSize-sinceFlush)
 		n, err := r.Read(buf[:limit])
 		if n > 0 {
 			written, werr := w.Write(buf[:n])
+			wroteAny = wroteAny || written > 0
 			if werr != nil {
-				return werr
+				return handleStreamError(werr)
 			}
 			if written != n {
-				return io.ErrShortWrite
+				return handleStreamError(io.ErrShortWrite)
 			}
 			sinceFlush += n
 			if sinceFlush == chunkSize {
@@ -128,7 +140,7 @@ func serveChunkedReader(w http.ResponseWriter, r io.Reader, modTime time.Time) e
 			break
 		}
 		if err != nil {
-			return err
+			return handleStreamError(err)
 		}
 	}
 	if sinceFlush > 0 {
