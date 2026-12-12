@@ -94,6 +94,46 @@ func TestDeleteAssetDeletesFileStorage(t *testing.T) {
 	reader, err := store.NewReader(ctx, assetKey)
 	require.ErrorIs(t, err, filestorage.ErrNotFound)
 	require.Nil(t, reader)
+
+	// Deleting an asset referenced as a Quest bundle must be rejected without removing its object.
+	bundleKey := filestorage.NewKey("assets")
+	bundleWriter, err := store.NewWriter(ctx, bundleKey)
+	require.NoError(t, err)
+	_, err = bundleWriter.Write([]byte("quest-bundle"))
+	require.NoError(t, err)
+	require.NoError(t, bundleWriter.Close())
+
+	bundleAsset := graph.Asset.Create().
+		SetName("quest-bundle-asset.tar.gz").
+		SetStorageKey(bundleKey).
+		SetSize(len("quest-bundle")).
+		SaveX(ctx)
+	testTome := graph.Tome.Create().
+		SetName("bundle-guard-tome").
+		SetDescription("test").
+		SetAuthor("test").
+		SetEldritch("print(1)").
+		SaveX(ctx)
+	graph.Quest.Create().
+		SetName("bundle-guard-quest").
+		SetTome(testTome).
+		SetBundle(bundleAsset).
+		SaveX(ctx)
+
+	var errResp struct {
+		DeleteAsset string `json:"deleteAsset"`
+	}
+	delErr := gqlClient.Post(
+		`mutation($id: ID!) { deleteAsset(assetID: $id) }`,
+		&errResp,
+		client.Var("id", bundleAsset.ID),
+		sessionCookieOpt(admin.SessionToken),
+	)
+	require.ErrorContains(t, delErr, "associated with 1 quest(s)")
+
+	stillThere, err := store.NewReader(ctx, bundleKey)
+	require.NoError(t, err)
+	require.NoError(t, stillThere.Close())
 }
 
 func TestAssetHashRemainsNonNullInGraphQLSchema(t *testing.T) {

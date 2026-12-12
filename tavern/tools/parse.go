@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"strings"
@@ -67,9 +68,19 @@ func UploadTools(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS
 
 		digest := sha1.Sum(content)
 		hashHex := hex.EncodeToString(digest[:])
+		storageMissing := false
 		if existing != nil && existing.Hash == hashHex && existing.Size == len(content) && existing.StorageKey != "" {
-			log.TraceContext(ctx, "skipping unchanged tool asset", "asset_name", path, "size", len(content))
-			return nil
+			rc, err := store.NewReader(ctx, existing.StorageKey)
+			if err == nil {
+				_ = rc.Close()
+				log.TraceContext(ctx, "skipping unchanged tool asset", "asset_name", path, "size", len(content))
+				return nil
+			}
+			if !errors.Is(err, filestorage.ErrNotFound) {
+				return fmt.Errorf("failed to verify tool asset %q in file storage: %w", path, err)
+			}
+			storageMissing = true
+			log.WarnContext(ctx, "tool asset missing from file storage, re-uploading", "asset_name", path, "storage_key", existing.StorageKey)
 		}
 
 		newKey, err := writeAsset(ctx, store, content)
@@ -88,7 +99,7 @@ func UploadTools(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS
 			if err != nil {
 				return fmt.Errorf("failed to update tool asset %q: %w", path, err)
 			}
-			if existing.StorageKey != "" && existing.StorageKey != newKey {
+			if !storageMissing && existing.StorageKey != "" && existing.StorageKey != newKey {
 				replacedKeys = append(replacedKeys, existing.StorageKey)
 			}
 			updatedCount++

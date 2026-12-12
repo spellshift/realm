@@ -14,6 +14,7 @@ import (
 
 	"realm.pub/tavern/internal/cdn"
 	"realm.pub/tavern/internal/ent"
+	"realm.pub/tavern/internal/ent/asset"
 	"realm.pub/tavern/internal/ent/enttest"
 	"realm.pub/tavern/internal/filestorage"
 
@@ -68,6 +69,39 @@ func TestUpload(t *testing.T) {
 		},
 	))
 
+	t.Run("MultiChunkSkippedRejected", func(t *testing.T) {
+		handler := cdn.NewUploadHandler(graph, testStore)
+		assetName := "SkippedChunkAsset"
+
+		// Send chunk 0 of 3 -> 200
+		w0 := httptest.NewRecorder()
+		handler.ServeHTTP(w0, newChunkedUploadRequest(t, assetName, []byte("part0-"), "0", "3"))
+		require.Equal(t, http.StatusOK, w0.Code)
+
+		// Skip chunk 1 and send chunk 2 of 3 -> 400 and asset not finalized
+		w2 := httptest.NewRecorder()
+		handler.ServeHTTP(w2, newChunkedUploadRequest(t, assetName, []byte("part2"), "2", "3"))
+		require.Equal(t, http.StatusBadRequest, w2.Code)
+
+		exists, err := graph.Asset.Query().Where(asset.Name(assetName)).Exist(context.Background())
+		require.NoError(t, err)
+		assert.False(t, exists, "asset must not be created when a chunk was skipped")
+
+		// Invalid chunk metadata is rejected with 400
+		wBad := httptest.NewRecorder()
+		handler.ServeHTTP(wBad, newChunkedUploadRequest(t, assetName, []byte("bad"), "-1", "3"))
+		require.Equal(t, http.StatusBadRequest, wBad.Code)
+
+		// Sending chunks 0, 1, 2 in order succeeds and assembles full content
+		for i, part := range [][]byte{[]byte("part0-"), []byte("part1-"), []byte("part2")} {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, newChunkedUploadRequest(t, assetName, part, fmt.Sprintf("%d", i), "3"))
+			require.Equal(t, http.StatusOK, w.Code)
+		}
+		a, err := graph.Asset.Query().Where(asset.Name(assetName)).Only(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []byte("part0-part1-part2"), readStoredFile(t, a.StorageKey))
+	})
 }
 
 // newUploadTest initializes a new test case for the upload handler.
@@ -112,6 +146,10 @@ func newUploadTest(graph *ent.Client, req *http.Request, checks ...func(t *testi
 
 // newUploadRequest is a helper to create an http.Request for a file upload
 func newUploadRequest(t *testing.T, fileName string, fileContent []byte) *http.Request {
+	return newChunkedUploadRequest(t, fileName, fileContent, "", "")
+}
+
+func newChunkedUploadRequest(t *testing.T, fileName string, fileContent []byte, chunkIndex, totalChunks string) *http.Request {
 	// Create upload form
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
@@ -126,6 +164,13 @@ func newUploadRequest(t *testing.T, fileName string, fileContent []byte) *http.R
 	// Add file name
 	err = writer.WriteField("fileName", fileName)
 	require.NoError(t, err)
+
+	if chunkIndex != "" {
+		require.NoError(t, writer.WriteField("chunkIndex", chunkIndex))
+	}
+	if totalChunks != "" {
+		require.NoError(t, writer.WriteField("totalChunks", totalChunks))
+	}
 
 	// Close the form writer
 	require.NoError(t, writer.Close())

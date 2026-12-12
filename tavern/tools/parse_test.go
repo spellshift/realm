@@ -67,4 +67,20 @@ func TestUploadTools(t *testing.T) {
 
 	_, oldErr := store.NewReader(ctx, a1.StorageKey)
 	assert.ErrorIs(t, oldErr, filestorage.ErrNotFound)
+
+	// Deleting the backing storage object causes UploadTools to self-heal and restore it.
+	require.NoError(t, store.Delete(ctx, a2.StorageKey))
+	_, missingErr := store.NewReader(ctx, a2.StorageKey)
+	require.ErrorIs(t, missingErr, filestorage.ErrNotFound)
+
+	require.NoError(t, tools.UploadTools(ctx, graph, fsV2, store))
+	aHealed := graph.Asset.Query().Where(asset.Name("tool.bin")).OnlyX(ctx)
+	assert.Equal(t, a2.ID, aHealed.ID)
+	assert.NotEqual(t, a2.StorageKey, aHealed.StorageKey)
+	rcHealed, err := store.NewReader(ctx, aHealed.StorageKey)
+	require.NoError(t, err)
+	healedData, err := io.ReadAll(rcHealed)
+	require.NoError(t, rcHealed.Close())
+	require.NoError(t, err)
+	assert.Equal(t, []byte("tool-v2-updated"), healedData)
 }
