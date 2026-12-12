@@ -50,6 +50,7 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 
 		archive := zip.NewWriter(w)
 		started := false
+		skipped := 0
 		setArchiveHeaders := func() {
 			w.Header().Set("Content-Type", "application/zip")
 			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=host-%d-screenshots.zip", hostID))
@@ -59,6 +60,17 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 				return err
 			}
 			downloadLog.ErrorContext(ctx, "failed to stream screenshot archive", "host_id", hostID, "error", err)
+			if closeErr := archive.Close(); closeErr != nil {
+				downloadLog.ErrorContext(ctx, "failed to close screenshot archive after error", "host_id", hostID, "error", closeErr)
+			}
+			return nil
+		}
+		// closeArchiveErr handles the terminal archive.Close() error without double-closing.
+		closeArchiveErr := func(err error) error {
+			if !started {
+				return err
+			}
+			downloadLog.ErrorContext(ctx, "failed to close screenshot archive", "host_id", hostID, "error", err)
 			return nil
 		}
 		for _, id := range ids {
@@ -72,7 +84,13 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 			}
 			rc, err := store.NewReader(ctx, item.StorageKey)
 			if errors.Is(err, filestorage.ErrNotFound) {
-				return handleArchiveError(ErrFileNotFound)
+				downloadLog.WarnContext(ctx, "screenshot object missing from storage, skipping",
+					"host_id", hostID,
+					"screenshot_id", id,
+					"storage_key", item.StorageKey,
+				)
+				skipped++
+				continue
 			}
 			if err != nil {
 				return handleArchiveError(err)
@@ -95,11 +113,14 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 				return handleArchiveError(closeErr)
 			}
 		}
+		if !started && skipped > 0 {
+			return ErrFileNotFound
+		}
 		if !started {
 			setArchiveHeaders()
 		}
 		if err := archive.Close(); err != nil {
-			return handleArchiveError(err)
+			return closeArchiveErr(err)
 		}
 
 		logging.Audit(ctx, "cdn", "cdn.screenshot_downloaded", "host screenshots archive downloaded from CDN",
