@@ -333,6 +333,7 @@ type Server struct {
 	HTTP           *http.Server
 	MetricsHTTP    *http.Server
 	client         *ent.Client
+	scheduler      scheduler.Scheduler
 	fileStore      filestorage.Store
 	fileStoreOwned bool
 	closeOnce      sync.Once
@@ -345,6 +346,11 @@ func (srv *Server) Close() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
+		if srv.scheduler != nil {
+			if err := srv.scheduler.Close(); srv.closeErr == nil {
+				srv.closeErr = err
+			}
+		}
 		if srv.HTTP != nil {
 			_ = srv.HTTP.Shutdown(shutdownCtx)
 		}
@@ -352,7 +358,9 @@ func (srv *Server) Close() error {
 			_ = srv.MetricsHTTP.Shutdown(shutdownCtx)
 		}
 		if srv.client != nil {
-			srv.closeErr = srv.client.Close()
+			if err := srv.client.Close(); srv.closeErr == nil {
+				srv.closeErr = err
+			}
 		}
 		if srv.fileStoreOwned && srv.fileStore != nil {
 			if err := srv.fileStore.Close(); srv.closeErr == nil {
@@ -744,6 +752,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	tSrv := &Server{
 		HTTP:           cfg.srv,
 		client:         client,
+		scheduler:      sched,
 		fileStore:      fileStore,
 		fileStoreOwned: fileStoreOwned,
 	}

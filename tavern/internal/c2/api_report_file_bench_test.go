@@ -18,6 +18,7 @@ func BenchmarkReportFile(b *testing.B) {
 		b.Run(fmt.Sprintf("%dMB", size>>20), func(b *testing.B) {
 			store, err := local.New(b.TempDir())
 			require.NoError(b, err)
+			defer store.Close()
 			client, graph, close, mintJWT := c2test.NewWithFileStorage(b, store)
 			defer close()
 			ctx := context.Background()
@@ -47,6 +48,7 @@ func BenchmarkReportFile(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
+			b.StopTimer()
 		})
 	}
 }

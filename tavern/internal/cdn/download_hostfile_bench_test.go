@@ -3,6 +3,8 @@ package cdn_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -41,14 +43,17 @@ func BenchmarkDownloadHostFile(b *testing.B) {
 			defer graph.Close()
 			store, err := local.New(b.TempDir())
 			require.NoError(b, err)
+			defer store.Close()
 			key := filestorage.NewKey("hostfiles")
+			payload := bytes.Repeat([]byte("x"), size)
+			sum := sha1.Sum(payload)
 			writer, err := store.NewWriter(ctx, key)
 			require.NoError(b, err)
-			_, err = writer.Write(bytes.Repeat([]byte("x"), size))
+			_, err = writer.Write(payload)
 			require.NoError(b, err)
 			require.NoError(b, writer.Close())
 			host := graph.Host.Create().SetIdentifier("benchmark-host").SetPlatform(c2pb.Host_PLATFORM_LINUX).SaveX(ctx)
-			file := graph.HostFile.Create().SetHost(host).SetPath("/benchmark").SetStorageKey(key).SetSize(uint64(size)).SaveX(ctx)
+			file := graph.HostFile.Create().SetHost(host).SetPath("/benchmark").SetStorageKey(key).SetHash(hex.EncodeToString(sum[:])).SetSize(uint64(size)).SaveX(ctx)
 			handler := cdn.NewHostFileDownloadHandler(graph, store, "/download/")
 			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/download/%d", file.ID), nil)
 			b.SetBytes(int64(size))
@@ -61,6 +66,7 @@ func BenchmarkDownloadHostFile(b *testing.B) {
 					b.Fatalf("download: status %d, bytes %d; want 200 and %d", w.status, w.bytesWritten, size)
 				}
 			}
+			b.StopTimer()
 		})
 	}
 }

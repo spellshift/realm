@@ -143,15 +143,26 @@ func startE2EServer(t *testing.T) *e2eEnv {
 
 	t.Setenv(EnvSecretsManagerPath.Key, filepath.Join(t.TempDir(), "secrets"))
 	t.Setenv(EnvDisableDefaultTomes.Key, "1")
+	t.Setenv(EnvEnableTestData.Key, "")
+	t.Setenv(EnvEnableTestRunAndExit.Key, "")
+	t.Setenv(EnvResourcePrefix.Key, "tavern")
+	t.Setenv(EnvGCPProjectID.Key, "")
 	t.Setenv(EnvOAuthClientID.Key, "")
 	t.Setenv(EnvOAuthClientSecret.Key, "")
 	t.Setenv(EnvOAuthDomain.Key, "")
 	t.Setenv(EnvOAuthProxyURL.Key, "")
 	t.Setenv(EnvSchedulerURI.Key, "mem://")
+	t.Setenv(EnvPubSubTopicShellInput.Key, "mem://shell_input")
+	t.Setenv(EnvPubSubSubscriptionShellInput.Key, "mem://shell_input")
+	t.Setenv(EnvPubSubTopicShellOutput.Key, "mem://shell_output")
+	t.Setenv(EnvPubSubSubscriptionShellOutput.Key, "mem://shell_output")
 
 	storageDir := t.TempDir()
 	store, err := local.New(storageDir)
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, store.Close())
+	})
 
 	sqlDB := enttest.NewDB(t)
 	drv := entsql.OpenDB("sqlite3", sqlDB)
@@ -168,7 +179,11 @@ func startE2EServer(t *testing.T) *e2eEnv {
 		ConfigureFileStorage(store),
 		ConfigureHTTPServerFromEnv(func(s *http.Server) { s.Addr = addr }),
 	)
-	require.NoError(t, err)
+	if err != nil {
+		cancel()
+		_ = lis.Close()
+		require.NoError(t, err)
+	}
 
 	serveErr := make(chan error, 1)
 	go func() {
@@ -179,6 +194,11 @@ func startE2EServer(t *testing.T) *e2eEnv {
 		}
 		serveErr <- nil
 	}()
+	t.Cleanup(func() {
+		cancel()
+		require.NoError(t, srv.Close())
+		require.NoError(t, <-serveErr)
+	})
 
 	serverPub, err := GetPubKey()
 	require.NoError(t, err)
@@ -194,17 +214,19 @@ func startE2EServer(t *testing.T) *e2eEnv {
 		})),
 	)
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = c2Conn.Close()
+	})
 
 	jar, err := cookiejar.New(nil)
 	require.NoError(t, err)
 
-	t.Cleanup(func() {
-		_ = c2Conn.Close()
-		cancel()
-		require.NoError(t, srv.Close())
-		require.NoError(t, <-serveErr)
-		require.NoError(t, store.Close())
-	})
+	httpClient := &http.Client{
+		Jar:       jar,
+		Transport: http.DefaultTransport.(*http.Transport).Clone(),
+		Timeout:   30 * time.Second,
+	}
+	t.Cleanup(httpClient.CloseIdleConnections)
 
 	return &e2eEnv{
 		t:          t,
@@ -215,7 +237,7 @@ func startE2EServer(t *testing.T) *e2eEnv {
 		storageDir: storageDir,
 		addr:       addr,
 		baseURL:    "http://" + addr,
-		httpClient: &http.Client{Jar: jar, Timeout: 30 * time.Second},
+		httpClient: httpClient,
 		c2Client:   c2pb.NewC2Client(c2Conn),
 	}
 }
@@ -397,11 +419,13 @@ func (e *e2eEnv) storagePath(key string) string {
 	return filepath.Join(e.storageDir, filepath.FromSlash(key))
 }
 
-func (e *e2eEnv) listDiskFiles() []string {
-	e.t.Helper()
+func (e *e2eEnv) tryListDiskFiles() ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(e.storageDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
 			return err
 		}
 		if d.IsDir() {
@@ -414,8 +438,17 @@ func (e *e2eEnv) listDiskFiles() []string {
 		files = append(files, filepath.ToSlash(rel))
 		return nil
 	})
-	require.NoError(e.t, err)
+	if err != nil {
+		return nil, err
+	}
 	sort.Strings(files)
+	return files, nil
+}
+
+func (e *e2eEnv) listDiskFiles() []string {
+	e.t.Helper()
+	files, err := e.tryListDiskFiles()
+	require.NoError(e.t, err)
 	return files
 }
 
@@ -509,9 +542,11 @@ func TestFileStorageE2E(t *testing.T) {
 		require.NotEqual(t, utf8Row.ID, v2Row.ID)
 		require.NotEqual(t, utf8Row.StorageKey, v2Row.StorageKey)
 
-		_, gotV1 := env.httpGet(fmt.Sprintf("/cdn/hostfiles/%d", utf8Row.ID), nil)
+		respV1, gotV1 := env.httpGet(fmt.Sprintf("/cdn/hostfiles/%d", utf8Row.ID), nil)
+		require.Equal(t, http.StatusOK, respV1.StatusCode)
 		require.Equal(t, utf8Payload, gotV1)
-		_, gotV2 := env.httpGet(fmt.Sprintf("/cdn/hostfiles/%d", v2Row.ID), nil)
+		respV2, gotV2 := env.httpGet(fmt.Sprintf("/cdn/hostfiles/%d", v2Row.ID), nil)
+		require.Equal(t, http.StatusOK, respV2.StatusCode)
 		require.Equal(t, v2Payload, gotV2)
 
 		// 4. Concurrent double-writes to the same (host, path).
@@ -547,6 +582,9 @@ func TestFileStorageE2E(t *testing.T) {
 		}
 		require.True(t, gotHashes[sha1Hex(concA)])
 		require.True(t, gotHashes[sha1Hex(concB)])
+		concCurrent, err := env.graph.Host.Query().Where(host.ID(hostID)).QueryFiles().Where(hostfile.Path(concPath)).All(env.ctx)
+		require.NoError(t, err)
+		require.Len(t, concCurrent, 1)
 
 		// 5. Aborted mid-stream upload leaves no DB row, no file on disk, and preserves previous Host.files.
 		countBefore, err := env.graph.HostFile.Query().Count(env.ctx)
@@ -568,7 +606,11 @@ func TestFileStorageE2E(t *testing.T) {
 
 		// Wait until server has opened the temporary storage file on disk before aborting.
 		require.Eventually(t, func() bool {
-			for _, f := range env.listDiskFiles() {
+			files, err := env.tryListDiskFiles()
+			if err != nil {
+				return false
+			}
+			for _, f := range files {
 				if strings.Contains(filepath.Base(f), ".tmp-") {
 					return true
 				}
@@ -577,10 +619,12 @@ func TestFileStorageE2E(t *testing.T) {
 		}, 5*time.Second, 10*time.Millisecond)
 
 		abortCancel()
-		_, _ = abortStream.CloseAndRecv()
+		_, abortErr := abortStream.CloseAndRecv()
+		require.Error(t, abortErr)
 
 		require.Eventually(t, func() bool {
-			return len(env.listDiskFiles()) == len(diskBefore)
+			files, err := env.tryListDiskFiles()
+			return err == nil && len(files) == len(diskBefore)
 		}, 5*time.Second, 10*time.Millisecond)
 		require.Equal(t, diskBefore, env.listDiskFiles())
 
@@ -663,6 +707,7 @@ func TestFileStorageE2E(t *testing.T) {
 			require.NoError(t, err)
 			entries[f.Name] = data
 		}
+		require.Len(t, entries, 2)
 		require.Equal(t, pngData, entries[fmt.Sprintf("%d-desktop.png", ss.ID)])
 		require.Equal(t, fallbackData, entries[fmt.Sprintf("%d-raw.bin", ssFallback.ID)])
 	})
