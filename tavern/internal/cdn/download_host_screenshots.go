@@ -52,8 +52,10 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 			return err
 		}
 
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=host-%d-screenshots.zip", hostID))
 		archive := zip.NewWriter(w)
-		for i, id := range ids {
+		for _, id := range ids {
 			item, err := graph.Screenshot.Get(ctx, id)
 			if err != nil {
 				downloadLog.ErrorContext(ctx, "failed to load screenshot for archive", "host_id", hostID, "screenshot_id", id, "error", err)
@@ -65,10 +67,6 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 			}
 			if err != nil {
 				return err
-			}
-			if i == 0 {
-				w.Header().Set("Content-Type", "application/zip")
-				w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=host-%d-screenshots.zip", hostID))
 			}
 			name := path.Base(strings.ReplaceAll(item.Name, "\\", "/"))
 			if name == "." || name == "/" || name == "" {
@@ -87,10 +85,6 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 			if closeErr != nil {
 				return closeErr
 			}
-		}
-		if len(ids) == 0 {
-			w.Header().Set("Content-Type", "application/zip")
-			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=host-%d-screenshots.zip", hostID))
 		}
 		if err := archive.Close(); err != nil {
 			return err
