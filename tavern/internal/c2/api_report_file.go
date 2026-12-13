@@ -20,47 +20,6 @@ import (
 
 const maxPreviewSize = 100 * 1024
 
-type utf8Stream struct {
-	tail  [4]byte
-	n     int
-	valid bool
-}
-
-func (v *utf8Stream) Add(p []byte) {
-	if !v.valid {
-		return
-	}
-	for v.n != 0 && len(p) > 0 {
-		v.tail[v.n] = p[0]
-		v.n++
-		p = p[1:]
-		if !utf8.FullRune(v.tail[:v.n]) {
-			continue
-		}
-		r, size := utf8.DecodeRune(v.tail[:v.n])
-		if r == utf8.RuneError && size == 1 {
-			v.valid = false
-			return
-		}
-		v.n = 0
-	}
-	if v.n != 0 {
-		return
-	}
-	for len(p) > 0 {
-		if !utf8.FullRune(p) {
-			v.n = copy(v.tail[:], p)
-			return
-		}
-		r, size := utf8.DecodeRune(p)
-		if r == utf8.RuneError && size == 1 {
-			v.valid = false
-			return
-		}
-		p = p[size:]
-	}
-}
-
 func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	if srv.fileStore == nil {
 		return status.Error(codes.Internal, "file storage is not configured")
@@ -166,7 +125,6 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	digest := sha1.New()
 	var totalBytes uint64
 	var preview []byte
-	validator := utf8Stream{valid: true}
 	write := func(p []byte) error {
 		if len(p) == 0 {
 			return nil
@@ -180,11 +138,8 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		}
 		digest.Write(p)
 		totalBytes += uint64(len(p))
-		if !isScreenshot {
-			validator.Add(p)
-			if validator.valid && len(preview) < maxPreviewSize {
-				preview = append(preview, p[:min(len(p), maxPreviewSize-len(preview))]...)
-			}
+		if !isScreenshot && len(preview) < maxPreviewSize {
+			preview = append(preview, p[:min(len(p), maxPreviewSize-len(preview))]...)
 		}
 		return nil
 	}
@@ -261,7 +216,7 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 				return err
 			}
 			builder := client.HostFile.Create().SetHostID(host.ID).SetPath(path).SetOwner(owner).SetGroup(group).SetPermissions(permissions).SetStorageKey(storageKey).SetSize(totalBytes).SetHash(finalHash)
-			if totalBytes > 0 && validator.valid && validator.n == 0 {
+			if len(preview) > 0 && utf8.Valid(preview) {
 				builder.SetPreviewType(hostfile.PreviewTypeTEXT).SetPreview(preview)
 			} else {
 				builder.SetPreviewType(hostfile.PreviewTypeNONE)
