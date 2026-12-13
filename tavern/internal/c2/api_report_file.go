@@ -32,7 +32,7 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	var initialBytes int
 	var beaconID int
 	const maxInitialBytes = 1 << 20
-	for (taskID == 0 && shellTaskID == 0) || path == "" {
+	for {
 		req, err := stream.Recv()
 		if err == io.EOF {
 			return status.Error(codes.InvalidArgument, "must provide valid task id or shell task id and path")
@@ -58,23 +58,24 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 				shellTaskID = stc.ShellTaskId
 			}
 		}
-		if req.Chunk != nil {
-			if path == "" && req.Chunk.Metadata != nil {
-				path = req.Chunk.Metadata.GetPath()
-				owner = req.Chunk.Metadata.GetOwner()
-				group = req.Chunk.Metadata.GetGroup()
-				permissions = req.Chunk.Metadata.GetPermissions()
-			}
-			if len(req.Chunk.Chunk) > 0 {
-				if (taskID == 0 && shellTaskID == 0) || path == "" {
-					if len(req.Chunk.Chunk) > maxInitialBytes-initialBytes {
-						return status.Error(codes.InvalidArgument, "file chunks before task context and path exceed 1 MiB")
-					}
-					initialBytes += len(req.Chunk.Chunk)
-				}
-				initialChunks = append(initialChunks, req.Chunk.Chunk)
-			}
+		if path == "" && req.GetChunk().GetMetadata() != nil {
+			meta := req.GetChunk().GetMetadata()
+			path = meta.GetPath()
+			owner = meta.GetOwner()
+			group = meta.GetGroup()
+			permissions = meta.GetPermissions()
 		}
+		chunk := req.GetChunk().GetChunk()
+		if len(chunk) > 0 {
+			initialChunks = append(initialChunks, chunk)
+		}
+		if (taskID != 0 || shellTaskID != 0) && path != "" {
+			break
+		}
+		if len(chunk) > maxInitialBytes-initialBytes {
+			return status.Error(codes.InvalidArgument, "file chunks before task context and path exceed 1 MiB")
+		}
+		initialBytes += len(chunk)
 	}
 	var host *ent.Host
 	var task *ent.Task
