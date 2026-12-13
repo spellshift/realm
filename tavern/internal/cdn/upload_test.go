@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/ioutil"
 	"mime/multipart"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"realm.pub/tavern/internal/cdn"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage"
 
 	"crypto/sha1"
 	_ "github.com/mattn/go-sqlite3"
@@ -43,7 +45,7 @@ func TestUpload(t *testing.T) {
 			assert.Equal(t, "NewUploadTestAsset", a.Name)
 			assert.Equal(t, len(expectedContent), a.Size)
 			assert.Equal(t, fmt.Sprintf("%x", sha1.Sum(expectedContent)), a.Hash)
-			assert.Equal(t, expectedContent, a.Content)
+			assert.Equal(t, expectedContent, readStoredFile(t, a.StorageKey))
 		},
 	))
 	t.Run("ExistingAsset", newUploadTest(
@@ -59,17 +61,19 @@ func TestUpload(t *testing.T) {
 			assert.Equal(t, existingAsset.Name, a.Name)
 			assert.Equal(t, len(newExpectedContent), a.Size)
 			assert.Equal(t, fmt.Sprintf("%x", sha1.Sum(newExpectedContent)), a.Hash)
-			assert.Equal(t, newExpectedContent, a.Content)
+			assert.NotEqual(t, existingAsset.StorageKey, a.StorageKey)
+			assert.Equal(t, newExpectedContent, readStoredFile(t, a.StorageKey))
+			_, oldErr := testStore.NewReader(context.Background(), existingAsset.StorageKey)
+			assert.ErrorIs(t, oldErr, filestorage.ErrNotFound)
 		},
 	))
-
 }
 
 // newUploadTest initializes a new test case for the upload handler.
 func newUploadTest(graph *ent.Client, req *http.Request, checks ...func(t *testing.T, id int, err error)) func(*testing.T) {
 	return func(t *testing.T) {
 		// Initialize Upload Handler
-		handler := cdn.NewUploadHandler(graph)
+		handler := cdn.NewUploadHandler(graph, testStore)
 
 		// Send request and record response
 		w := httptest.NewRecorder()
@@ -136,6 +140,18 @@ func newUploadRequest(t *testing.T, fileName string, fileContent []byte) *http.R
 func newAsset(graph *ent.Client, name string, content []byte) *ent.Asset {
 	return graph.Asset.Create().
 		SetName(name).
-		SetContent(content).
+		SetStorageKey(storeFile(content)).
+		SetSize(len(content)).
+		SetHash(hashContent(content)).
 		SaveX(context.Background())
+}
+
+func readStoredFile(t *testing.T, key string) []byte {
+	t.Helper()
+	rc, err := testStore.NewReader(context.Background(), key)
+	require.NoError(t, err)
+	defer rc.Close()
+	data, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	return data
 }

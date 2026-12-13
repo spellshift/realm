@@ -2,9 +2,12 @@ package c2
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"image/png"
+
+	"realm.pub/tavern/internal/filestorage"
 )
 
 const (
@@ -29,8 +32,13 @@ const (
 //
 // The content is untrusted (reported by a beacon), so the image header is checked and bounded
 // before the full image is decoded, to avoid an attacker-controlled allocation of arbitrary size.
-func generateScreenshotThumbnail(content []byte) ([]byte, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(content))
+func generateScreenshotThumbnail(ctx context.Context, store filestorage.Store, key string) ([]byte, error) {
+	reader, err := store.NewReader(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	cfg, _, err := image.DecodeConfig(reader)
+	reader.Close()
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode screenshot image header: %w", err)
 	}
@@ -43,8 +51,12 @@ func generateScreenshotThumbnail(content []byte) ([]byte, error) {
 	if pixels := int64(cfg.Width) * int64(cfg.Height); pixels > maxDecodePixels {
 		return nil, fmt.Errorf("screenshot image has too many pixels (%d > %d)", pixels, maxDecodePixels)
 	}
-
-	src, _, err := image.Decode(bytes.NewReader(content))
+	reader, err = store.NewReader(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	src, _, err := image.Decode(reader)
+	reader.Close()
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode screenshot image: %w", err)
 	}

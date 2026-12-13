@@ -87,16 +87,16 @@ func NewRandomAssignedTask(ctx context.Context, graph *ent.Client, beaconIdentif
 		).OnlyX(ctx)
 	bundle := graph.Asset.Create().
 		SetName(namegen.NewComplex()).
-		SetContent(newRandomBytes(1024)).
+		SetSize(1024).
 		SaveX(ctx)
 	assets := []*ent.Asset{
 		graph.Asset.Create().
 			SetName(namegen.NewComplex()).
-			SetContent(newRandomBytes(1024)).
+			SetSize(1024).
 			SaveX(ctx),
 		graph.Asset.Create().
 			SetName(namegen.NewComplex()).
-			SetContent(newRandomBytes(1024)).
+			SetSize(1024).
 			SaveX(ctx),
 	}
 	tome := graph.Tome.Create().

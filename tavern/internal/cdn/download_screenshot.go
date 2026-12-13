@@ -1,19 +1,24 @@
 package cdn
 
 import (
+	"errors"
 	"net/http"
+	"realm.pub/tavern/internal/filestorage"
 	"strconv"
 	"strings"
 
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/screenshot"
-	"realm.pub/tavern/internal/errors"
+	appErrors "realm.pub/tavern/internal/errors"
 	"realm.pub/tavern/internal/logging"
 )
 
 // NewScreenshotDownloadHandler returns an HTTP handler responsible for downloading a Screenshot from the CDN.
-func NewScreenshotDownloadHandler(graph *ent.Client, prefix string) http.Handler {
-	return errors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+func NewScreenshotDownloadHandler(graph *ent.Client, store filestorage.Store, prefix string) http.Handler {
+	return appErrors.WrapHandler(func(w http.ResponseWriter, req *http.Request) error {
+		if store == nil {
+			return errFileStorageUnavailable
+		}
 		ctx := cdnAuditCtx(req)
 
 		// Get the Screenshot ID from the request URI
@@ -30,26 +35,42 @@ func NewScreenshotDownloadHandler(graph *ent.Client, prefix string) http.Handler
 
 		// If hash was provided, check to see if the file has been updated.
 		if hash := req.Header.Get(HeaderIfNoneMatch); hash != "" {
-			if exists := fileQuery.Clone().Where(screenshot.Hash(hash)).ExistX(ctx); exists {
+			exists, err := fileQuery.Clone().Where(screenshot.Hash(hash)).Exist(ctx)
+			if err != nil {
+				return err
+			}
+			if exists {
 				downloadLog.DebugContext(ctx, "screenshot not modified", "screenshot_id", fileID)
 				return ErrFileNotModified
 			}
 		}
 
-		// Ensure the file exists
-		if exists := fileQuery.Clone().ExistX(ctx); !exists {
+		f, err := fileQuery.WithHost().Only(ctx)
+		if ent.IsNotFound(err) {
 			downloadLog.DebugContext(ctx, "screenshot not found", "screenshot_id", fileID)
 			return ErrFileNotFound
 		}
+		if err != nil {
+			return err
+		}
 
-		f := fileQuery.WithHost().OnlyX(ctx)
-
-		// Set Etag to hash of file
+		rc, err := store.NewReader(ctx, f.StorageKey)
+		if errors.Is(err, filestorage.ErrNotFound) {
+			return ErrFileNotFound
+		}
+		if err != nil {
+			return err
+		}
+		defer rc.Close()
 		w.Header().Set(HeaderEtag, f.Hash)
-
-		// Set Content-Type and serve content in chunks
 		w.Header().Set("Content-Type", "image/png")
-		serveChunkedContent(w, f.Content, f.CreatedAt)
+		completed, err := serveChunkedReader(w, rc, f.CreatedAt)
+		if err != nil {
+			return err
+		}
+		if !completed {
+			return nil
+		}
 
 		attrs := append(logging.TargetIntAttrs("screenshot", f.ID, f.Name),
 			"screenshot_id", f.ID,

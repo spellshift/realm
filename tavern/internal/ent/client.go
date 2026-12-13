@@ -764,8 +764,7 @@ func (c *AssetClient) QueryCreator(a *Asset) *UserQuery {
 
 // Hooks returns the client hooks.
 func (c *AssetClient) Hooks() []Hook {
-	hooks := c.hooks.Asset
-	return append(hooks[:len(hooks):len(hooks)], asset.Hooks[:]...)
+	return c.hooks.Asset
 }
 
 // Interceptors returns the client interceptors.
@@ -2790,8 +2789,7 @@ func (c *HostFileClient) QueryShellTask(hf *HostFile) *ShellTaskQuery {
 
 // Hooks returns the client hooks.
 func (c *HostFileClient) Hooks() []Hook {
-	hooks := c.hooks.HostFile
-	return append(hooks[:len(hooks):len(hooks)], hostfile.Hooks[:]...)
+	return c.hooks.HostFile
 }
 
 // Interceptors returns the client interceptors.
@@ -4815,8 +4813,7 @@ func (c *ScreenshotClient) QueryShellTask(s *Screenshot) *ShellTaskQuery {
 
 // Hooks returns the client hooks.
 func (c *ScreenshotClient) Hooks() []Hook {
-	hooks := c.hooks.Screenshot
-	return append(hooks[:len(hooks):len(hooks)], screenshot.Hooks[:]...)
+	return c.hooks.Screenshot
 }
 
 // Interceptors returns the client interceptors.

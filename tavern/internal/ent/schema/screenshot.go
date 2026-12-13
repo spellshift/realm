@@ -1,12 +1,6 @@
 package schema
 
 import (
-	"context"
-	"fmt"
-
-	"crypto/sha1"
-	"realm.pub/tavern/internal/ent/hook"
-
 	"entgo.io/contrib/entgql"
 	"entgo.io/ent"
 	"entgo.io/ent/dialect"
@@ -14,6 +8,7 @@ import (
 	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
+	"realm.pub/tavern/internal/filestorage"
 )
 
 // Screenshot holds the schema definition for the Screenshot entity.
@@ -41,16 +36,12 @@ func (Screenshot) Fields() []ent.Field {
 		field.String("hash").
 			Optional().
 			MaxLen(100).
-			Comment("A SHA1 digest of the content field"),
-		field.Bytes("content").
-			Optional().
-			SchemaType(map[string]string{
-				dialect.MySQL: "LONGBLOB", // Override MySQL, improve length maximum
-			}).
-			Annotations(
-				entgql.Skip(), // Don't return content in GraphQL
-			).
-			Comment("The content of the screenshot"),
+			Comment("A SHA1 digest of the file content"),
+		field.String("storage_key").
+			NotEmpty().Unique().MaxLen(255).
+			DefaultFunc(func() string { return filestorage.NewKey(filestorage.PrefixScreenshots) }).
+			Annotations(entgql.Skip()).
+			Comment("Unique object key pointing to the screenshot content in external file storage."),
 		field.Bytes("thumbnail").
 			Optional().
 			SchemaType(map[string]string{
@@ -105,41 +96,5 @@ func (Screenshot) Annotations() []schema.Annotation {
 func (Screenshot) Mixin() []ent.Mixin {
 	return []ent.Mixin{
 		MixinHistory{}, // created_at, last_modified_at
-	}
-}
-
-// Hooks defines middleware for mutations for the ent.
-func (Screenshot) Hooks() []ent.Hook {
-	return []ent.Hook{
-		hook.On(HookDeriveScreenshotInfo(), ent.OpCreate|ent.OpUpdate|ent.OpUpdateOne),
-	}
-}
-
-// HookDeriveScreenshotInfo will update file info (e.g. size, hash) whenever it is mutated.
-func HookDeriveScreenshotInfo() ent.Hook {
-	type sMutation interface {
-		Content() ([]byte, bool)
-		SetSize(i uint64)
-		SetHash(s string)
-	}
-
-	return func(next ent.Mutator) ent.Mutator {
-		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-			s, ok := m.(sMutation)
-			if !ok {
-				return nil, fmt.Errorf("expected screenshot mutation in schema hook, got: %+v", m)
-			}
-
-			// Set the new size
-			content, _ := s.Content()
-			s.SetSize(uint64(len(content)))
-
-			// Set the new hash (if content exists)
-			if len(content) > 0 {
-				s.SetHash(fmt.Sprintf("%x", sha1.Sum(content)))
-			}
-
-			return next.Mutate(ctx, m)
-		})
 	}
 }

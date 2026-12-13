@@ -8,6 +8,7 @@ package graphql
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -26,12 +27,15 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/asset"
 	entbuilder "realm.pub/tavern/internal/ent/builder"
+	"realm.pub/tavern/internal/ent/hostfile"
 	"realm.pub/tavern/internal/ent/link"
 	"realm.pub/tavern/internal/ent/notification"
 	"realm.pub/tavern/internal/ent/operatornote"
+	"realm.pub/tavern/internal/ent/screenshot"
 	"realm.pub/tavern/internal/ent/shell"
 	"realm.pub/tavern/internal/ent/shellpivot"
 	"realm.pub/tavern/internal/ent/user"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/graphql/generated"
 	"realm.pub/tavern/internal/graphql/models"
 	"realm.pub/tavern/internal/logging"
@@ -53,6 +57,15 @@ func (r *mutationResolver) DropAllData(ctx context.Context) (bool, error) {
 	}
 	client := tx.Client()
 
+	fileKeys, err := client.HostFile.Query().Select(hostfile.FieldStorageKey).Strings(ctx)
+	if err != nil {
+		return failDrop(rollback(tx, err))
+	}
+	screenshotKeys, err := client.Screenshot.Query().Select(screenshot.FieldStorageKey).Strings(ctx)
+	if err != nil {
+		return failDrop(rollback(tx, err))
+	}
+	storageKeys := append(fileKeys, screenshotKeys...)
 	// Delete relevant ents
 	// We must delete children before parents to avoid foreign key constraint violations
 	if _, err := client.Notification.Delete().Exec(ctx); err != nil {
@@ -81,6 +94,9 @@ func (r *mutationResolver) DropAllData(ctx context.Context) (bool, error) {
 	}
 	if _, err := client.HostCredential.Delete().Exec(ctx); err != nil {
 		return failDrop(rollback(tx, fmt.Errorf("failed to delete hostcredentials: %w", err)))
+	}
+	if _, err := client.Screenshot.Delete().Exec(ctx); err != nil {
+		return failDrop(rollback(tx, fmt.Errorf("failed to delete screenshots: %w", err)))
 	}
 	if _, err := client.HostFile.Delete().Exec(ctx); err != nil {
 		return failDrop(rollback(tx, fmt.Errorf("failed to delete hostfiles: %w", err)))
@@ -128,6 +144,17 @@ func (r *mutationResolver) DropAllData(ctx context.Context) (bool, error) {
 	// Commit
 	if err := tx.Commit(); err != nil {
 		return failDrop(rollback(tx, fmt.Errorf("failed to commit transaction: %w", err)))
+	}
+
+	if r.fileStore != nil {
+		for _, key := range storageKeys {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			err := r.fileStore.Delete(cleanupCtx, key)
+			cancel()
+			if err != nil {
+				logging.For("graphql").WarnContext(ctx, "failed to delete file storage object", "storage_key", key, "error", err)
+			}
+		}
 	}
 
 	logging.Audit(actx, "admin", "admin.drop_all_data", "dropped all engagement data")
@@ -202,12 +229,24 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 
 	// 5. Create bundle (if tome has assets)
 	var bundleID *int
+	var createdBundleKey string
+	rollbackQuest := func(err error) error {
+		if createdBundleKey != "" && r.fileStore != nil {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			if delErr := r.fileStore.Delete(cleanupCtx, createdBundleKey); delErr != nil {
+				logging.For("graphql").WarnContext(ctx, "failed to delete rolled-back bundle object", "storage_key", createdBundleKey, "error", delErr)
+			}
+			cancel()
+		}
+		return rollback(tx, err)
+	}
 	if len(bundleAssets) > 0 {
-		bundle, err := createBundle(ctx, client, bundleAssets)
+		bundle, newKey, err := createBundle(ctx, client, r.fileStore, bundleAssets)
 		if err != nil || bundle == nil {
 			return nil, rollback(tx, fmt.Errorf("failed to create bundle: %w", err))
 		}
 		bundleID = &bundle.ID
+		createdBundleKey = newKey
 	}
 
 	// 6. Get creator from context (if available)
@@ -246,12 +285,12 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 				// Create a new adventure if one doesn't exist
 				adventure, err = client.Adventure.Create().Save(ctx)
 				if err != nil {
-					return nil, rollback(tx, fmt.Errorf("failed to create adventure: %w", err))
+					return nil, rollbackQuest(fmt.Errorf("failed to create adventure: %w", err))
 				}
 				// Associate previous quest with the new adventure
 				_, err = client.Quest.UpdateOne(prevQuest).SetAdventure(adventure).Save(ctx)
 				if err != nil {
-					return nil, rollback(tx, fmt.Errorf("failed to update previous quest with adventure: %w", err))
+					return nil, rollbackQuest(fmt.Errorf("failed to update previous quest with adventure: %w", err))
 				}
 			}
 		}
@@ -275,7 +314,7 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 
 	quest, err := questCreator.Save(ctx)
 	if err != nil {
-		return nil, rollback(tx, fmt.Errorf("failed to create quest: %w", err))
+		return nil, rollbackQuest(fmt.Errorf("failed to create quest: %w", err))
 	}
 
 	// 8. Create tasks for each beacon
@@ -285,13 +324,13 @@ func (r *mutationResolver) CreateQuest(ctx context.Context, beaconIDs []int, inp
 			SetBeaconID(sid).
 			Save(ctx)
 		if err != nil {
-			return nil, rollback(tx, fmt.Errorf("failed to create task for beacon (%d): %w", sid, err))
+			return nil, rollbackQuest(fmt.Errorf("failed to create task for beacon (%d): %w", sid, err))
 		}
 	}
 
 	// 9. Commit the transaction
 	if err := tx.Commit(); err != nil {
-		return nil, rollback(tx, fmt.Errorf("failed to commit transaction: %w", err))
+		return nil, rollbackQuest(fmt.Errorf("failed to commit transaction: %w", err))
 	}
 
 	// 10. Load the quest with our non transactional client (cannot use transaction after commit)
@@ -481,6 +520,14 @@ func (r *mutationResolver) DeleteAsset(ctx context.Context, assetID int) (int, e
 	}
 	if err := r.client.Asset.DeleteOneID(assetID).Exec(ctx); err != nil {
 		return 0, err
+	}
+	if r.fileStore != nil && a.StorageKey != "" {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		delErr := r.fileStore.Delete(cleanupCtx, a.StorageKey)
+		cancel()
+		if delErr != nil {
+			logging.For("graphql").WarnContext(ctx, "failed to delete asset file storage object", "asset_id", a.ID, "storage_key", a.StorageKey, "error", delErr)
+		}
 	}
 	logging.Audit(auditCtx(ctx), "cdn", "cdn.asset_deleted", "asset deleted", logging.AssetAttrs(a.ID, a.Name, a.Hash, a.Size)...)
 	return assetID, nil
@@ -1150,17 +1197,49 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 		snapshot.Unique = *unique
 	}
 
-	bundleContent, err := builder.SnapshotProfile(ctx, graph, snapshot, tomes)
+	bundleContent, err := builder.SnapshotProfile(ctx, graph, r.fileStore, snapshot, tomes)
 	if err != nil {
 		return nil, fmt.Errorf("capture build profile: %w", err)
 	}
 	var bundleID *int
+	var createdBundleKey string
+	cleanupBundle := func() {
+		if createdBundleKey == "" || r.fileStore == nil {
+			return
+		}
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		if delErr := r.fileStore.Delete(cleanupCtx, createdBundleKey); delErr != nil {
+			logging.For("graphql").WarnContext(ctx, "failed to delete rolled-back bundle object", "storage_key", createdBundleKey, "error", delErr)
+		}
+		cancel()
+	}
 	if len(bundleContent) > 0 {
+		if r.fileStore == nil {
+			return nil, fmt.Errorf("save build input bundle: file storage is not configured")
+		}
+		bundleKey := filestorage.NewKey(filestorage.PrefixAssets)
+		writer, err := r.fileStore.NewWriter(ctx, bundleKey)
+		if err != nil {
+			return nil, fmt.Errorf("open build input bundle storage: %w", err)
+		}
+		defer writer.Abort()
+		if _, err := writer.Write(bundleContent); err != nil {
+			return nil, fmt.Errorf("write build input bundle: %w", err)
+		}
+		if err := writer.Close(); err != nil {
+			return nil, fmt.Errorf("close build input bundle: %w", err)
+		}
+		createdBundleKey = bundleKey
+		bundleDigest := sha1.Sum(bundleContent)
 		bundle, err := graph.Asset.Create().
 			SetName("BuildInputs-" + uuid.NewString()).
-			SetContent(bundleContent).
+			SetStorageKey(bundleKey).
+			SetHash(hex.EncodeToString(bundleDigest[:])).
+			SetSize(len(bundleContent)).
+			SetStatus(asset.StatusFINISHED).
 			Save(ctx)
 		if err != nil {
+			cleanupBundle()
 			return nil, fmt.Errorf("save build input bundle: %w", err)
 		}
 		bundleID = &bundle.ID
@@ -1171,10 +1250,10 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 		// Pending placeholder so the build shows in the Assets list; the upload fills it in.
 		artifact, err = graph.Asset.Create().
 			SetName(builder.ArtifactAssetName(input.TargetOs, targetFormat, snapshot.Name)).
-			SetContent([]byte{}).
 			SetStatus(asset.StatusIN_PROGRESS).
 			Save(ctx)
 		if err != nil {
+			cleanupBundle()
 			return nil, fmt.Errorf("create build artifact placeholder: %w", err)
 		}
 	}
@@ -1200,10 +1279,12 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 
 	bt, err := create.Save(ctx)
 	if err != nil {
+		cleanupBundle()
 		return nil, fmt.Errorf("failed to create build task: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
+		cleanupBundle()
 		return nil, fmt.Errorf("commit build task: %w", err)
 	}
 	logging.Audit(auditCtx(ctx), "builder", "build_task.created", "build task created",

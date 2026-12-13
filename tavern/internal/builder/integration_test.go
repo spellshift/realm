@@ -30,6 +30,7 @@ import (
 	"realm.pub/tavern/internal/builder/builderpb"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage/mem"
 	tavernhttp "realm.pub/tavern/internal/http"
 )
 
@@ -48,7 +49,8 @@ func TestBuilderE2E(t *testing.T) {
 	require.NotNil(t, caCert)
 
 	// 3. Setup GraphQL server with authentication bypass and Builder CA
-	gqlClient, upstream := newTestBuilderServer(t, graph, caCert, caPrivKey)
+	store := mem.New()
+	gqlClient, upstream := newTestBuilderServerWithStore(t, graph, store, caCert, caPrivKey)
 
 	// Invalid CSR and settings leave the token available for redemption.
 	token := createTestEnrollmentToken(t, gqlClient)
@@ -130,7 +132,7 @@ func TestBuilderE2E(t *testing.T) {
 			builder.NewMTLSStreamAuthInterceptor(caCert, graph),
 		),
 	)
-	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=")
+	builderSrv := builder.New(graph, "dGVzdC1wdWJrZXk=", builder.WithFileStorage(store))
 	builderpb.RegisterBuilderServer(grpcSrv, builderSrv)
 
 	go func() {
@@ -289,7 +291,7 @@ func TestBuilderE2E(t *testing.T) {
 		require.NoError(t, err)
 		defer conn.Close()
 		testProfileTemplateValidation(t, graph)
-		testProfileSnapshotLifecycle(t, graph, gqlClient, builderpb.NewBuilderClient(conn), builders[0].ID)
+		testProfileSnapshotLifecycle(t, graph, store, gqlClient, builderpb.NewBuilderClient(conn), builders[0].ID)
 		testTaskOverridesApplyToSnapshot(t, graph, gqlClient, builderpb.NewBuilderClient(conn), builders[0].ID)
 	})
 

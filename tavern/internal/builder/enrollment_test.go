@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,10 +25,34 @@ import (
 	"realm.pub/tavern/internal/builder"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/graphql"
 	tavernhttp "realm.pub/tavern/internal/http"
 	"realm.pub/tavern/tomes"
 )
+
+func storeTestAsset(t *testing.T, store filestorage.Store, content []byte) (string, string) {
+	t.Helper()
+	key := filestorage.NewKey(filestorage.PrefixAssets)
+	writer, err := store.NewWriter(context.Background(), key)
+	require.NoError(t, err)
+	_, err = writer.Write(content)
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	digest := sha1.Sum(content)
+	return key, hex.EncodeToString(digest[:])
+}
+
+func readTestAsset(t *testing.T, store filestorage.Store, key string) []byte {
+	t.Helper()
+	rc, err := store.NewReader(context.Background(), key)
+	require.NoError(t, err)
+	defer rc.Close()
+	data, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	return data
+}
 
 // newTestBuilderServer boots a Tavern GraphQL server (authentication bypassed,
 // so the caller is treated as an admin) with the given Builder CA, listening
@@ -33,10 +60,15 @@ import (
 // exchange against it.
 func newTestBuilderServer(t *testing.T, graph *ent.Client, caCert *x509.Certificate, caKey ed25519.PrivateKey) (*client.Client, string) {
 	t.Helper()
-	git := tomes.NewGitImporter(graph)
+	return newTestBuilderServerWithStore(t, graph, mem.New(), caCert, caKey)
+}
+
+func newTestBuilderServerWithStore(t *testing.T, graph *ent.Client, store filestorage.Store, caCert *x509.Certificate, caKey ed25519.PrivateKey) (*client.Client, string) {
+	t.Helper()
+	git := tomes.NewGitImporter(graph, store)
 	srv := tavernhttp.NewServer(
 		tavernhttp.RouteMap{
-			"/graphql":             handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithBuilderCA(caCert), graphql.WithBuilderCAKey(caKey))),
+			"/graphql":             handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithBuilderCA(caCert), graphql.WithBuilderCAKey(caKey), graphql.WithFileStorage(store))),
 			"/auth/builder/enroll": tavernhttp.NewBuilderEnrollHandler(graph, caCert, caKey),
 		},
 		tavernhttp.WithAuthenticationBypass(graph),
@@ -154,10 +186,11 @@ func TestEnsureIdentity_HTTPSUpstream(t *testing.T) {
 	defer graph.Close()
 	caCert, caKey := newTestCA(t)
 
-	git := tomes.NewGitImporter(graph)
+	store := mem.New()
+	git := tomes.NewGitImporter(graph, store)
 	srv := tavernhttp.NewServer(
 		tavernhttp.RouteMap{
-			"/graphql":             handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithBuilderCA(caCert), graphql.WithBuilderCAKey(caKey))),
+			"/graphql":             handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithBuilderCA(caCert), graphql.WithBuilderCAKey(caKey), graphql.WithFileStorage(store))),
 			"/auth/builder/enroll": tavernhttp.NewBuilderEnrollHandler(graph, caCert, caKey),
 		},
 		tavernhttp.WithAuthenticationBypass(graph),

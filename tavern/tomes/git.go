@@ -19,18 +19,19 @@ import (
 	"golang.org/x/crypto/ssh"
 	"gopkg.in/yaml.v3"
 	"realm.pub/tavern/internal/ent"
+	"realm.pub/tavern/internal/ent/asset"
 	"realm.pub/tavern/internal/ent/tome"
+	"realm.pub/tavern/internal/filestorage"
 )
 
 // GitImportOption provides configuration for creating a new GitImporter.
 type GitImportOption func(*GitImporter)
 
 // NewGitImporter initializes and returns a new GitImporter.
-// If no SSH Private Key is provided, a new ECDSA P256 private key is generated.
-// This panics if a new SSH Private Key cannot be generated.
-func NewGitImporter(graph *ent.Client, options ...GitImportOption) *GitImporter {
+func NewGitImporter(graph *ent.Client, store filestorage.Store, options ...GitImportOption) *GitImporter {
 	importer := &GitImporter{
 		graph: graph,
+		store: store,
 	}
 	for _, opt := range options {
 		opt(importer)
@@ -42,6 +43,7 @@ func NewGitImporter(graph *ent.Client, options ...GitImportOption) *GitImporter 
 // A GitImporter imports tomes from a provided Git URL.
 type GitImporter struct {
 	graph *ent.Client
+	store filestorage.Store
 }
 
 // Import clones a git repository from the provided URL in memory.
@@ -156,10 +158,16 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 	walker := object.NewTreeWalker(tree, true, make(map[plumbing.Hash]bool))
 	defer walker.Close()
 
+	type pendingAsset struct {
+		name string
+		data []byte
+	}
+
 	var metadata MetadataDefinition
 	var eldritch string
-	var tomeFileIDs []int
-	// Iterate Tome Files
+	var pendingAssets []pendingAsset
+
+	// Walk and validate the tome tree before touching external storage or the database.
 	for {
 		name, entry, err := walker.Next()
 		if err == io.EOF {
@@ -183,8 +191,8 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 		if err != nil {
 			return fmt.Errorf("failed to get tome blob reader (%q): %w", name, err)
 		}
-		defer reader.Close()
 		data, err := io.ReadAll(reader)
+		reader.Close()
 		if err != nil {
 			return fmt.Errorf("failed to read tome file (%q): %w", name, err)
 		}
@@ -207,20 +215,11 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 			continue
 		}
 
-		// Upload other assets
 		// TODO: Namespace tomes to prevent multi-repo conflicts
-		assetName := fmt.Sprintf("%s/%s", filepath.Base(path), name)
-		assetID, err := importer.graph.Asset.Create().
-			SetName(assetName).
-			SetContent(data).
-			OnConflict().
-			UpdateNewValues().
-			ID(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to upload tome asset %q: %w", name, err)
-		}
-		log.TraceContext(ctx, "imported git tome asset", "asset_name", assetName, "size", len(data))
-		tomeFileIDs = append(tomeFileIDs, assetID)
+		pendingAssets = append(pendingAssets, pendingAsset{
+			name: fmt.Sprintf("%s/%s", filepath.Base(path), name),
+			data: data,
+		})
 	}
 
 	// Ensure Metadata was found
@@ -239,7 +238,43 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 		return fmt.Errorf("failed to marshal param defs for %q: %w", path, err)
 	}
 
-	// Create the tome
+	if len(pendingAssets) > 0 && importer.store == nil {
+		return fmt.Errorf("file storage is not configured")
+	}
+
+	var tomeFileIDs []int
+	for _, pa := range pendingAssets {
+		existing, err := importer.graph.Asset.Query().Where(asset.Name(pa.name)).Only(ctx)
+		if err != nil && !ent.IsNotFound(err) {
+			return fmt.Errorf("failed to query existing tome asset %q: %w", pa.name, err)
+		}
+
+		newKey, hashHex, err := writeAssetToStore(ctx, importer.store, pa.data)
+		if err != nil {
+			return fmt.Errorf("failed to store tome asset %q: %w", pa.name, err)
+		}
+
+		assetID, err := importer.graph.Asset.Create().
+			SetName(pa.name).
+			SetStorageKey(newKey).
+			SetSize(len(pa.data)).
+			SetHash(hashHex).
+			SetStatus(asset.StatusFINISHED).
+			OnConflict().
+			UpdateNewValues().
+			ID(ctx)
+		if err != nil {
+			deleteStoredKeys(ctx, importer.store, []string{newKey})
+			return fmt.Errorf("failed to upload tome asset %q: %w", pa.name, err)
+		}
+		if existing != nil && existing.StorageKey != "" {
+			deleteStoredKeys(ctx, importer.store, []string{existing.StorageKey})
+		}
+		log.TraceContext(ctx, "imported git tome asset", "asset_name", pa.name, "size", len(pa.data))
+		tomeFileIDs = append(tomeFileIDs, assetID)
+	}
+
+	// Create or update the tome
 	tomeName := fmt.Sprintf("%s::%s", namespace, metadata.Name)
 	_, err = importer.graph.Tome.Create().
 		SetName(tomeName).
@@ -257,6 +292,7 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 	if err != nil {
 		return fmt.Errorf("failed to create tome %q: %w", metadata.Name, err)
 	}
+
 	log.DebugContext(ctx, "imported git tome", "tome_name", tomeName, "assets", len(tomeFileIDs))
 	return nil
 }

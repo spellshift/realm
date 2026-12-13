@@ -39,6 +39,7 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/buildprofile"
 	"realm.pub/tavern/internal/ent/migrate"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/graphql"
 	"realm.pub/tavern/internal/hostcheck"
 	tavernhttp "realm.pub/tavern/internal/http"
@@ -58,6 +59,9 @@ import (
 	"realm.pub/tavern/tomes"
 	"realm.pub/tavern/tools"
 
+	_ "realm.pub/tavern/internal/filestorage/gcs"
+	_ "realm.pub/tavern/internal/filestorage/local"
+	_ "realm.pub/tavern/internal/filestorage/mem"
 	_ "realm.pub/tavern/internal/redirectors/dns"
 	_ "realm.pub/tavern/internal/redirectors/grpc"
 	_ "realm.pub/tavern/internal/redirectors/http1"
@@ -329,6 +333,7 @@ type Server struct {
 	HTTP        *http.Server
 	MetricsHTTP *http.Server
 	client      *ent.Client
+	fileStore   filestorage.Store
 	closeOnce   sync.Once
 	closeErr    error
 }
@@ -347,6 +352,11 @@ func (srv *Server) Close() error {
 		}
 		if srv.client != nil {
 			srv.closeErr = srv.client.Close()
+		}
+		if srv.fileStore != nil {
+			if err := srv.fileStore.Close(); srv.closeErr == nil {
+				srv.closeErr = err
+			}
 		}
 	})
 	return srv.closeErr
@@ -391,14 +401,20 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		return nil, fmt.Errorf("failed to seed builder enrollment tokens: %w", err)
 	}
 
+	fileStore, err := cfg.NewFileStorage(ctx)
+	if err != nil {
+		client.Close()
+		return nil, fmt.Errorf("failed to initialize file storage: %w", err)
+	}
+
 	// Load Default Tomes
 	// Load Tools
-	if err := tools.UploadTools(ctx, client, tools.FileSystem); err != nil {
+	if err := tools.UploadTools(ctx, client, tools.FileSystem, fileStore); err != nil {
 		startupLog.ErrorContext(ctx, "failed to upload tools", "error", err)
 	}
 
 	if cfg.IsDefaultTomeImportEnabled() {
-		if err := tomes.UploadTomes(ctx, client, tomes.FileSystem); err != nil {
+		if err := tomes.UploadTomes(ctx, client, tomes.FileSystem, fileStore); err != nil {
 			startupLog.ErrorContext(ctx, "failed to upload default tomes", "error", err)
 		}
 	}
@@ -409,12 +425,13 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	}
 
 	// Initialize Git Tome Importer
-	git := cfg.NewGitImporter(client)
+	git := cfg.NewGitImporter(client, fileStore)
 
 	// Initialize Builder CA
 	builderCACert, builderCAKey, err := getBuilderCA()
 	if err != nil {
 		client.Close()
+		fileStore.Close()
 		return nil, fmt.Errorf("failed to initialize builder CA: %w", err)
 	}
 
@@ -422,13 +439,14 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	serverX25519PubKey, err := GetPubKey()
 	if err != nil {
 		client.Close()
+		fileStore.Close()
 		return nil, fmt.Errorf("failed to get server X25519 public key: %w", err)
 	}
 	serverPubkeyB64 := base64.StdEncoding.EncodeToString(serverX25519PubKey.Bytes())
 
 	// Initialize Test Data
 	if cfg.IsTestDataEnabled() {
-		createTestData(ctx, client)
+		createTestData(ctx, client, fileStore)
 	}
 
 	// Configure Authentication
@@ -461,6 +479,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	sched, err := scheduler.New(ctx, schedulerURI)
 	if err != nil {
 		client.Close()
+		fileStore.Close()
 		return nil, fmt.Errorf("failed to initialize scheduler (uri=%q): %w", schedulerURI, err)
 	}
 	startupLog.InfoContext(ctx, "scheduler initialized successfully", "uri", schedulerURI)
@@ -490,6 +509,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		domain := EnvOAuthDomain.String()
 		if domain == "" {
 			client.Close()
+			fileStore.Close()
 			sched.Close()
 			return nil, fmt.Errorf("OAUTH_DOMAIN must be set when using an external scheduler (SCHEDULER_URI=%q)", schedulerURI)
 		}
@@ -503,6 +523,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	hostCheckToken, err := hostcheck.NewToken(privKey)
 	if err != nil {
 		client.Close()
+		fileStore.Close()
 		sched.Close()
 		return nil, fmt.Errorf("failed to generate host-check JWT: %w", err)
 	}
@@ -528,6 +549,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			startupLog.InfoContext(ctx, "host-lost-poll job already scheduled, skipping", "job_name", hostLostJobName)
 		} else {
 			client.Close()
+			fileStore.Close()
 			sched.Close()
 			return nil, fmt.Errorf("failed to schedule host-lost check (schedule=%q): %w", hostCheckSchedule, err)
 		}
@@ -536,7 +558,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	}
 
 	// GraphQL Handler (shared with MCP)
-	gqlHandler := newGraphQLHandler(client, git, graphql.WithBuilderCAKey(builderCAKey), graphql.WithBuilderCA(builderCACert), graphql.WithPortalMux(portalMux))
+	gqlHandler := newGraphQLHandler(client, git, graphql.WithBuilderCAKey(builderCAKey), graphql.WithBuilderCA(builderCACert), graphql.WithPortalMux(portalMux), graphql.WithFileStorage(fileStore))
 
 	// Login via the oauth proxy when configured, otherwise directly against the identity provider
 	oauthLoginHandler := auth.NewOAuthLoginHandler(cfg.oauth, privKey)
@@ -588,7 +610,7 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			AllowUnactivated:     true,
 		},
 		"/c2.C2/": tavernhttp.Endpoint{
-			Handler:              newGRPCHandler(client, grpcShellMux, portalMux),
+			Handler:              newGRPCHandler(client, grpcShellMux, portalMux, c2.WithFileStorage(fileStore)),
 			AllowUnauthenticated: true,
 			AllowUnactivated:     true,
 		},
@@ -596,32 +618,32 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 			Handler: newPortalGRPCHandler(client, portalMux),
 		},
 		"/builder.Builder/": tavernhttp.Endpoint{
-			Handler:              newBuilderGRPCHandler(client, builderCACert, serverPubkeyB64),
+			Handler:              newBuilderGRPCHandler(client, builderCACert, serverPubkeyB64, builder.WithFileStorage(fileStore)),
 			AllowUnauthenticated: true,
 			AllowUnactivated:     true,
 		},
 		"/cdn/": tavernhttp.Endpoint{
-			Handler:              cdn.NewLinkDownloadHandler(client, "/cdn/"),
+			Handler:              cdn.NewLinkDownloadHandler(client, fileStore, "/cdn/"),
 			AllowUnauthenticated: true,
 			AllowUnactivated:     true,
 		},
 		"/cdn/hostfiles/": tavernhttp.Endpoint{
-			Handler: cdn.NewHostFileDownloadHandler(client, "/cdn/hostfiles/"),
+			Handler: cdn.NewHostFileDownloadHandler(client, fileStore, "/cdn/hostfiles/"),
 		},
 		"/cdn/screenshots/": tavernhttp.Endpoint{
-			Handler: cdn.NewScreenshotDownloadHandler(client, "/cdn/screenshots/"),
+			Handler: cdn.NewScreenshotDownloadHandler(client, fileStore, "/cdn/screenshots/"),
 		},
 		"/cdn/screenshots/all/": tavernhttp.Endpoint{
-			Handler: cdn.NewHostScreenshotsDownloadHandler(client, "/cdn/screenshots/all/"),
+			Handler: cdn.NewHostScreenshotsDownloadHandler(client, fileStore, "/cdn/screenshots/all/"),
 		},
 		"/cdn/screenshots/thumbnail/": tavernhttp.Endpoint{
-			Handler: cdn.NewScreenshotThumbnailDownloadHandler(client, "/cdn/screenshots/thumbnail/"),
+			Handler: cdn.NewScreenshotThumbnailDownloadHandler(client, fileStore, "/cdn/screenshots/thumbnail/"),
 		},
 		"/assets/download/": tavernhttp.Endpoint{
-			Handler: cdn.NewDownloadHandler(client, "/assets/download/"),
+			Handler: cdn.NewDownloadHandler(client, fileStore, "/assets/download/"),
 		},
 		"/cdn/upload": tavernhttp.Endpoint{
-			Handler: cdn.NewUploadHandler(client),
+			Handler: cdn.NewUploadHandler(client, fileStore),
 		},
 		"/shell/ws": tavernhttp.Endpoint{
 			Handler: tavernshell.NewHandler(client, portalMux),
@@ -713,14 +735,16 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	// Enable HTTP/2
 	if err := http2.ConfigureServer(cfg.srv, &http2.Server{}); err != nil {
 		client.Close()
+		fileStore.Close()
 		sched.Close()
 		return nil, fmt.Errorf("failed to configure http/2: %w", err)
 	}
 
 	// Initialize Server
 	tSrv := &Server{
-		HTTP:   cfg.srv,
-		client: client,
+		HTTP:      cfg.srv,
+		client:    client,
+		fileStore: fileStore,
 	}
 
 	// Setup Metrics
@@ -929,8 +953,8 @@ func newPortalGRPCHandler(graph *ent.Client, portalMux *mux.Mux) http.Handler {
 	})
 }
 
-func newBuilderGRPCHandler(client *ent.Client, caCert *x509.Certificate, serverPubkey string) http.Handler {
-	builderSrv := builder.New(client, serverPubkey)
+func newBuilderGRPCHandler(client *ent.Client, caCert *x509.Certificate, serverPubkey string, opts ...builder.Option) http.Handler {
+	builderSrv := builder.New(client, serverPubkey, opts...)
 	grpcSrv := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(
 			grpcWithUnaryLogging,

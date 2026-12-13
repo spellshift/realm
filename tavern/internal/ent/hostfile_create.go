@@ -129,9 +129,17 @@ func (hfc *HostFileCreate) SetNillableHash(s *string) *HostFileCreate {
 	return hfc
 }
 
-// SetContent sets the "content" field.
-func (hfc *HostFileCreate) SetContent(b []byte) *HostFileCreate {
-	hfc.mutation.SetContent(b)
+// SetStorageKey sets the "storage_key" field.
+func (hfc *HostFileCreate) SetStorageKey(s string) *HostFileCreate {
+	hfc.mutation.SetStorageKey(s)
+	return hfc
+}
+
+// SetNillableStorageKey sets the "storage_key" field if the given value is not nil.
+func (hfc *HostFileCreate) SetNillableStorageKey(s *string) *HostFileCreate {
+	if s != nil {
+		hfc.SetStorageKey(*s)
+	}
 	return hfc
 }
 
@@ -211,9 +219,7 @@ func (hfc *HostFileCreate) Mutation() *HostFileMutation {
 
 // Save creates the HostFile in the database.
 func (hfc *HostFileCreate) Save(ctx context.Context) (*HostFile, error) {
-	if err := hfc.defaults(); err != nil {
-		return nil, err
-	}
+	hfc.defaults()
 	return withHooks(ctx, hfc.sqlSave, hfc.mutation, hfc.hooks)
 }
 
@@ -240,18 +246,12 @@ func (hfc *HostFileCreate) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (hfc *HostFileCreate) defaults() error {
+func (hfc *HostFileCreate) defaults() {
 	if _, ok := hfc.mutation.CreatedAt(); !ok {
-		if hostfile.DefaultCreatedAt == nil {
-			return fmt.Errorf("ent: uninitialized hostfile.DefaultCreatedAt (forgotten import ent/runtime?)")
-		}
 		v := hostfile.DefaultCreatedAt()
 		hfc.mutation.SetCreatedAt(v)
 	}
 	if _, ok := hfc.mutation.LastModifiedAt(); !ok {
-		if hostfile.DefaultLastModifiedAt == nil {
-			return fmt.Errorf("ent: uninitialized hostfile.DefaultLastModifiedAt (forgotten import ent/runtime?)")
-		}
 		v := hostfile.DefaultLastModifiedAt()
 		hfc.mutation.SetLastModifiedAt(v)
 	}
@@ -259,11 +259,14 @@ func (hfc *HostFileCreate) defaults() error {
 		v := hostfile.DefaultSize
 		hfc.mutation.SetSize(v)
 	}
+	if _, ok := hfc.mutation.StorageKey(); !ok {
+		v := hostfile.DefaultStorageKey()
+		hfc.mutation.SetStorageKey(v)
+	}
 	if _, ok := hfc.mutation.PreviewType(); !ok {
 		v := hostfile.DefaultPreviewType
 		hfc.mutation.SetPreviewType(v)
 	}
-	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -293,6 +296,14 @@ func (hfc *HostFileCreate) check() error {
 	if v, ok := hfc.mutation.Hash(); ok {
 		if err := hostfile.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "HostFile.hash": %w`, err)}
+		}
+	}
+	if _, ok := hfc.mutation.StorageKey(); !ok {
+		return &ValidationError{Name: "storage_key", err: errors.New(`ent: missing required field "HostFile.storage_key"`)}
+	}
+	if v, ok := hfc.mutation.StorageKey(); ok {
+		if err := hostfile.StorageKeyValidator(v); err != nil {
+			return &ValidationError{Name: "storage_key", err: fmt.Errorf(`ent: validator failed for field "HostFile.storage_key": %w`, err)}
 		}
 	}
 	if _, ok := hfc.mutation.PreviewType(); !ok {
@@ -365,9 +376,9 @@ func (hfc *HostFileCreate) createSpec() (*HostFile, *sqlgraph.CreateSpec) {
 		_spec.SetField(hostfile.FieldHash, field.TypeString, value)
 		_node.Hash = value
 	}
-	if value, ok := hfc.mutation.Content(); ok {
-		_spec.SetField(hostfile.FieldContent, field.TypeBytes, value)
-		_node.Content = value
+	if value, ok := hfc.mutation.StorageKey(); ok {
+		_spec.SetField(hostfile.FieldStorageKey, field.TypeString, value)
+		_node.StorageKey = value
 	}
 	if value, ok := hfc.mutation.PreviewType(); ok {
 		_spec.SetField(hostfile.FieldPreviewType, field.TypeEnum, value)
@@ -594,21 +605,15 @@ func (u *HostFileUpsert) ClearHash() *HostFileUpsert {
 	return u
 }
 
-// SetContent sets the "content" field.
-func (u *HostFileUpsert) SetContent(v []byte) *HostFileUpsert {
-	u.Set(hostfile.FieldContent, v)
+// SetStorageKey sets the "storage_key" field.
+func (u *HostFileUpsert) SetStorageKey(v string) *HostFileUpsert {
+	u.Set(hostfile.FieldStorageKey, v)
 	return u
 }
 
-// UpdateContent sets the "content" field to the value that was provided on create.
-func (u *HostFileUpsert) UpdateContent() *HostFileUpsert {
-	u.SetExcluded(hostfile.FieldContent)
-	return u
-}
-
-// ClearContent clears the value of the "content" field.
-func (u *HostFileUpsert) ClearContent() *HostFileUpsert {
-	u.SetNull(hostfile.FieldContent)
+// UpdateStorageKey sets the "storage_key" field to the value that was provided on create.
+func (u *HostFileUpsert) UpdateStorageKey() *HostFileUpsert {
+	u.SetExcluded(hostfile.FieldStorageKey)
 	return u
 }
 
@@ -820,24 +825,17 @@ func (u *HostFileUpsertOne) ClearHash() *HostFileUpsertOne {
 	})
 }
 
-// SetContent sets the "content" field.
-func (u *HostFileUpsertOne) SetContent(v []byte) *HostFileUpsertOne {
+// SetStorageKey sets the "storage_key" field.
+func (u *HostFileUpsertOne) SetStorageKey(v string) *HostFileUpsertOne {
 	return u.Update(func(s *HostFileUpsert) {
-		s.SetContent(v)
+		s.SetStorageKey(v)
 	})
 }
 
-// UpdateContent sets the "content" field to the value that was provided on create.
-func (u *HostFileUpsertOne) UpdateContent() *HostFileUpsertOne {
+// UpdateStorageKey sets the "storage_key" field to the value that was provided on create.
+func (u *HostFileUpsertOne) UpdateStorageKey() *HostFileUpsertOne {
 	return u.Update(func(s *HostFileUpsert) {
-		s.UpdateContent()
-	})
-}
-
-// ClearContent clears the value of the "content" field.
-func (u *HostFileUpsertOne) ClearContent() *HostFileUpsertOne {
-	return u.Update(func(s *HostFileUpsert) {
-		s.ClearContent()
+		s.UpdateStorageKey()
 	})
 }
 
@@ -1220,24 +1218,17 @@ func (u *HostFileUpsertBulk) ClearHash() *HostFileUpsertBulk {
 	})
 }
 
-// SetContent sets the "content" field.
-func (u *HostFileUpsertBulk) SetContent(v []byte) *HostFileUpsertBulk {
+// SetStorageKey sets the "storage_key" field.
+func (u *HostFileUpsertBulk) SetStorageKey(v string) *HostFileUpsertBulk {
 	return u.Update(func(s *HostFileUpsert) {
-		s.SetContent(v)
+		s.SetStorageKey(v)
 	})
 }
 
-// UpdateContent sets the "content" field to the value that was provided on create.
-func (u *HostFileUpsertBulk) UpdateContent() *HostFileUpsertBulk {
+// UpdateStorageKey sets the "storage_key" field to the value that was provided on create.
+func (u *HostFileUpsertBulk) UpdateStorageKey() *HostFileUpsertBulk {
 	return u.Update(func(s *HostFileUpsert) {
-		s.UpdateContent()
-	})
-}
-
-// ClearContent clears the value of the "content" field.
-func (u *HostFileUpsertBulk) ClearContent() *HostFileUpsertBulk {
-	return u.Update(func(s *HostFileUpsert) {
-		s.ClearContent()
+		s.UpdateStorageKey()
 	})
 }
 

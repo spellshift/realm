@@ -1,8 +1,11 @@
 package c2
 
 import (
+	"context"
+	"crypto/sha1"
 	"fmt"
 	"io"
+	"time"
 	"unicode/utf8"
 
 	"google.golang.org/grpc/codes"
@@ -10,78 +13,69 @@ import (
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/hostfile"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/logging"
 )
 
+const maxPreviewSize = 100 * 1024
+
 func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
-	var (
-		taskID      int64
-		shellTaskID int64
-		jwtToken    string
-		path        string
-		owner       string
-		group       string
-		permissions string
-		size        uint64
-		hash        string
-		kind        c2pb.ReportFileKind
-
-		content []byte
-	)
-
+	if srv.fileStore == nil {
+		return status.Error(codes.Internal, "file storage is not configured")
+	}
 	ctx, _ := enrichC2Context(stream.Context())
-
-	// Loop Input Stream
+	var taskID, shellTaskID int64
+	var path, owner, group, permissions string
+	var kind c2pb.ReportFileKind
+	var initialChunks [][]byte
+	var initialBytes int
+	var beaconID int
+	const maxInitialBytes = 1 << 20
 	for {
 		req, err := stream.Recv()
 		if err == io.EOF {
-			break
+			return status.Error(codes.InvalidArgument, "must provide valid task id or shell task id and path")
 		}
 		if err != nil {
 			return status.Errorf(codes.Internal, "failed to receive report_file request: %v", err)
 		}
-
-		// Collect args
 		if kind == c2pb.ReportFileKind_REPORT_FILE_KIND_UNSPECIFIED {
 			kind = req.GetKind()
 		}
-
 		if taskID == 0 && shellTaskID == 0 {
 			if tc := req.GetTaskContext(); tc != nil {
+				ctx, beaconID, err = srv.ValidateJWTContext(ctx, tc.Jwt)
+				if err != nil {
+					return err
+				}
 				taskID = tc.TaskId
-				jwtToken = tc.Jwt
 			} else if stc := req.GetShellTaskContext(); stc != nil {
+				ctx, beaconID, err = srv.ValidateJWTContext(ctx, stc.Jwt)
+				if err != nil {
+					return err
+				}
 				shellTaskID = stc.ShellTaskId
-				jwtToken = stc.Jwt
 			}
 		}
-
-		if req.Chunk != nil {
-			if path == "" && req.Chunk.Metadata != nil {
-				path = req.Chunk.Metadata.GetPath()
-				owner = req.Chunk.Metadata.GetOwner()
-				group = req.Chunk.Metadata.GetGroup()
-				permissions = req.Chunk.Metadata.GetPermissions()
-				size = req.Chunk.Metadata.GetSize()
-				hash = req.Chunk.Metadata.GetSha3_256Hash()
-			}
-			content = append(content, req.Chunk.GetChunk()...)
+		if path == "" && req.GetChunk().GetMetadata() != nil {
+			meta := req.GetChunk().GetMetadata()
+			path = meta.GetPath()
+			owner = meta.GetOwner()
+			group = meta.GetGroup()
+			permissions = meta.GetPermissions()
 		}
+		chunk := req.GetChunk().GetChunk()
+		if len(chunk) > 0 {
+			initialChunks = append(initialChunks, chunk)
+		}
+		if (taskID != 0 || shellTaskID != 0) && path != "" {
+			break
+		}
+		if len(chunk) > maxInitialBytes-initialBytes {
+			return status.Error(codes.InvalidArgument, "file chunks before task context and path exceed 1 MiB")
+		}
+		initialBytes += len(chunk)
 	}
-
-	// Input Validation
-	if taskID == 0 && shellTaskID == 0 {
-		return status.Errorf(codes.InvalidArgument, "must provide valid task id or shell task id")
-	}
-	if path == "" {
-		return status.Errorf(codes.InvalidArgument, "must provide valid path")
-	}
-
-	ctx, beaconID, err := srv.ValidateJWTContext(ctx, jwtToken)
-	if err != nil {
-		return err
-	}
-
 	var host *ent.Host
 	var task *ent.Task
 	var shellTask *ent.ShellTask
@@ -117,121 +111,132 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	}
 
 	isScreenshot := kind == c2pb.ReportFileKind_REPORT_FILE_KIND_SCREENSHOT
-
-	// Load Existing Files (only for HostFile)
-	var existingFiles []*ent.HostFile
-	if !isScreenshot {
-		existingFiles, err = host.QueryFiles().
-			Where(
-				hostfile.Path(path),
-			).All(ctx)
-		if err != nil {
-			return status.Errorf(codes.Internal, "failed to load existing host files: %v", err)
-		}
-	}
-
-	// Generate a low resolution thumbnail for use in thumbnail list views. This only depends on
-	// the already-buffered content (not the DB), so it is done before opening the transaction to
-	// avoid holding a DB connection/transaction open for the duration of image processing. If the
-	// content cannot be decoded as an image (or exceeds safe decode limits), skip the thumbnail
-	// rather than fail the whole report.
-	var thumbnail []byte
+	prefix := filestorage.PrefixHostFiles
 	if isScreenshot {
-		thumbnail, _ = generateScreenshotThumbnail(content)
+		prefix = filestorage.PrefixScreenshots
 	}
-
-	// Prepare Transaction
-	tx, err := srv.graph.Tx(ctx)
+	storageKey := filestorage.NewKey(prefix)
+	writer, err := srv.fileStore.NewWriter(ctx, storageKey)
 	if err != nil {
-		return status.Errorf(codes.Internal, "failed to initialize transaction: %v", err)
+		return status.Errorf(codes.Internal, "failed to open file storage: %v", err)
 	}
-	client := tx.Client()
-
-	// Rollback transaction if we panic
-	defer func() {
-		if v := recover(); v != nil {
-			tx.Rollback()
-			panic(v)
+	defer writer.Abort()
+	digest := sha1.New()
+	var totalBytes uint64
+	var preview []byte
+	write := func(p []byte) error {
+		if len(p) == 0 {
+			return nil
 		}
-	}()
-
-	savedSize := size
-	savedHash := hash
-	if isScreenshot {
-		builder := client.Screenshot.Create().
-			SetHostID(host.ID).
-			SetName(path).
-			SetSize(size).
-			SetHash(hash).
-			SetContent(content)
-
-		if len(thumbnail) > 0 {
-			builder.SetThumbnail(thumbnail)
+		n, err := writer.Write(p)
+		if err == nil && n != len(p) {
+			err = io.ErrShortWrite
 		}
-
-		if task != nil {
-			builder.SetTaskID(task.ID)
-		}
-		if shellTask != nil {
-			builder.SetShellTaskID(shellTask.ID)
-		}
-
-		sc, err := builder.Save(ctx)
 		if err != nil {
-			return rollback(tx, fmt.Errorf("failed to create screenshot: %w", err))
+			return err
 		}
-		savedSize = sc.Size
-		savedHash = sc.Hash
-	} else {
-		// Create File
-		builder := client.HostFile.Create().
-			SetHostID(host.ID).
-			SetPath(path).
-			SetOwner(owner).
-			SetGroup(group).
-			SetPermissions(permissions).
-			SetSize(size).
-			SetHash(hash).
-			SetContent(content)
-
-		// Derive Preview
-		const maxPreviewSize = 100 * 1024
-		if len(content) > 0 && utf8.Valid(content) {
-			builder.SetPreviewType(hostfile.PreviewTypeTEXT)
-			builder.SetPreview(content[:min(len(content), maxPreviewSize)])
+		digest.Write(p)
+		totalBytes += uint64(len(p))
+		if !isScreenshot && len(preview) < maxPreviewSize {
+			preview = append(preview, p[:min(len(p), maxPreviewSize-len(preview))]...)
+		}
+		return nil
+	}
+	for _, chunk := range initialChunks {
+		if err := write(chunk); err != nil {
+			return status.Errorf(codes.Internal, "failed to write file: %v", err)
+		}
+	}
+	for {
+		req, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return status.Errorf(codes.Internal, "failed to receive report_file request: %v", err)
+		}
+		if req.Chunk != nil {
+			if err := write(req.Chunk.Chunk); err != nil {
+				return status.Errorf(codes.Internal, "failed to write file: %v", err)
+			}
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return status.Errorf(codes.Internal, "failed to finish file: %v", err)
+	}
+	cleanup := func() {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = srv.fileStore.Delete(cleanupCtx, storageKey)
+	}
+	finalHash := ""
+	if totalBytes > 0 {
+		finalHash = fmt.Sprintf("%x", digest.Sum(nil))
+	}
+	var thumbnail []byte
+	if isScreenshot && totalBytes > 0 {
+		thumbnail, _ = generateScreenshotThumbnail(ctx, srv.fileStore, storageKey)
+	}
+	persist := func() error {
+		tx, err := srv.graph.Tx(ctx)
+		if err != nil {
+			return fmt.Errorf("failed to initialize transaction: %w", err)
+		}
+		defer tx.Rollback()
+		client := tx.Client()
+		if isScreenshot {
+			builder := client.Screenshot.Create().SetHostID(host.ID).SetName(path).SetStorageKey(storageKey).SetSize(totalBytes).SetHash(finalHash)
+			if len(thumbnail) > 0 {
+				builder.SetThumbnail(thumbnail)
+			}
+			if task != nil {
+				builder.SetTaskID(task.ID)
+			}
+			if shellTask != nil {
+				builder.SetShellTaskID(shellTask.ID)
+			}
+			if _, err := builder.Save(ctx); err != nil {
+				return fmt.Errorf("failed to create screenshot: %w", err)
+			}
 		} else {
-			builder.SetPreviewType(hostfile.PreviewTypeNONE)
+			txHost, err := client.Host.Get(ctx, host.ID)
+			if err != nil {
+				return err
+			}
+			existingFiles, err := txHost.QueryFiles().Where(hostfile.Path(path)).All(ctx)
+			if err != nil {
+				return err
+			}
+			builder := client.HostFile.Create().SetHostID(host.ID).SetPath(path).SetOwner(owner).SetGroup(group).SetPermissions(permissions).SetStorageKey(storageKey).SetSize(totalBytes).SetHash(finalHash)
+			if len(preview) > 0 && utf8.Valid(preview) {
+				builder.SetPreviewType(hostfile.PreviewTypeTEXT).SetPreview(preview)
+			} else {
+				builder.SetPreviewType(hostfile.PreviewTypeNONE)
+			}
+			if task != nil {
+				builder.SetTaskID(task.ID)
+			}
+			if shellTask != nil {
+				builder.SetShellTaskID(shellTask.ID)
+			}
+			f, err := builder.Save(ctx)
+			if err != nil {
+				return fmt.Errorf("failed to create host file: %w", err)
+			}
+			if _, err := client.Host.UpdateOneID(host.ID).AddFiles(f).RemoveFiles(existingFiles...).Save(ctx); err != nil {
+				return err
+			}
 		}
-
-		if task != nil {
-			builder.SetTaskID(task.ID)
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("failed to commit transaction: %w", err)
 		}
-		if shellTask != nil {
-			builder.SetShellTaskID(shellTask.ID)
-		}
-
-		f, err := builder.Save(ctx)
-		if err != nil {
-			return rollback(tx, fmt.Errorf("failed to create host file: %w", err))
-		}
-		savedSize = f.Size
-		savedHash = f.Hash
-
-		// Clear Previous Files, Set New File
-		_, err = client.Host.UpdateOneID(host.ID).
-			AddFiles(f).
-			RemoveFiles(existingFiles...).
-			Save(ctx)
-		if err != nil {
-			return rollback(tx, fmt.Errorf("failed to remove previous host files: %w", err))
-		}
+		return nil
 	}
-
-	// Commit Transaction
-	if err := tx.Commit(); err != nil {
-		return rollback(tx, fmt.Errorf("failed to commit transaction: %w", err))
+	if err := persist(); err != nil {
+		cleanup()
+		return status.Errorf(codes.Internal, "failed to save reported file: %v", err)
 	}
-
+	savedSize, savedHash := totalBytes, finalHash
 	auditAttrs := []any{
 		"host_id", host.ID,
 		"beacon_id", beaconID,

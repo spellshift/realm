@@ -47,12 +47,12 @@ func TestDownloadHostFile(t *testing.T) {
 
 	existingHostFile := graph.HostFile.Create().
 		SetPath("/existing/file").
-		SetContent([]byte(`some data`)).
+		SetStorageKey(storeFile([]byte(`some data`))).SetSize(uint64(len([]byte(`some data`)))).SetHash(hashContent([]byte(`some data`))).
 		SetHost(existingHost).
 		SetTask(existingTask).
 		SaveX(ctx)
 
-	handler := cdn.NewHostFileDownloadHandler(graph, "/download/")
+	handler := cdn.NewHostFileDownloadHandler(graph, testStore, "/download/")
 
 	tests := []struct {
 		name string
@@ -69,7 +69,7 @@ func TestDownloadHostFile(t *testing.T) {
 		{
 			name:     "Valid",
 			reqURL:   fmt.Sprintf("/download/%d", existingHostFile.ID),
-			wantBody: existingHostFile.Content,
+			wantBody: []byte(`some data`),
 		},
 		{
 			name:       "NotFound",
@@ -140,7 +140,7 @@ func TestDownloadHostFile(t *testing.T) {
 		largeContent := []byte("abcdefghijklmnop") // 16 bytes, 4 chunks of 4 bytes
 		largeHostFile := graph.HostFile.Create().
 			SetPath("/large/file").
-			SetContent(largeContent).
+			SetStorageKey(storeFile(largeContent)).SetSize(uint64(len(largeContent))).SetHash(hashContent(largeContent)).
 			SetHost(existingHost).
 			SetTask(existingTask).
 			SaveX(ctx)

@@ -8,6 +8,7 @@ import (
 
 	"realm.pub/tavern/internal/auth"
 	"realm.pub/tavern/internal/ent"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/graphql/generated"
 	"realm.pub/tavern/internal/graphql/models"
 	"realm.pub/tavern/internal/portals/mux"
@@ -30,6 +31,11 @@ type Resolver struct {
 	builderCA    *x509.Certificate
 	builderCAKey ed25519.PrivateKey
 	portalMux    *mux.Mux
+	fileStore    filestorage.Store
+}
+
+func WithFileStorage(store filestorage.Store) Option {
+	return func(resolver *Resolver) { resolver.fileStore = store }
 }
 
 func WithPortalMux(portalMux *mux.Mux) Option {

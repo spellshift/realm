@@ -152,15 +152,17 @@ func (hfu *HostFileUpdate) ClearHash() *HostFileUpdate {
 	return hfu
 }
 
-// SetContent sets the "content" field.
-func (hfu *HostFileUpdate) SetContent(b []byte) *HostFileUpdate {
-	hfu.mutation.SetContent(b)
+// SetStorageKey sets the "storage_key" field.
+func (hfu *HostFileUpdate) SetStorageKey(s string) *HostFileUpdate {
+	hfu.mutation.SetStorageKey(s)
 	return hfu
 }
 
-// ClearContent clears the value of the "content" field.
-func (hfu *HostFileUpdate) ClearContent() *HostFileUpdate {
-	hfu.mutation.ClearContent()
+// SetNillableStorageKey sets the "storage_key" field if the given value is not nil.
+func (hfu *HostFileUpdate) SetNillableStorageKey(s *string) *HostFileUpdate {
+	if s != nil {
+		hfu.SetStorageKey(*s)
+	}
 	return hfu
 }
 
@@ -264,9 +266,7 @@ func (hfu *HostFileUpdate) ClearShellTask() *HostFileUpdate {
 
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (hfu *HostFileUpdate) Save(ctx context.Context) (int, error) {
-	if err := hfu.defaults(); err != nil {
-		return 0, err
-	}
+	hfu.defaults()
 	return withHooks(ctx, hfu.sqlSave, hfu.mutation, hfu.hooks)
 }
 
@@ -293,15 +293,11 @@ func (hfu *HostFileUpdate) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (hfu *HostFileUpdate) defaults() error {
+func (hfu *HostFileUpdate) defaults() {
 	if _, ok := hfu.mutation.LastModifiedAt(); !ok {
-		if hostfile.UpdateDefaultLastModifiedAt == nil {
-			return fmt.Errorf("ent: uninitialized hostfile.UpdateDefaultLastModifiedAt (forgotten import ent/runtime?)")
-		}
 		v := hostfile.UpdateDefaultLastModifiedAt()
 		hfu.mutation.SetLastModifiedAt(v)
 	}
-	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -319,6 +315,11 @@ func (hfu *HostFileUpdate) check() error {
 	if v, ok := hfu.mutation.Hash(); ok {
 		if err := hostfile.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "HostFile.hash": %w`, err)}
+		}
+	}
+	if v, ok := hfu.mutation.StorageKey(); ok {
+		if err := hostfile.StorageKeyValidator(v); err != nil {
+			return &ValidationError{Name: "storage_key", err: fmt.Errorf(`ent: validator failed for field "HostFile.storage_key": %w`, err)}
 		}
 	}
 	if v, ok := hfu.mutation.PreviewType(); ok {
@@ -380,11 +381,8 @@ func (hfu *HostFileUpdate) sqlSave(ctx context.Context) (n int, err error) {
 	if hfu.mutation.HashCleared() {
 		_spec.ClearField(hostfile.FieldHash, field.TypeString)
 	}
-	if value, ok := hfu.mutation.Content(); ok {
-		_spec.SetField(hostfile.FieldContent, field.TypeBytes, value)
-	}
-	if hfu.mutation.ContentCleared() {
-		_spec.ClearField(hostfile.FieldContent, field.TypeBytes)
+	if value, ok := hfu.mutation.StorageKey(); ok {
+		_spec.SetField(hostfile.FieldStorageKey, field.TypeString, value)
 	}
 	if value, ok := hfu.mutation.PreviewType(); ok {
 		_spec.SetField(hostfile.FieldPreviewType, field.TypeEnum, value)
@@ -623,15 +621,17 @@ func (hfuo *HostFileUpdateOne) ClearHash() *HostFileUpdateOne {
 	return hfuo
 }
 
-// SetContent sets the "content" field.
-func (hfuo *HostFileUpdateOne) SetContent(b []byte) *HostFileUpdateOne {
-	hfuo.mutation.SetContent(b)
+// SetStorageKey sets the "storage_key" field.
+func (hfuo *HostFileUpdateOne) SetStorageKey(s string) *HostFileUpdateOne {
+	hfuo.mutation.SetStorageKey(s)
 	return hfuo
 }
 
-// ClearContent clears the value of the "content" field.
-func (hfuo *HostFileUpdateOne) ClearContent() *HostFileUpdateOne {
-	hfuo.mutation.ClearContent()
+// SetNillableStorageKey sets the "storage_key" field if the given value is not nil.
+func (hfuo *HostFileUpdateOne) SetNillableStorageKey(s *string) *HostFileUpdateOne {
+	if s != nil {
+		hfuo.SetStorageKey(*s)
+	}
 	return hfuo
 }
 
@@ -748,9 +748,7 @@ func (hfuo *HostFileUpdateOne) Select(field string, fields ...string) *HostFileU
 
 // Save executes the query and returns the updated HostFile entity.
 func (hfuo *HostFileUpdateOne) Save(ctx context.Context) (*HostFile, error) {
-	if err := hfuo.defaults(); err != nil {
-		return nil, err
-	}
+	hfuo.defaults()
 	return withHooks(ctx, hfuo.sqlSave, hfuo.mutation, hfuo.hooks)
 }
 
@@ -777,15 +775,11 @@ func (hfuo *HostFileUpdateOne) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (hfuo *HostFileUpdateOne) defaults() error {
+func (hfuo *HostFileUpdateOne) defaults() {
 	if _, ok := hfuo.mutation.LastModifiedAt(); !ok {
-		if hostfile.UpdateDefaultLastModifiedAt == nil {
-			return fmt.Errorf("ent: uninitialized hostfile.UpdateDefaultLastModifiedAt (forgotten import ent/runtime?)")
-		}
 		v := hostfile.UpdateDefaultLastModifiedAt()
 		hfuo.mutation.SetLastModifiedAt(v)
 	}
-	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -803,6 +797,11 @@ func (hfuo *HostFileUpdateOne) check() error {
 	if v, ok := hfuo.mutation.Hash(); ok {
 		if err := hostfile.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "HostFile.hash": %w`, err)}
+		}
+	}
+	if v, ok := hfuo.mutation.StorageKey(); ok {
+		if err := hostfile.StorageKeyValidator(v); err != nil {
+			return &ValidationError{Name: "storage_key", err: fmt.Errorf(`ent: validator failed for field "HostFile.storage_key": %w`, err)}
 		}
 	}
 	if v, ok := hfuo.mutation.PreviewType(); ok {
@@ -881,11 +880,8 @@ func (hfuo *HostFileUpdateOne) sqlSave(ctx context.Context) (_node *HostFile, er
 	if hfuo.mutation.HashCleared() {
 		_spec.ClearField(hostfile.FieldHash, field.TypeString)
 	}
-	if value, ok := hfuo.mutation.Content(); ok {
-		_spec.SetField(hostfile.FieldContent, field.TypeBytes, value)
-	}
-	if hfuo.mutation.ContentCleared() {
-		_spec.ClearField(hostfile.FieldContent, field.TypeBytes)
+	if value, ok := hfuo.mutation.StorageKey(); ok {
+		_spec.SetField(hostfile.FieldStorageKey, field.TypeString, value)
 	}
 	if value, ok := hfuo.mutation.PreviewType(); ok {
 		_spec.SetField(hostfile.FieldPreviewType, field.TypeEnum, value)

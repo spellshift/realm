@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -17,11 +19,14 @@ import (
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/c2/c2test"
 	"realm.pub/tavern/internal/ent"
+	"realm.pub/tavern/internal/filestorage"
+	"realm.pub/tavern/internal/filestorage/mem"
 )
 
 func TestFetchAsset(t *testing.T) {
 	// Setup Dependencies
-	client, graph, close, mintJWT := c2test.New(t)
+	store := mem.New()
+	client, graph, close, mintJWT := c2test.NewWithFileStorage(t, store)
 	defer close()
 	ctx := context.Background()
 
@@ -74,15 +79,27 @@ func TestFetchAsset(t *testing.T) {
 	testHandler := func(t *testing.T, tc testCase) {
 		// Create Asset
 		var a *ent.Asset
+		var expectedData []byte
 		if tc.fileSize > 0 {
 			// Generate Random Content
 			data := make([]byte, tc.fileSize)
 			_, err := rand.Read(data)
 			require.NoError(t, err)
+			expectedData = data
+
+			key := filestorage.NewKey(filestorage.PrefixAssets)
+			writer, err := store.NewWriter(ctx, key)
+			require.NoError(t, err)
+			_, err = writer.Write(data)
+			require.NoError(t, err)
+			require.NoError(t, writer.Close())
+			digest := sha1.Sum(data)
 
 			a = graph.Asset.Create().
 				SetName(tc.fileName).
-				SetContent(data).
+				SetStorageKey(key).
+				SetSize(len(data)).
+				SetHash(hex.EncodeToString(digest[:])).
 				SaveX(ctx)
 		}
 
@@ -133,7 +150,7 @@ func TestFetchAsset(t *testing.T) {
 
 		// Assert Content
 		if a != nil {
-			assert.Equal(t, a.Content, buf.Bytes())
+			assert.Equal(t, expectedData, buf.Bytes())
 
 			// Assert Headers
 			metadata, err := stream.Header()
@@ -151,4 +168,51 @@ func TestFetchAsset(t *testing.T) {
 			testHandler(t, tc)
 		})
 	}
+
+	t.Run("PendingAssetNotFound", func(t *testing.T) {
+		pending := graph.Asset.Create().
+			SetName("pending_asset").
+			SetStatus("IN_PROGRESS").
+			SaveX(ctx)
+		stream, err := client.FetchAsset(ctx, &c2pb.FetchAssetRequest{
+			Name: pending.Name,
+			Context: &c2pb.FetchAssetRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{Jwt: token},
+			},
+		})
+		require.NoError(t, err)
+		_, err = stream.Recv()
+		require.Equal(t, codes.NotFound, status.Code(err))
+	})
+
+	t.Run("MissingStorageObjectNotFound", func(t *testing.T) {
+		missing := graph.Asset.Create().
+			SetName("missing_blob_asset").
+			SetSize(16).
+			SaveX(ctx)
+		stream, err := client.FetchAsset(ctx, &c2pb.FetchAssetRequest{
+			Name: missing.Name,
+			Context: &c2pb.FetchAssetRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{Jwt: token},
+			},
+		})
+		require.NoError(t, err)
+		_, err = stream.Recv()
+		require.Equal(t, codes.NotFound, status.Code(err))
+	})
+
+	t.Run("NilFileStorageInternalError", func(t *testing.T) {
+		nilClient, nilGraph, closeNil, mintNilJWT := c2test.NewWithFileStorage(t, nil)
+		defer closeNil()
+		nilToken := mintNilJWT(c2test.NewRandomBeacon(ctx, nilGraph).ID)
+		stream, err := nilClient.FetchAsset(ctx, &c2pb.FetchAssetRequest{
+			Name: "anything",
+			Context: &c2pb.FetchAssetRequest_TaskContext{
+				TaskContext: &c2pb.TaskContext{Jwt: nilToken},
+			},
+		})
+		require.NoError(t, err)
+		_, err = stream.Recv()
+		require.Equal(t, codes.Internal, status.Code(err))
+	})
 }

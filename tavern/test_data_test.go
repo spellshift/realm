@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"image/png"
+	"io"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,7 +22,8 @@ func TestCreateTestData(t *testing.T) {
 	graph := enttest.OpenTempDB(t)
 	defer graph.Close()
 
-	createTestData(ctx, graph)
+	fileStore := mem.New()
+	createTestData(ctx, graph, fileStore)
 	assert.True(t, graph.Beacon.Query().ExistX(ctx))
 
 	// Ensure ParamDefs hasn't changed
@@ -61,9 +64,14 @@ func TestCreateTestData(t *testing.T) {
 		require.Len(t, screenshots, 55)
 		contentSizes := make(map[uint64]struct{})
 		for _, screenshot := range screenshots {
-			_, err := png.DecodeConfig(bytes.NewReader(screenshot.Content))
+			rc, err := fileStore.NewReader(ctx, screenshot.StorageKey)
 			require.NoError(t, err)
-			require.Equal(t, uint64(len(screenshot.Content)), screenshot.Size)
+			content, err := io.ReadAll(rc)
+			require.NoError(t, err)
+			require.NoError(t, rc.Close())
+			_, err = png.DecodeConfig(bytes.NewReader(content))
+			require.NoError(t, err)
+			require.Equal(t, uint64(len(content)), screenshot.Size)
 			contentSizes[screenshot.Size] = struct{}{}
 		}
 		require.Greater(t, len(contentSizes), 1, "test images should exercise sorting by size")

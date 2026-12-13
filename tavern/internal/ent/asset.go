@@ -28,10 +28,10 @@ type Asset struct {
 	Name string `json:"name,omitempty"`
 	// The size of the asset in bytes
 	Size int `json:"size,omitempty"`
-	// A SHA1 digest of the content field
+	// A SHA1 digest of the asset content
 	Hash string `json:"hash,omitempty"`
-	// The content of the asset
-	Content []byte `json:"content,omitempty"`
+	// Unique object key pointing to the asset content in external file storage.
+	StorageKey string `json:"storage_key,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the AssetQuery when eager-loading is set.
 	Edges         AssetEdges `json:"edges"`
@@ -91,11 +91,9 @@ func (*Asset) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case asset.FieldContent:
-			values[i] = new([]byte)
 		case asset.FieldID, asset.FieldSize:
 			values[i] = new(sql.NullInt64)
-		case asset.FieldStatus, asset.FieldName, asset.FieldHash:
+		case asset.FieldStatus, asset.FieldName, asset.FieldHash, asset.FieldStorageKey:
 			values[i] = new(sql.NullString)
 		case asset.FieldCreatedAt, asset.FieldLastModifiedAt:
 			values[i] = new(sql.NullTime)
@@ -158,11 +156,11 @@ func (a *Asset) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				a.Hash = value.String
 			}
-		case asset.FieldContent:
-			if value, ok := values[i].(*[]byte); !ok {
-				return fmt.Errorf("unexpected type %T for field content", values[i])
-			} else if value != nil {
-				a.Content = *value
+		case asset.FieldStorageKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field storage_key", values[i])
+			} else if value.Valid {
+				a.StorageKey = value.String
 			}
 		case asset.ForeignKeys[0]:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -240,8 +238,8 @@ func (a *Asset) String() string {
 	builder.WriteString("hash=")
 	builder.WriteString(a.Hash)
 	builder.WriteString(", ")
-	builder.WriteString("content=")
-	builder.WriteString(fmt.Sprintf("%v", a.Content))
+	builder.WriteString("storage_key=")
+	builder.WriteString(a.StorageKey)
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -1,8 +1,10 @@
 package builder
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -19,6 +21,7 @@ import (
 	"realm.pub/tavern/internal/ent/asset"
 	entbuilder "realm.pub/tavern/internal/ent/builder"
 	"realm.pub/tavern/internal/ent/buildtask"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/logging"
 	"realm.pub/tavern/internal/namegen"
 )
@@ -41,20 +44,33 @@ func sanitizeBuilderHostname(raw string) string {
 	return strings.TrimSpace(hostname[:n])
 }
 
+// Option configures a Builder gRPC server.
+type Option func(*Server)
+
+// WithFileStorage configures the external file store used for build artifacts and input bundles.
+func WithFileStorage(store filestorage.Store) Option {
+	return func(s *Server) { s.fileStore = store }
+}
+
 // Server implements the Builder gRPC service.
 type Server struct {
 	graph        *ent.Client
 	serverPubkey string
+	fileStore    filestorage.Store
 	builderpb.UnimplementedBuilderServer
 }
 
 // New creates a new Builder gRPC server.
 // serverPubkey is the base64-encoded X25519 server public key embedded into agent builds.
-func New(graph *ent.Client, serverPubkey string) *Server {
-	return &Server{
+func New(graph *ent.Client, serverPubkey string, opts ...Option) *Server {
+	srv := &Server{
 		graph:        graph,
 		serverPubkey: serverPubkey,
 	}
+	for _, opt := range opts {
+		opt(srv)
+	}
+	return srv
 }
 
 // ClaimBuildTasks returns unclaimed build tasks assigned to the authenticated builder and marks them as claimed.
@@ -340,16 +356,27 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 	if !ok {
 		return status.Error(codes.Unauthenticated, "builder not authenticated")
 	}
+	if s.fileStore == nil {
+		return status.Error(codes.Internal, "file storage is not configured")
+	}
 
 	var (
 		taskID       int64
 		artifactName string
-		buf          bytes.Buffer
 		// bt is loaded once below, from the first stream message, to validate
 		// task ownership. It's reused after the loop for target_os/target_format
 		// and the saved profile instead of querying the build task a second time.
-		bt *ent.BuildTask
+		bt         *ent.BuildTask
+		newKey     string
+		writer     filestorage.WriteCloser
+		hasher     = sha1.New()
+		totalBytes int64
 	)
+	defer func() {
+		if writer != nil {
+			_ = writer.Abort()
+		}
+	}()
 
 	for {
 		req, err := stream.Recv()
@@ -360,7 +387,7 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 			return status.Errorf(codes.Internal, "failed to receive artifact chunk: %v", err)
 		}
 
-		// First message: validate task ownership.
+		// First message: validate task ownership and open file storage writer.
 		if taskID == 0 {
 			taskID = req.TaskId
 			if taskID == 0 {
@@ -383,39 +410,79 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 			if btBuilder.ID != b.ID {
 				return status.Errorf(codes.PermissionDenied, "build task %d is not assigned to this builder", taskID)
 			}
+			if bt.ProfileAtCreation == nil {
+				return status.Error(codes.FailedPrecondition, "build task has no saved profile")
+			}
+			if !bt.FinishedAt.IsZero() && (bt.ExitCode == nil || *bt.ExitCode != 0) {
+				return status.Error(codes.FailedPrecondition, "cannot upload artifact for failed build")
+			}
+
+			newKey = filestorage.NewKey(filestorage.PrefixAssets)
+			writer, err = s.fileStore.NewWriter(ctx, newKey)
+			if err != nil {
+				return status.Errorf(codes.Internal, "open build artifact storage: %v", err)
+			}
 		}
 
-		buf.Write(req.Chunk)
+		if len(req.Chunk) > 0 {
+			if _, err := writer.Write(req.Chunk); err != nil {
+				return status.Errorf(codes.Internal, "write build artifact chunk: %v", err)
+			}
+			_, _ = hasher.Write(req.Chunk)
+			totalBytes += int64(len(req.Chunk))
+		}
 	}
 
 	if taskID == 0 {
 		return status.Error(codes.InvalidArgument, "no messages received")
 	}
 
-	if buf.Len() == 0 {
+	if totalBytes == 0 {
 		return status.Error(codes.InvalidArgument, "empty artifact")
+	}
+
+	if err := writer.Close(); err != nil {
+		return status.Errorf(codes.Internal, "finalize build artifact storage: %v", err)
+	}
+	uploadedHash := hex.EncodeToString(hasher.Sum(nil))
+	uploadedSize := int(totalBytes)
+
+	cleanupNewKey := func() {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if delErr := s.fileStore.Delete(cleanupCtx, newKey); delErr != nil {
+			serverLog.WarnContext(ctx, "failed to clean up unreferenced build artifact object",
+				"task_id", taskID, "storage_key", newKey, "error", delErr)
+		}
 	}
 
 	tx, err := s.graph.Tx(ctx)
 	if err != nil {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "begin artifact transaction: %v", err)
 	}
 	defer tx.Rollback()
 	bt, err = tx.Client().BuildTask.Get(ctx, bt.ID)
 	if err != nil {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "load build task: %v", err)
 	}
 	artifact, err := bt.QueryArtifact().Only(ctx)
 	if err == nil && artifact.Status == asset.StatusFINISHED {
-		return sendFinishedArtifact(stream, artifact, buf.Bytes())
+		_ = tx.Rollback()
+		cleanupNewKey()
+		return sendFinishedArtifact(stream, artifact, uploadedHash, uploadedSize)
 	}
 	if err != nil && !ent.IsNotFound(err) {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "load build artifact: %v", err)
 	}
 	if bt.ProfileAtCreation == nil {
+		cleanupNewKey()
 		return status.Error(codes.FailedPrecondition, "build task has no saved profile")
 	}
 	if !bt.FinishedAt.IsZero() && (bt.ExitCode == nil || *bt.ExitCode != 0) {
+		cleanupNewKey()
 		return status.Error(codes.FailedPrecondition, "cannot upload artifact for failed build")
 	}
 	if err == nil {
@@ -423,15 +490,22 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 		// finished this asset after it was read above.
 		updated, updateErr := tx.Client().Asset.Update().
 			Where(asset.ID(artifact.ID), asset.StatusNEQ(asset.StatusFINISHED)).
-			SetContent(buf.Bytes()).SetStatus(asset.StatusFINISHED).Save(ctx)
+			SetStorageKey(newKey).
+			SetHash(uploadedHash).
+			SetSize(uploadedSize).
+			SetStatus(asset.StatusFINISHED).
+			Save(ctx)
 		if updateErr != nil {
+			cleanupNewKey()
 			return status.Errorf(codes.Internal, "save build artifact: %v", updateErr)
 		}
 		if updated == 0 {
 			if err := tx.Rollback(); err != nil {
+				cleanupNewKey()
 				return status.Errorf(codes.Internal, "rollback artifact transaction: %v", err)
 			}
-			return s.replyWithFinishedArtifact(ctx, stream, bt.ID, buf.Bytes())
+			cleanupNewKey()
+			return s.replyWithFinishedArtifact(ctx, stream, bt.ID, uploadedHash, uploadedSize)
 		}
 		artifact, err = tx.Client().Asset.Get(ctx, artifact.ID)
 	} else if ent.IsNotFound(err) {
@@ -439,27 +513,38 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 		osName := strings.ToLower(strings.TrimPrefix(bt.TargetOs.String(), "PLATFORM_"))
 		formatName := strings.ToLower(strings.TrimPrefix(bt.TargetFormat.String(), "TARGET_FORMAT_"))
 		assetName := fmt.Sprintf("build/%s/%s/imix-%s-%d", osName, formatName, profileName, bt.ID)
-		artifact, err = tx.Client().Asset.Create().SetName(assetName).SetContent(buf.Bytes()).Save(ctx)
+		artifact, err = tx.Client().Asset.Create().
+			SetName(assetName).
+			SetStorageKey(newKey).
+			SetHash(uploadedHash).
+			SetSize(uploadedSize).
+			SetStatus(asset.StatusFINISHED).
+			Save(ctx)
 		if err == nil {
 			_, err = tx.Client().BuildTask.UpdateOneID(bt.ID).SetArtifact(artifact).Save(ctx)
 		}
 		if err != nil {
 			if !ent.IsConstraintError(err) {
+				cleanupNewKey()
 				return status.Errorf(codes.Internal, "save build artifact: %v", err)
 			}
 			// Legacy tasks have no placeholder. Concurrent uploads race to
 			// create the same deterministic asset name; read the winner after
 			// rolling back this transaction.
 			if rollbackErr := tx.Rollback(); rollbackErr != nil {
+				cleanupNewKey()
 				return status.Errorf(codes.Internal, "rollback artifact transaction: %v", rollbackErr)
 			}
-			return s.replyWithFinishedArtifact(ctx, stream, bt.ID, buf.Bytes())
+			cleanupNewKey()
+			return s.replyWithFinishedArtifact(ctx, stream, bt.ID, uploadedHash, uploadedSize)
 		}
 	}
 	if err != nil {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "save build artifact: %v", err)
 	}
 	if err := tx.Commit(); err != nil {
+		cleanupNewKey()
 		return status.Errorf(codes.Internal, "commit build artifact: %v", err)
 	}
 
@@ -467,7 +552,7 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 	auditAttrs = append(auditAttrs,
 		"build_task_id", bt.ID,
 		"builder_id", b.ID,
-		"size", buf.Len(),
+		"size", uploadedSize,
 	)
 	auditAttrs = append(auditAttrs, logging.AssetAttrs(artifact.ID, artifact.Name, artifact.Hash, artifact.Size)...)
 	logging.Audit(ctx, "builder", "build_task.artifact_uploaded", "build artifact uploaded", auditAttrs...)
@@ -477,17 +562,17 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 	})
 }
 
-func sendFinishedArtifact(stream builderpb.Builder_UploadBuildArtifactServer, artifact *ent.Asset, content []byte) error {
+func sendFinishedArtifact(stream builderpb.Builder_UploadBuildArtifactServer, artifact *ent.Asset, uploadedHash string, uploadedSize int) error {
 	if artifact.Status != asset.StatusFINISHED {
 		return status.Error(codes.Aborted, "build artifact upload is still in progress; retry")
 	}
-	if !bytes.Equal(artifact.Content, content) {
+	if artifact.Hash != uploadedHash || artifact.Size != uploadedSize {
 		return status.Error(codes.FailedPrecondition, "build artifact already finished with different content")
 	}
 	return stream.SendAndClose(&builderpb.UploadBuildArtifactResponse{AssetId: int64(artifact.ID)})
 }
 
-func (s *Server) replyWithFinishedArtifact(ctx context.Context, stream builderpb.Builder_UploadBuildArtifactServer, taskID int, content []byte) error {
+func (s *Server) replyWithFinishedArtifact(ctx context.Context, stream builderpb.Builder_UploadBuildArtifactServer, taskID int, uploadedHash string, uploadedSize int) error {
 	bt, err := s.graph.BuildTask.Get(ctx, taskID)
 	if err != nil {
 		return status.Errorf(codes.Internal, "reload build task: %v", err)
@@ -499,7 +584,7 @@ func (s *Server) replyWithFinishedArtifact(ctx context.Context, stream builderpb
 	if err != nil {
 		return status.Errorf(codes.Internal, "reload build artifact: %v", err)
 	}
-	return sendFinishedArtifact(stream, artifact, content)
+	return sendFinishedArtifact(stream, artifact, uploadedHash, uploadedSize)
 }
 
 // ArtifactAssetName generates the unique asset name for a build's artifact.
@@ -556,33 +641,55 @@ func (s *Server) DownloadTome(req *builderpb.DownloadTomeRequest, stream builder
 	if selected == nil {
 		return status.Errorf(codes.InvalidArgument, "tome %d is not part of the saved build profile for task %d", req.TomeId, req.TaskId)
 	}
+	if s.fileStore == nil {
+		return status.Error(codes.Internal, "file storage is not configured")
+	}
+
 	bundle, err := bt.QueryBundle().Only(ctx)
 	if err != nil {
 		return status.Errorf(codes.FailedPrecondition, "load frozen build inputs: %v", err)
 	}
-	data, err := FrozenTome(bundle.Content, selected.TomeID)
+	rc, err := s.fileStore.NewReader(ctx, bundle.StorageKey)
+	if errors.Is(err, filestorage.ErrNotFound) {
+		return status.Errorf(codes.NotFound, "frozen build inputs missing: %v", err)
+	}
+	if err != nil {
+		return status.Errorf(codes.Internal, "open frozen build inputs: %v", err)
+	}
+	defer rc.Close()
+
+	tomeReader, err := OpenFrozenTome(rc, selected.TomeID)
 	if err != nil {
 		return status.Errorf(codes.Internal, "read frozen tome: %v", err)
 	}
 
 	// Stream the data in 1MB chunks.
 	const chunkSize = 1 * 1024 * 1024
-	for i := 0; i < len(data); i += chunkSize {
-		end := i + chunkSize
-		if end > len(data) {
-			end = len(data)
-		}
+	buf := make([]byte, chunkSize)
+	first := true
+	totalSent := 0
+	for {
+		n, readErr := tomeReader.Read(buf)
+		if n > 0 {
+			msg := &builderpb.DownloadTomeResponse{
+				Chunk: buf[:n],
+			}
+			// Include the name on the first message only.
+			if first {
+				msg.Name = selected.Name
+				first = false
+			}
 
-		msg := &builderpb.DownloadTomeResponse{
-			Chunk: data[i:end],
+			if err := stream.Send(msg); err != nil {
+				return status.Errorf(codes.Internal, "failed to send tome chunk: %v", err)
+			}
+			totalSent += n
 		}
-		// Include the name on the first message only.
-		if i == 0 {
-			msg.Name = selected.Name
+		if readErr == io.EOF {
+			break
 		}
-
-		if err := stream.Send(msg); err != nil {
-			return status.Errorf(codes.Internal, "failed to send tome chunk: %v", err)
+		if readErr != nil {
+			return status.Errorf(codes.Internal, "failed to read frozen tome: %v", readErr)
 		}
 	}
 
@@ -590,7 +697,7 @@ func (s *Server) DownloadTome(req *builderpb.DownloadTomeRequest, stream builder
 		"task_id", req.TaskId,
 		"tome_id", req.TomeId,
 		"builder_id", b.ID,
-		"size", len(data),
+		"size", totalSent,
 	)
 
 	return nil

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"io"
 	mrand "math/rand"
 	"net"
+	"realm.pub/tavern/internal/filestorage"
 	"time"
 
 	"realm.pub/tavern/internal/builder/builderpb"
@@ -25,7 +27,7 @@ import (
 )
 
 // createTestData populates the DB with some test data :)
-func createTestData(ctx context.Context, client *ent.Client) {
+func createTestData(ctx context.Context, client *ent.Client, fileStore filestorage.Store) {
 	startupLog.WarnContext(ctx, "test data is enabled")
 
 	client.User.Create().
@@ -201,10 +203,25 @@ func createTestData(ctx context.Context, client *ent.Client) {
 				}
 				for n := 0; n < count; n++ {
 					capturedAt := timeAgo(time.Duration(n+1) * 8 * time.Minute)
+					imageContent := screenshotImages[n%len(screenshotImages)]
+					storageKey := filestorage.NewKey(filestorage.PrefixScreenshots)
+					writer, err := fileStore.NewWriter(ctx, storageKey)
+					if err != nil {
+						panic(err)
+					}
+					if _, err = writer.Write(imageContent); err != nil {
+						writer.Abort()
+						panic(err)
+					}
+					if err = writer.Close(); err != nil {
+						panic(err)
+					}
 					client.Screenshot.Create().
 						SetHost(testHost).
 						SetName(fmt.Sprintf("desktop_capture_%02d.png", n+1)).
-						SetContent(screenshotImages[n%len(screenshotImages)]).
+						SetStorageKey(storageKey).
+						SetSize(uint64(len(imageContent))).
+						SetHash(fmt.Sprintf("%x", sha1.Sum(imageContent))).
 						SetCreatedAt(capturedAt).
 						SetLastModifiedAt(capturedAt).
 						SaveX(ctx)

@@ -2,9 +2,10 @@ package graphql_test
 
 import (
 	"archive/tar"
-	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"io"
 	"testing"
 	"time"
@@ -16,6 +17,8 @@ import (
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/graphql"
 	tavernhttp "realm.pub/tavern/internal/http"
 	"realm.pub/tavern/tomes"
@@ -28,12 +31,13 @@ func TestCreateQuest(t *testing.T) {
 	graph := enttest.OpenTempDB(t)
 	defer graph.Close()
 
+	store := mem.New()
 	// Initialize Git Importer
-	git := tomes.NewGitImporter(graph)
+	git := tomes.NewGitImporter(graph, store)
 
 	srv := tavernhttp.NewServer(
 		tavernhttp.RouteMap{
-			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git)),
+			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithFileStorage(store))),
 		},
 		tavernhttp.WithAuthenticationBypass(graph),
 	)
@@ -61,15 +65,28 @@ func TestCreateQuest(t *testing.T) {
 		SetEldritch(`print("Hello World!")`).
 		SaveX(ctx)
 
+	assetContents := [][]byte{
+		[]byte("supersecretfile"),
+		[]byte("expect_this"),
+	}
+	storeAsset := func(name string, content []byte) *ent.Asset {
+		key := filestorage.NewKey(filestorage.PrefixAssets)
+		writer, err := store.NewWriter(ctx, key)
+		require.NoError(t, err)
+		_, err = writer.Write(content)
+		require.NoError(t, err)
+		require.NoError(t, writer.Close())
+		digest := sha1.Sum(content)
+		return graph.Asset.Create().
+			SetName(name).
+			SetStorageKey(key).
+			SetSize(len(content)).
+			SetHash(hex.EncodeToString(digest[:])).
+			SaveX(ctx)
+	}
 	testAssets := []*ent.Asset{
-		graph.Asset.Create().
-			SetName("TestAsset1").
-			SetContent([]byte("supersecretfile")).
-			SaveX(ctx),
-		graph.Asset.Create().
-			SetName("TestAsset2").
-			SetContent([]byte("expect_this")).
-			SaveX(ctx),
+		storeAsset("TestAsset1", assetContents[0]),
+		storeAsset("TestAsset2", assetContents[1]),
 	}
 	testTomeWithAssets := graph.Tome.Create().
 		SetName("Test Tome With Assets").
@@ -139,7 +156,10 @@ func TestCreateQuest(t *testing.T) {
 
 			// Ensure bundle was created properly
 			bundle := quest.QueryBundle().OnlyX(ctx)
-			gr, err := gzip.NewReader(bytes.NewReader(bundle.Content))
+			rc, err := store.NewReader(ctx, bundle.StorageKey)
+			require.NoError(t, err)
+			defer rc.Close()
+			gr, err := gzip.NewReader(rc)
 			require.NoError(t, err)
 			tarReader := tar.NewReader(gr)
 
@@ -150,7 +170,7 @@ func TestCreateQuest(t *testing.T) {
 				assert.Equal(t, testAsset.Name, hdr.Name)
 				assetContent, err := io.ReadAll(tarReader)
 				require.NoError(t, err, "failed to read asset %q (index=%d)", testAsset.Name, i)
-				assert.Equal(t, string(testAsset.Content), string(assetContent))
+				assert.Equal(t, string(assetContents[i]), string(assetContent))
 			}
 			_, readerErr := tarReader.Next()
 			assert.ErrorIs(t, readerErr, io.EOF) // Ensure these are the only assets present

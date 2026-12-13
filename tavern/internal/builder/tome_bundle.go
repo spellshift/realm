@@ -6,19 +6,24 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"io"
 
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/asset"
+	"realm.pub/tavern/internal/filestorage"
 )
 
 // PackageTomeEntity packages an already loaded tome's eldritch script and assets
 // into a tar.gz archive. Asset names are preserved as-is (including directory
 // structure like "example/linux/test-file"). The eldritch script is stored as
 // "main.eldritch" in the archive root.
-func PackageTomeEntity(ctx context.Context, t *ent.Tome) ([]byte, error) {
+func PackageTomeEntity(ctx context.Context, t *ent.Tome, store filestorage.Store) ([]byte, error) {
 	assets, err := t.QueryAssets().Order(ent.Asc(asset.FieldID)).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query assets for tome %d: %w", t.ID, err)
+	}
+	if len(assets) > 0 && store == nil {
+		return nil, fmt.Errorf("file storage is not configured")
 	}
 
 	buf := &bytes.Buffer{}
@@ -42,16 +47,26 @@ func PackageTomeEntity(ctx context.Context, t *ent.Tome) ([]byte, error) {
 
 	// Add each asset, preserving its server-side name.
 	for _, a := range assets {
+		rc, err := store.NewReader(ctx, a.StorageKey)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open asset %q for tome %d: %w", a.Name, t.ID, err)
+		}
 		hdr := &tar.Header{
 			Name: a.Name,
 			Mode: 0644,
-			Size: int64(len(a.Content)),
+			Size: int64(a.Size),
 		}
 		if err := tw.WriteHeader(hdr); err != nil {
+			_ = rc.Close()
 			return nil, fmt.Errorf("failed to write asset header %q for tome %d: %w", a.Name, t.ID, err)
 		}
-		if _, err := tw.Write(a.Content); err != nil {
+		written, err := io.Copy(tw, rc)
+		_ = rc.Close()
+		if err != nil {
 			return nil, fmt.Errorf("failed to write asset content %q for tome %d: %w", a.Name, t.ID, err)
+		}
+		if written != int64(a.Size) {
+			return nil, fmt.Errorf("asset %q for tome %d truncated in storage: read %d bytes, expected %d", a.Name, t.ID, written, a.Size)
 		}
 	}
 
