@@ -241,7 +241,7 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	}
 	var thumbnail []byte
 	if isScreenshot && totalBytes > 0 {
-		thumbnail, _ = generateScreenshotThumbnailFromStore(ctx, srv.fileStore, storageKey)
+		thumbnail, _ = generateScreenshotThumbnail(ctx, srv.fileStore, storageKey)
 	}
 	persist := func() error {
 		tx, err := srv.graph.Tx(ctx)

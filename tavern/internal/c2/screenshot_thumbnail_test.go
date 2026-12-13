@@ -2,6 +2,7 @@ package c2
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"hash/crc32"
 	"image"
@@ -12,7 +13,20 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"realm.pub/tavern/internal/filestorage/mem"
 )
+
+func generateThumbnailFromBytes(t *testing.T, content []byte) ([]byte, error) {
+	t.Helper()
+	ctx := context.Background()
+	store := mem.New()
+	w, err := store.NewWriter(ctx, "screenshots/test")
+	require.NoError(t, err)
+	_, err = w.Write(content)
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	return generateScreenshotThumbnail(ctx, store, "screenshots/test")
+}
 
 // newTestPNG builds a valid, solid-color PNG of the given dimensions.
 func newTestPNG(t *testing.T, width, height int) []byte {
@@ -63,7 +77,7 @@ func TestGenerateScreenshotThumbnail(t *testing.T) {
 	t.Run("DownscalesLargeImage", func(t *testing.T) {
 		content := newTestPNG(t, 1920, 1080)
 
-		thumbBytes, err := generateScreenshotThumbnail(content)
+		thumbBytes, err := generateThumbnailFromBytes(t, content)
 		require.NoError(t, err)
 
 		thumb, _, err := image.Decode(bytes.NewReader(thumbBytes))
@@ -81,7 +95,7 @@ func TestGenerateScreenshotThumbnail(t *testing.T) {
 	t.Run("DoesNotUpscaleSmallImage", func(t *testing.T) {
 		content := newTestPNG(t, 50, 30)
 
-		thumbBytes, err := generateScreenshotThumbnail(content)
+		thumbBytes, err := generateThumbnailFromBytes(t, content)
 		require.NoError(t, err)
 
 		thumb, _, err := image.Decode(bytes.NewReader(thumbBytes))
@@ -93,7 +107,7 @@ func TestGenerateScreenshotThumbnail(t *testing.T) {
 	})
 
 	t.Run("InvalidContent", func(t *testing.T) {
-		_, err := generateScreenshotThumbnail([]byte("not an image"))
+		_, err := generateThumbnailFromBytes(t, []byte("not an image"))
 		assert.Error(t, err)
 	})
 
@@ -102,7 +116,7 @@ func TestGenerateScreenshotThumbnail(t *testing.T) {
 		// maxDecodeDimension and must be rejected without attempting a full decode.
 		header := newTestPNGHeader(t, maxDecodeDimension+1, 10)
 
-		_, err := generateScreenshotThumbnail(header)
+		_, err := generateThumbnailFromBytes(t, header)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "exceed limit")
 	})
@@ -114,7 +128,7 @@ func TestGenerateScreenshotThumbnail(t *testing.T) {
 		header := newTestPNGHeader(t, dim, dim)
 		require.Greater(t, int64(dim)*int64(dim), int64(maxDecodePixels))
 
-		_, err := generateScreenshotThumbnail(header)
+		_, err := generateThumbnailFromBytes(t, header)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "too many pixels")
 	})
@@ -125,7 +139,7 @@ func TestGenerateScreenshotThumbnail(t *testing.T) {
 		// check, proving the cap isn't rejecting valid images.
 		header := newTestPNGHeader(t, 100, 100)
 
-		_, err := generateScreenshotThumbnail(header)
+		_, err := generateThumbnailFromBytes(t, header)
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), "exceed limit")
 		assert.NotContains(t, err.Error(), "too many pixels")

@@ -2,9 +2,7 @@ package cdn
 
 import (
 	"errors"
-	"io"
 	"net/http"
-	"realm.pub/tavern/internal/filestorage"
 	"strconv"
 	"strings"
 
@@ -12,6 +10,7 @@ import (
 	"realm.pub/tavern/internal/ent/host"
 	"realm.pub/tavern/internal/ent/screenshot"
 	appErrors "realm.pub/tavern/internal/errors"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/logging"
 )
 
@@ -66,9 +65,12 @@ func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, store filestorage.
 			return err
 		}
 
-		var rc io.ReadCloser
-		if len(item.Thumbnail) == 0 {
-			rc, err = store.NewReader(ctx, item.StorageKey)
+		if len(item.Thumbnail) > 0 {
+			w.Header().Set(HeaderEtag, item.Hash)
+			w.Header().Set("Content-Type", "image/png")
+			serveChunkedContent(w, item.Thumbnail, item.CreatedAt)
+		} else {
+			rc, err := store.NewReader(ctx, item.StorageKey)
 			if errors.Is(err, filestorage.ErrNotFound) {
 				return ErrFileNotFound
 			}
@@ -76,12 +78,9 @@ func NewScreenshotThumbnailDownloadHandler(graph *ent.Client, store filestorage.
 				return err
 			}
 			defer rc.Close()
-		}
-		w.Header().Set(HeaderEtag, item.Hash)
-		w.Header().Set("Content-Type", "image/png")
-		if len(item.Thumbnail) > 0 {
-			serveChunkedContent(w, item.Thumbnail, item.CreatedAt)
-		} else {
+
+			w.Header().Set(HeaderEtag, item.Hash)
+			w.Header().Set("Content-Type", "image/png")
 			completed, err := serveChunkedReader(w, rc, item.CreatedAt)
 			if err != nil {
 				return err
