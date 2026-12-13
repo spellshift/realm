@@ -527,8 +527,8 @@ resource "google_cloud_run_service" "tavern" {
           value = local.resource_prefix
         }
         env {
-          name = "FILE_STORAGE_URI"
-          value = "gs://${google_storage_bucket.tavern_files.name}"
+          name  = "FILE_STORAGE_URI"
+          value = "gs://${google_storage_bucket.tavern_files.name}/tavern-files"
         }
         env {
           name = "MYSQL_NET"
