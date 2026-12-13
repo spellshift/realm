@@ -47,6 +47,7 @@ func TestDownloadStorageUnavailable(t *testing.T) {
 			tc.missingHandler.ServeHTTP(missingResponse, httptest.NewRequest(http.MethodGet, tc.path, nil))
 			require.Equal(t, http.StatusNotFound, missingResponse.Code)
 			require.Empty(t, missingResponse.Header().Get(cdn.HeaderEtag))
+			require.Empty(t, missingResponse.Header().Get("Content-Disposition"))
 			require.NotEqual(t, "application/zip", missingResponse.Header().Get("Content-Type"))
 			require.NotEqual(t, "application/octet-stream", missingResponse.Header().Get("Content-Type"))
 			require.NotContains(t, missingResponse.Body.String(), "missing-hash")
