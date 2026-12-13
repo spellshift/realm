@@ -156,9 +156,6 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		if err != nil {
 			return status.Errorf(codes.Internal, "failed to receive report_file request: %v", err)
 		}
-		if kind == c2pb.ReportFileKind_REPORT_FILE_KIND_UNSPECIFIED {
-			kind = req.GetKind()
-		}
 		if req.Chunk != nil {
 			if err := write(req.Chunk.Chunk); err != nil {
 				return status.Errorf(codes.Internal, "failed to write file: %v", err)
@@ -168,9 +165,6 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	if err := writer.Close(); err != nil {
 		return status.Errorf(codes.Internal, "failed to finish file: %v", err)
 	}
-	// kind may have arrived on a later message; re-evaluate now that streaming is done
-	// so a screenshot reported late still becomes a Screenshot (with thumbnail) below.
-	isScreenshot = kind == c2pb.ReportFileKind_REPORT_FILE_KIND_SCREENSHOT
 	cleanup := func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
