@@ -44,11 +44,12 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 			return ErrInvalidFileName
 		}
 
-		// 2. Extract and validate chunk metadata
-		chunkIndex, totalChunks, err := parseChunkMetadata(req.PostFormValue("chunkIndex"), req.PostFormValue("totalChunks"))
-		if err != nil {
-			return err
-		}
+		// 2. Extract chunk metadata
+		chunkIndexStr := req.PostFormValue("chunkIndex")
+		totalChunksStr := req.PostFormValue("totalChunks")
+
+		chunkIndex, _ := strconv.Atoi(chunkIndexStr)
+		totalChunks, _ := strconv.Atoi(totalChunksStr)
 
 		// 3. Get the Asset content chunk
 		file, _, err := req.FormFile("fileContent")
@@ -71,17 +72,10 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 		hash := md5.Sum([]byte(hashInput))
 		tempFileName := hex.EncodeToString(hash[:])
 		tempFilePath := filepath.Join(os.TempDir(), tempFileName)
-		metaFilePath := tempFilePath + ".meta"
 
-		// If it's the first chunk, ensure we start with a fresh file (in case of a previous failed upload).
-		// For subsequent chunks, verify the chunk index matches the expected sequence in the sidecar file.
+		// If it's the first chunk, ensure we start with a fresh file (in case of a previous failed upload)
 		if chunkIndex == 0 {
 			_ = os.Remove(tempFilePath)
-			_ = os.Remove(metaFilePath)
-		} else {
-			if err := verifyNextChunk(metaFilePath, chunkIndex, totalChunks); err != nil {
-				return err
-			}
 		}
 
 		// Open temp file in append mode
@@ -102,13 +96,8 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 			return fmt.Errorf("failed to close temp file: %w", err)
 		}
 
-		// 5. If this is NOT the last chunk, record the next expected chunk and return early
+		// 5. If this is NOT the last chunk, return early with a success status
 		if chunkIndex < totalChunks-1 {
-			metaContent := fmt.Sprintf("%d %d", chunkIndex+1, totalChunks)
-			if err := os.WriteFile(metaFilePath, []byte(metaContent), 0644); err != nil {
-				uploadLog.ErrorContext(ctx, "failed to write upload chunk metadata", "asset_name", assetName, "chunk_index", chunkIndex, "error", err)
-				return fmt.Errorf("failed to write chunk metadata: %w", err)
-			}
 			uploadLog.DebugContext(ctx, "received asset upload chunk", "asset_name", assetName, "chunk_index", chunkIndex, "total_chunks", totalChunks)
 			w.WriteHeader(http.StatusOK)
 			fmt.Fprintf(w, `{"status":"chunk %d received"}`, chunkIndex)
@@ -117,7 +106,6 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 
 		// 6. On the final chunk, stream the assembled temp file into file storage.
 		defer os.Remove(tempFilePath)
-		defer os.Remove(metaFilePath)
 
 		assembledFile, err := os.Open(tempFilePath)
 		if err != nil {
@@ -224,40 +212,4 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 		fmt.Fprintf(w, `{"data":{"asset":{"id":%d}}}`, savedAsset.ID)
 		return nil
 	})
-}
-
-func parseChunkMetadata(chunkIndexStr, totalChunksStr string) (int, int, error) {
-	if chunkIndexStr == "" && totalChunksStr == "" {
-		return 0, 1, nil
-	}
-	if chunkIndexStr == "" || totalChunksStr == "" {
-		return 0, 0, ErrInvalidChunk
-	}
-	chunkIndex, err := strconv.Atoi(chunkIndexStr)
-	if err != nil {
-		return 0, 0, ErrInvalidChunk
-	}
-	totalChunks, err := strconv.Atoi(totalChunksStr)
-	if err != nil {
-		return 0, 0, ErrInvalidChunk
-	}
-	if chunkIndex < 0 || totalChunks < 1 || chunkIndex >= totalChunks {
-		return 0, 0, ErrInvalidChunk
-	}
-	return chunkIndex, totalChunks, nil
-}
-
-func verifyNextChunk(metaFilePath string, chunkIndex, totalChunks int) error {
-	raw, err := os.ReadFile(metaFilePath)
-	if err != nil {
-		return ErrInvalidChunk
-	}
-	var expectedIndex, expectedTotal int
-	if n, err := fmt.Sscanf(string(raw), "%d %d", &expectedIndex, &expectedTotal); err != nil || n != 2 {
-		return ErrInvalidChunk
-	}
-	if chunkIndex != expectedIndex || totalChunks != expectedTotal {
-		return ErrInvalidChunk
-	}
-	return nil
 }

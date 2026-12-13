@@ -15,7 +15,6 @@ var (
 	ErrInvalidFileID       = errors.NewHTTP("invalid file id provided", http.StatusBadRequest)
 	ErrInvalidFileName     = errors.NewHTTP("invalid file name provided", http.StatusBadRequest)
 	ErrInvalidFileContent  = errors.NewHTTP("invalid file content provided", http.StatusBadRequest)
-	ErrInvalidChunk        = errors.NewHTTP("invalid upload chunk metadata", http.StatusBadRequest)
 	ErrFileTooLarge        = errors.NewHTTP("file exceeds maximum upload size", http.StatusRequestEntityTooLarge)
 	ErrFileNotModified     = errors.NewHTTP("file has not been modified", http.StatusNotModified)
 	ErrFileNotFound        = errors.NewHTTP("file not found", http.StatusNotFound)
