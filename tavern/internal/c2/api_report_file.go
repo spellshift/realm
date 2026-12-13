@@ -5,7 +5,6 @@ import (
 	"crypto/sha1"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -233,30 +232,9 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		}
 		return nil
 	}
-	var persistErr error
-retry:
-	for attempt := 0; attempt < 5; attempt++ {
-		if err := ctx.Err(); err != nil {
-			persistErr = err
-			break
-		}
-		persistErr = persist()
-		if persistErr == nil {
-			break
-		}
-		if !strings.Contains(persistErr.Error(), "database is locked") || attempt == 4 {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			persistErr = ctx.Err()
-			break retry
-		case <-time.After(time.Duration(attempt+1) * 20 * time.Millisecond):
-		}
-	}
-	if persistErr != nil {
+	if err := persist(); err != nil {
 		cleanup()
-		return status.Errorf(codes.Internal, "failed to save reported file: %v", persistErr)
+		return status.Errorf(codes.Internal, "failed to save reported file: %v", err)
 	}
 	savedSize, savedHash := totalBytes, finalHash
 	auditAttrs := []any{

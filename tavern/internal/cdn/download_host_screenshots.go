@@ -53,78 +53,47 @@ func NewHostScreenshotsDownloadHandler(graph *ent.Client, store filestorage.Stor
 		}
 
 		archive := zip.NewWriter(w)
-		started := false
-		skipped := 0
-		setArchiveHeaders := func() {
-			w.Header().Set("Content-Type", "application/zip")
-			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=host-%d-screenshots.zip", hostID))
-		}
-		handleArchiveError := func(err error) error {
-			if !started {
-				return err
-			}
-			downloadLog.ErrorContext(ctx, "failed to stream screenshot archive", "host_id", hostID, "error", err)
-			if closeErr := archive.Close(); closeErr != nil {
-				downloadLog.ErrorContext(ctx, "failed to close screenshot archive after error", "host_id", hostID, "error", closeErr)
-			}
-			return nil
-		}
-		// closeArchiveErr handles the terminal archive.Close() error without double-closing.
-		closeArchiveErr := func(err error) error {
-			if !started {
-				return err
-			}
-			downloadLog.ErrorContext(ctx, "failed to close screenshot archive", "host_id", hostID, "error", err)
-			return nil
-		}
-		for _, id := range ids {
+		for i, id := range ids {
 			item, err := graph.Screenshot.Get(ctx, id)
 			if err != nil {
-				return handleArchiveError(err)
+				downloadLog.ErrorContext(ctx, "failed to load screenshot for archive", "host_id", hostID, "screenshot_id", id, "error", err)
+				return err
+			}
+			rc, err := store.NewReader(ctx, item.StorageKey)
+			if errors.Is(err, filestorage.ErrNotFound) {
+				return ErrFileNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if i == 0 {
+				w.Header().Set("Content-Type", "application/zip")
+				w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=host-%d-screenshots.zip", hostID))
 			}
 			name := path.Base(strings.ReplaceAll(item.Name, "\\", "/"))
 			if name == "." || name == "/" || name == "" {
 				name = "screenshot.png"
 			}
-			rc, err := store.NewReader(ctx, item.StorageKey)
-			if errors.Is(err, filestorage.ErrNotFound) {
-				downloadLog.WarnContext(ctx, "screenshot object missing from storage, skipping",
-					"host_id", hostID,
-					"screenshot_id", id,
-					"storage_key", item.StorageKey,
-				)
-				skipped++
-				continue
-			}
-			if err != nil {
-				return handleArchiveError(err)
-			}
-			if !started {
-				setArchiveHeaders()
-			}
-			started = true
 			entry, err := archive.Create(fmt.Sprintf("%d-%s", id, name))
 			if err != nil {
 				_ = rc.Close()
-				return handleArchiveError(err)
+				return err
 			}
 			_, copyErr := io.Copy(entry, rc)
 			closeErr := rc.Close()
 			if copyErr != nil {
-				return handleArchiveError(copyErr)
+				return copyErr
 			}
 			if closeErr != nil {
-				return handleArchiveError(closeErr)
+				return closeErr
 			}
 		}
-		if !started && skipped > 0 {
-			return ErrFileNotFound
-		}
-		if !started {
-			setArchiveHeaders()
+		if len(ids) == 0 {
+			w.Header().Set("Content-Type", "application/zip")
+			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=host-%d-screenshots.zip", hostID))
 		}
 		if err := archive.Close(); err != nil {
-			return closeArchiveErr(err)
+			return err
 		}
 
 		logging.Audit(ctx, "cdn", "cdn.screenshot_downloaded", "host screenshots archive downloaded from CDN",

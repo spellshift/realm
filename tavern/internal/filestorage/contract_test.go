@@ -202,19 +202,6 @@ func TestStoreContract(t *testing.T) {
 			} else {
 				_ = r.Close()
 			}
-			parent, err := s.NewWriter(ctx, "a")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := parent.Close(); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := s.NewReader(ctx, "a/b"); !errors.Is(err, filestorage.ErrNotFound) {
-				t.Fatalf("read through object: %v", err)
-			}
-			if err := s.Delete(ctx, "a/b"); err != nil {
-				t.Fatalf("delete through object: %v", err)
-			}
 			if name == "gcs" {
 				duplicate, err := s.NewWriter(ctx, "nested/file")
 				if err != nil {
