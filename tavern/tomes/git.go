@@ -254,35 +254,21 @@ func (importer *GitImporter) importFromGitTree(ctx context.Context, repo *git.Re
 			return fmt.Errorf("failed to store tome asset %q: %w", pa.name, err)
 		}
 
-		var assetID int
-		if existing != nil {
-			updated, err := importer.graph.Asset.UpdateOneID(existing.ID).
-				SetStorageKey(newKey).
-				SetSize(len(pa.data)).
-				SetHash(hashHex).
-				SetStatus(asset.StatusFINISHED).
-				Save(ctx)
-			if err != nil {
-				deleteStoredKeys(ctx, importer.store, []string{newKey})
-				return fmt.Errorf("failed to update tome asset %q: %w", pa.name, err)
-			}
-			if existing.StorageKey != "" && existing.StorageKey != newKey {
-				deleteStoredKeys(ctx, importer.store, []string{existing.StorageKey})
-			}
-			assetID = updated.ID
-		} else {
-			created, err := importer.graph.Asset.Create().
-				SetName(pa.name).
-				SetStorageKey(newKey).
-				SetSize(len(pa.data)).
-				SetHash(hashHex).
-				SetStatus(asset.StatusFINISHED).
-				Save(ctx)
-			if err != nil {
-				deleteStoredKeys(ctx, importer.store, []string{newKey})
-				return fmt.Errorf("failed to upload tome asset %q: %w", pa.name, err)
-			}
-			assetID = created.ID
+		assetID, err := importer.graph.Asset.Create().
+			SetName(pa.name).
+			SetStorageKey(newKey).
+			SetSize(len(pa.data)).
+			SetHash(hashHex).
+			SetStatus(asset.StatusFINISHED).
+			OnConflict().
+			UpdateNewValues().
+			ID(ctx)
+		if err != nil {
+			deleteStoredKeys(ctx, importer.store, []string{newKey})
+			return fmt.Errorf("failed to upload tome asset %q: %w", pa.name, err)
+		}
+		if existing != nil && existing.StorageKey != "" {
+			deleteStoredKeys(ctx, importer.store, []string{existing.StorageKey})
 		}
 		log.TraceContext(ctx, "imported git tome asset", "asset_name", pa.name, "size", len(pa.data))
 		tomeFileIDs = append(tomeFileIDs, assetID)
