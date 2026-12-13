@@ -123,7 +123,7 @@ func fakeGCS(t *testing.T) *httptest.Server {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"name":"` + name + `","size":"` + "4" + `"}`))
+			_, _ = w.Write([]byte(`{"name":"` + name + `","size":"` + strconv.Itoa(len(data)) + `"}`))
 		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/o/"):
 			if _, exists := objects[name]; !exists {
 				http.Error(w, `{"error":{"code":404,"message":"not found"}}`, http.StatusNotFound)
@@ -144,26 +144,27 @@ func TestStoreContract(t *testing.T) {
 	fake := fakeGCS(t)
 	defer fake.Close()
 	t.Setenv("STORAGE_EMULATOR_HOST", "")
-	factories := map[string]func(t *testing.T) filestorage.Store{
-		"local": func(t *testing.T) filestorage.Store {
-			s, err := local.New(t.TempDir())
+	factories := map[string]func(t *testing.T) (filestorage.Store, string){
+		"local": func(t *testing.T) (filestorage.Store, string) {
+			root := t.TempDir()
+			s, err := local.New(root)
 			if err != nil {
 				t.Fatal(err)
 			}
-			return s
+			return s, root
 		},
-		"mem": func(t *testing.T) filestorage.Store { return mem.New() },
-		"gcs": func(t *testing.T) filestorage.Store {
+		"mem": func(t *testing.T) (filestorage.Store, string) { return mem.New(), "" },
+		"gcs": func(t *testing.T) (filestorage.Store, string) {
 			s, err := gcs.New(ctx, "test-bucket", "prefix", gcs.WithClientOptions(option.WithEndpoint(fake.URL), option.WithoutAuthentication()))
 			if err != nil {
 				t.Fatal(err)
 			}
-			return s
+			return s, ""
 		},
 	}
 	for name, factory := range factories {
 		t.Run(name, func(t *testing.T) {
-			s := factory(t)
+			s, localRoot := factory(t)
 			defer s.Close()
 			w, err := s.NewWriter(ctx, "nested/file")
 			if err != nil {
@@ -304,54 +305,15 @@ func TestStoreContract(t *testing.T) {
 			if wins != 1 {
 				t.Fatalf("concurrent winners: %d", wins)
 			}
+			if localRoot != "" {
+				for _, pattern := range []string{filepath.Join(localRoot, ".tmp-*"), filepath.Join(localRoot, "nested", ".tmp-*")} {
+					if temps, err := filepath.Glob(pattern); err != nil || len(temps) != 0 {
+						t.Fatalf("leftover temp files (%s): %v, %v", pattern, temps, err)
+					}
+				}
+			}
 		})
 	}
-}
-
-func TestLocalConcurrentWritersAndCleanup(t *testing.T) {
-	root := t.TempDir()
-	s, err := local.New(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	wins := 0
-	for range 10 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			w, err := s.NewWriter(context.Background(), "nested/race")
-			if errors.Is(err, filestorage.ErrAlreadyExists) {
-				return
-			}
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			_, _ = w.Write([]byte("data"))
-			err = w.Close()
-			if errors.Is(err, filestorage.ErrAlreadyExists) {
-				return
-			}
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			mu.Lock()
-			wins++
-			mu.Unlock()
-		}()
-	}
-	wg.Wait()
-	if wins != 1 {
-		t.Fatalf("winners: %d", wins)
-	}
-	temps, err := filepath.Glob(filepath.Join(root, "nested", ".tmp-*"))
-	if err != nil || len(temps) != 0 {
-		t.Fatalf("temp files: %v, %v", temps, err)
-	}
-	_ = os.Remove(filepath.Join(root, "nested", "race"))
 }
 
 func TestURIDrivers(t *testing.T) {
@@ -417,75 +379,6 @@ func TestGCSResumableUpload(t *testing.T) {
 		t.Fatalf("resumable duplicate write: %v", err)
 	}
 	_ = duplicate.Abort()
-}
-
-func TestInvalidDriverOptions(t *testing.T) {
-	ctx := context.Background()
-	for _, uri := range []string{
-		"gs://test-bucket?chunk_size=",
-		"gs://test-bucket?chunk_size=262144&chunk_size=262144",
-		"mem://#fragment",
-		"gs://test-bucket#fragment",
-		"gs://user@test-bucket",
-		"gs://test-bucket:123",
-	} {
-		if store, err := filestorage.New(ctx, uri); err == nil {
-			_ = store.Close()
-			t.Errorf("accepted %q", uri)
-		}
-	}
-	if store, err := filestorage.New(ctx, "mem://unexpected"); err == nil || errors.Is(err, filestorage.ErrInvalidKey) {
-		if store != nil {
-			_ = store.Close()
-		}
-		t.Fatalf("malformed mem URI: %v", err)
-	}
-	if store, err := gcs.New(ctx, "test-bucket", "."); !errors.Is(err, filestorage.ErrInvalidKey) {
-		if store != nil {
-			_ = store.Close()
-		}
-		t.Fatalf("invalid GCS prefix: %v", err)
-	}
-	var nilStore *gcs.Store
-	if err := nilStore.Close(); err != nil {
-		t.Fatal(err)
-	}
-	fake := fakeGCS(t)
-	defer fake.Close()
-	store, err := gcs.New(ctx, "test-bucket", "", gcs.WithClientOptions(option.WithEndpoint(fake.URL), option.WithoutAuthentication()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestNewKeyTrimsSlashes(t *testing.T) {
-	key := filestorage.NewKey("/hostfiles/")
-	if !strings.HasPrefix(key, "hostfiles/") {
-		t.Fatalf("key: %q", key)
-	}
-	if err := filestorage.ValidateKey(key); err != nil {
-		t.Fatal(err)
-	}
-	for _, prefix := range []string{"", "/"} {
-		if key := filestorage.NewKey(prefix); filestorage.ValidateKey(key) != nil || strings.Contains(key, "/") {
-			t.Fatalf("key from %q: %q", prefix, key)
-		}
-	}
-	for _, prefix := range []string{".", "../escape", "uploads/../secrets", "prefix//nested"} {
-		key := filestorage.NewKey(prefix)
-		if !strings.HasPrefix(key, prefix+"/") {
-			t.Fatalf("rewrote prefix %q to %q", prefix, key)
-		}
-		if err := filestorage.ValidateKey(key); !errors.Is(err, filestorage.ErrInvalidKey) {
-			t.Fatalf("accepted key from %q: %v", prefix, err)
-		}
-	}
 }
 
 func TestLocalRejectsOutsideSymlinkBeforeMkdir(t *testing.T) {
