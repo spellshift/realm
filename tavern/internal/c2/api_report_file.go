@@ -111,9 +111,9 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	}
 
 	isScreenshot := kind == c2pb.ReportFileKind_REPORT_FILE_KIND_SCREENSHOT
-	prefix := "hostfiles"
+	prefix := filestorage.PrefixHostFiles
 	if isScreenshot {
-		prefix = "screenshots"
+		prefix = filestorage.PrefixScreenshots
 	}
 	storageKey := filestorage.NewKey(prefix)
 	writer, err := srv.fileStore.NewWriter(ctx, storageKey)

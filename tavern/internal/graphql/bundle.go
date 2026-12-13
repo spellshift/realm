@@ -48,7 +48,7 @@ func createBundle(ctx context.Context, client *ent.Client, store filestorage.Sto
 		return nil, "", fmt.Errorf("file storage is not configured")
 	}
 
-	bundleKey := filestorage.NewKey("assets")
+	bundleKey := filestorage.NewKey(filestorage.PrefixAssets)
 	writer, err := store.NewWriter(ctx, bundleKey)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to open tome bundle storage: %w", err)

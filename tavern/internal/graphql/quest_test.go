@@ -70,7 +70,7 @@ func TestCreateQuest(t *testing.T) {
 		[]byte("expect_this"),
 	}
 	storeAsset := func(name string, content []byte) *ent.Asset {
-		key := filestorage.NewKey("assets")
+		key := filestorage.NewKey(filestorage.PrefixAssets)
 		writer, err := store.NewWriter(ctx, key)
 		require.NoError(t, err)
 		_, err = writer.Write(content)

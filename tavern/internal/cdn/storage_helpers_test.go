@@ -11,7 +11,7 @@ import (
 var testStore = mem.New()
 
 func storeFile(content []byte) string {
-	key := filestorage.NewKey("test")
+	key := filestorage.NewKey(filestorage.PrefixAssets)
 	writer, err := testStore.NewWriter(context.Background(), key)
 	if err != nil {
 		panic(err)

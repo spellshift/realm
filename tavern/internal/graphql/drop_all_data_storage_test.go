@@ -22,8 +22,8 @@ func TestDropAllDataDeletesFileStorage(t *testing.T) {
 	defer graph.Close()
 	store := mem.New()
 	host := graph.Host.Create().SetIdentifier("storage-cleanup-host").SetPlatform(c2pb.Host_PLATFORM_LINUX).SaveX(ctx)
-	fileKey := filestorage.NewKey("hostfiles")
-	screenshotKey := filestorage.NewKey("screenshots")
+	fileKey := filestorage.NewKey(filestorage.PrefixHostFiles)
+	screenshotKey := filestorage.NewKey(filestorage.PrefixScreenshots)
 	for _, key := range []string{fileKey, screenshotKey} {
 		writer, err := store.NewWriter(ctx, key)
 		require.NoError(t, err)
@@ -58,7 +58,7 @@ func TestDeleteAssetDeletesFileStorage(t *testing.T) {
 	defer graph.Close()
 	store := mem.New()
 
-	assetKey := filestorage.NewKey("assets")
+	assetKey := filestorage.NewKey(filestorage.PrefixAssets)
 	writer, err := store.NewWriter(ctx, assetKey)
 	require.NoError(t, err)
 	_, err = writer.Write([]byte("delete-me"))

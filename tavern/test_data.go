@@ -204,7 +204,7 @@ func createTestData(ctx context.Context, client *ent.Client, fileStore filestora
 				for n := 0; n < count; n++ {
 					capturedAt := timeAgo(time.Duration(n+1) * 8 * time.Minute)
 					imageContent := screenshotImages[n%len(screenshotImages)]
-					storageKey := filestorage.NewKey("screenshots")
+					storageKey := filestorage.NewKey(filestorage.PrefixScreenshots)
 					writer, err := fileStore.NewWriter(ctx, storageKey)
 					if err != nil {
 						panic(err)

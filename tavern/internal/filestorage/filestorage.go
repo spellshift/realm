@@ -92,10 +92,14 @@ func ValidateKey(key string) error {
 	return nil
 }
 
-func NewKey(prefix string) string {
-	prefix = strings.Trim(prefix, "/")
-	if prefix == "" {
-		return uuid.NewString()
-	}
-	return prefix + "/" + uuid.NewString()
+type Prefix string
+
+const (
+	PrefixAssets      Prefix = "assets"
+	PrefixHostFiles   Prefix = "hostfiles"
+	PrefixScreenshots Prefix = "screenshots"
+)
+
+func NewKey(prefix Prefix) string {
+	return string(prefix) + "/" + uuid.NewString()
 }

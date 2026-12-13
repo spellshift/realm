@@ -34,7 +34,7 @@ import (
 
 func storeTestAsset(t *testing.T, store filestorage.Store, content []byte) (string, string) {
 	t.Helper()
-	key := filestorage.NewKey("assets")
+	key := filestorage.NewKey(filestorage.PrefixAssets)
 	writer, err := store.NewWriter(context.Background(), key)
 	require.NoError(t, err)
 	_, err = writer.Write(content)

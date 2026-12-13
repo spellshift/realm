@@ -114,7 +114,7 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 		}
 		defer assembledFile.Close()
 
-		newKey := filestorage.NewKey("assets")
+		newKey := filestorage.NewKey(filestorage.PrefixAssets)
 		writer, err := store.NewWriter(ctx, newKey)
 		if err != nil {
 			uploadLog.ErrorContext(ctx, "failed to open file storage writer", "asset_name", assetName, "error", err)

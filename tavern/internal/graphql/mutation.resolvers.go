@@ -1217,7 +1217,7 @@ func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.Cre
 		if r.fileStore == nil {
 			return nil, fmt.Errorf("save build input bundle: file storage is not configured")
 		}
-		bundleKey := filestorage.NewKey("assets")
+		bundleKey := filestorage.NewKey(filestorage.PrefixAssets)
 		writer, err := r.fileStore.NewWriter(ctx, bundleKey)
 		if err != nil {
 			return nil, fmt.Errorf("open build input bundle storage: %w", err)

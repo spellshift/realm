@@ -48,7 +48,7 @@ func (HostFile) Fields() []ent.Field {
 			Comment("A SHA1 digest of the file content"),
 		field.String("storage_key").
 			NotEmpty().Unique().MaxLen(255).
-			DefaultFunc(func() string { return filestorage.NewKey("hostfiles") }).
+			DefaultFunc(func() string { return filestorage.NewKey(filestorage.PrefixHostFiles) }).
 			Annotations(entgql.Skip()).
 			Comment("Unique object key pointing to the file content in external file storage."),
 		field.Enum("preview_type").

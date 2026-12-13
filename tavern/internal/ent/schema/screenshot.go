@@ -39,7 +39,7 @@ func (Screenshot) Fields() []ent.Field {
 			Comment("A SHA1 digest of the file content"),
 		field.String("storage_key").
 			NotEmpty().Unique().MaxLen(255).
-			DefaultFunc(func() string { return filestorage.NewKey("screenshots") }).
+			DefaultFunc(func() string { return filestorage.NewKey(filestorage.PrefixScreenshots) }).
 			Annotations(entgql.Skip()).
 			Comment("Unique object key pointing to the screenshot content in external file storage."),
 		field.Bytes("thumbnail").

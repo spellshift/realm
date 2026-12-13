@@ -383,7 +383,7 @@ func TestAuditReportOutputFileAndFetchAssetMilestones(t *testing.T) {
 	payload := make([]byte, 2*1024*1024+512) // > 2MB -> multiple 1MB chunks
 	_, err = rand.Read(payload)
 	require.NoError(t, err)
-	assetKey := filestorage.NewKey("assets")
+	assetKey := filestorage.NewKey(filestorage.PrefixAssets)
 	writer, err := store.NewWriter(ctx, assetKey)
 	require.NoError(t, err)
 	_, err = writer.Write(payload)

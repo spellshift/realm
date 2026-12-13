@@ -87,7 +87,7 @@ func TestFetchAsset(t *testing.T) {
 			require.NoError(t, err)
 			expectedData = data
 
-			key := filestorage.NewKey("assets")
+			key := filestorage.NewKey(filestorage.PrefixAssets)
 			writer, err := store.NewWriter(ctx, key)
 			require.NoError(t, err)
 			_, err = writer.Write(data)

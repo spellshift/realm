@@ -417,7 +417,7 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 				return status.Error(codes.FailedPrecondition, "cannot upload artifact for failed build")
 			}
 
-			newKey = filestorage.NewKey("assets")
+			newKey = filestorage.NewKey(filestorage.PrefixAssets)
 			writer, err = s.fileStore.NewWriter(ctx, newKey)
 			if err != nil {
 				return status.Errorf(codes.Internal, "open build artifact storage: %v", err)

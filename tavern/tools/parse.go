@@ -131,7 +131,7 @@ func UploadTools(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS
 }
 
 func writeAsset(ctx context.Context, store filestorage.Store, content []byte) (string, error) {
-	key := filestorage.NewKey("assets")
+	key := filestorage.NewKey(filestorage.PrefixAssets)
 	writer, err := store.NewWriter(ctx, key)
 	if err != nil {
 		return "", err

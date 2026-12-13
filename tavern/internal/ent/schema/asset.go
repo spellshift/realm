@@ -43,7 +43,7 @@ func (Asset) Fields() []ent.Field {
 			Unique().
 			MaxLen(255).
 			DefaultFunc(func() string {
-				return filestorage.NewKey("assets")
+				return filestorage.NewKey(filestorage.PrefixAssets)
 			}).
 			Annotations(
 				entgql.Skip(),
