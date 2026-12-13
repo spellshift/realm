@@ -28,8 +28,8 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	var taskID, shellTaskID int64
 	var path, owner, group, permissions string
 	var kind c2pb.ReportFileKind
-	var initial []byte
-	var finalInitial []byte
+	var initialChunks [][]byte
+	var initialBytes int
 	var beaconID int
 	const maxInitialBytes = 1 << 20
 	for (taskID == 0 && shellTaskID == 0) || path == "" {
@@ -67,13 +67,12 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 			}
 			if len(req.Chunk.Chunk) > 0 {
 				if (taskID == 0 && shellTaskID == 0) || path == "" {
-					if len(req.Chunk.Chunk) > maxInitialBytes-len(initial) {
+					if len(req.Chunk.Chunk) > maxInitialBytes-initialBytes {
 						return status.Error(codes.InvalidArgument, "file chunks before task context and path exceed 1 MiB")
 					}
-					initial = append(initial, req.Chunk.Chunk...)
-				} else {
-					finalInitial = req.Chunk.Chunk
+					initialBytes += len(req.Chunk.Chunk)
 				}
+				initialChunks = append(initialChunks, req.Chunk.Chunk)
 			}
 		}
 	}
@@ -143,11 +142,10 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 		}
 		return nil
 	}
-	if err := write(initial); err != nil {
-		return status.Errorf(codes.Internal, "failed to write file: %v", err)
-	}
-	if err := write(finalInitial); err != nil {
-		return status.Errorf(codes.Internal, "failed to write file: %v", err)
+	for _, chunk := range initialChunks {
+		if err := write(chunk); err != nil {
+			return status.Errorf(codes.Internal, "failed to write file: %v", err)
+		}
 	}
 	for {
 		req, err := stream.Recv()
