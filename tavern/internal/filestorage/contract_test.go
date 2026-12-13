@@ -144,27 +144,26 @@ func TestStoreContract(t *testing.T) {
 	fake := fakeGCS(t)
 	defer fake.Close()
 	t.Setenv("STORAGE_EMULATOR_HOST", "")
-	factories := map[string]func(t *testing.T) (filestorage.Store, string){
-		"local": func(t *testing.T) (filestorage.Store, string) {
-			root := t.TempDir()
-			s, err := local.New(root)
+	factories := map[string]func(t *testing.T) filestorage.Store{
+		"local": func(t *testing.T) filestorage.Store {
+			s, err := local.New(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
-			return s, root
+			return s
 		},
-		"mem": func(t *testing.T) (filestorage.Store, string) { return mem.New(), "" },
-		"gcs": func(t *testing.T) (filestorage.Store, string) {
+		"mem": func(t *testing.T) filestorage.Store { return mem.New() },
+		"gcs": func(t *testing.T) filestorage.Store {
 			s, err := gcs.New(ctx, "test-bucket", "prefix", gcs.WithClientOptions(option.WithEndpoint(fake.URL), option.WithoutAuthentication()))
 			if err != nil {
 				t.Fatal(err)
 			}
-			return s, ""
+			return s
 		},
 	}
 	for name, factory := range factories {
 		t.Run(name, func(t *testing.T) {
-			s, localRoot := factory(t)
+			s := factory(t)
 			defer s.Close()
 			w, err := s.NewWriter(ctx, "nested/file")
 			if err != nil {
@@ -291,13 +290,6 @@ func TestStoreContract(t *testing.T) {
 			wg.Wait()
 			if wins != 1 {
 				t.Fatalf("concurrent winners: %d", wins)
-			}
-			if localRoot != "" {
-				for _, pattern := range []string{filepath.Join(localRoot, ".tmp-*"), filepath.Join(localRoot, "nested", ".tmp-*")} {
-					if temps, err := filepath.Glob(pattern); err != nil || len(temps) != 0 {
-						t.Fatalf("leftover temp files (%s): %v, %v", pattern, temps, err)
-					}
-				}
 			}
 		})
 	}

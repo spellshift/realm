@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 
 	"realm.pub/tavern/internal/filestorage"
 )
@@ -109,25 +108,23 @@ func (s *Store) NewWriter(ctx context.Context, key string) (filestorage.WriteClo
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Lstat(dest); err == nil {
+	file, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0640)
+	if errors.Is(err, os.ErrExist) {
 		return nil, filestorage.ErrAlreadyExists
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(dest), ".tmp-*")
 	if err != nil {
 		return nil, err
 	}
-	return &writer{ctx: ctx, file: tmp, tmp: tmp.Name(), dest: dest}, nil
+	return &writer{ctx: ctx, file: file, dest: dest}, nil
 }
 
 type writer struct {
-	mu        sync.Mutex
-	ctx       context.Context
-	file      *os.File
-	tmp, dest string
-	done      bool
-	err       error
+	mu   sync.Mutex
+	ctx  context.Context
+	file *os.File
+	dest string
+	done bool
+	err  error
 }
 
 func (w *writer) Write(p []byte) (int, error) {
@@ -148,33 +145,14 @@ func (w *writer) Close() error {
 		return w.err
 	}
 	w.done = true
-	defer os.Remove(w.tmp)
 	if err := w.ctx.Err(); err != nil {
 		_ = w.file.Close()
+		_ = os.Remove(w.dest)
 		w.err = err
 		return err
 	}
-	if err := w.file.Close(); err != nil {
-		w.err = err
-		return err
-	}
-	err := os.Link(w.tmp, w.dest)
-	if errors.Is(err, os.ErrExist) {
-		w.err = filestorage.ErrAlreadyExists
-		return w.err
-	}
-	if errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EPERM) {
-		if _, statErr := os.Lstat(w.dest); statErr == nil {
-			w.err = filestorage.ErrAlreadyExists
-			return w.err
-		} else if !errors.Is(statErr, os.ErrNotExist) {
-			w.err = statErr
-			return w.err
-		}
-		err = os.Rename(w.tmp, w.dest)
-	}
-	w.err = err
-	return err
+	w.err = w.file.Close()
+	return w.err
 }
 func (w *writer) Abort() error {
 	w.mu.Lock()
@@ -185,7 +163,7 @@ func (w *writer) Abort() error {
 	w.done = true
 	w.err = io.ErrClosedPipe
 	err := w.file.Close()
-	if removeErr := os.Remove(w.tmp); err == nil && !errors.Is(removeErr, os.ErrNotExist) {
+	if removeErr := os.Remove(w.dest); err == nil && !errors.Is(removeErr, os.ErrNotExist) {
 		err = removeErr
 	}
 	return err
