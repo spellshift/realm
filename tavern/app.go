@@ -363,7 +363,7 @@ func (srv *Server) Close() error {
 }
 
 // NewServer initializes a Tavern HTTP server with the provided configuration.
-func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
+func NewServer(ctx context.Context, options ...func(*Config)) (result *Server, err error) {
 	if err := validateResourcePrefix(EnvResourcePrefix.String()); err != nil {
 		return nil, err
 	}
@@ -387,32 +387,39 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to open graph: %w", err)
 	}
+	defer func() {
+		if err != nil {
+			client.Close()
+		}
+	}()
 
 	// Initialize Graph Schema
 	if err := client.Schema.Create(
 		ctx,
 		migrate.WithGlobalUniqueID(true),
 	); err != nil {
-		client.Close()
 		return nil, fmt.Errorf("failed to initialize graph schema: %w", err)
 	}
 	if err := seedBuilderEnrollmentTokens(ctx, client, tokens); err != nil {
-		client.Close()
 		return nil, fmt.Errorf("failed to seed builder enrollment tokens: %w", err)
 	}
 
 	fileStore, err := cfg.NewFileStorage(ctx)
 	if err != nil {
-		client.Close()
 		return nil, fmt.Errorf("failed to initialize file storage: %w", err)
 	}
+	defer func() {
+		if err != nil {
+			fileStore.Close()
+		}
+	}()
 
-	// Load Default Tomes
 	// Load Tools
 	if err := tools.UploadTools(ctx, client, tools.FileSystem, fileStore); err != nil {
 		startupLog.ErrorContext(ctx, "failed to upload tools", "error", err)
 	}
 
+	// Load Default Tomes
 	if cfg.IsDefaultTomeImportEnabled() {
 		if err := tomes.UploadTomes(ctx, client, tomes.FileSystem, fileStore); err != nil {
 			startupLog.ErrorContext(ctx, "failed to upload default tomes", "error", err)
@@ -430,16 +437,12 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	// Initialize Builder CA
 	builderCACert, builderCAKey, err := getBuilderCA()
 	if err != nil {
-		client.Close()
-		fileStore.Close()
 		return nil, fmt.Errorf("failed to initialize builder CA: %w", err)
 	}
 
 	// Get server X25519 public key for agent builds
 	serverX25519PubKey, err := GetPubKey()
 	if err != nil {
-		client.Close()
-		fileStore.Close()
 		return nil, fmt.Errorf("failed to get server X25519 public key: %w", err)
 	}
 	serverPubkeyB64 := base64.StdEncoding.EncodeToString(serverX25519PubKey.Bytes())
@@ -478,10 +481,13 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	startupLog.InfoContext(ctx, "initializing scheduler", "uri", schedulerURI)
 	sched, err := scheduler.New(ctx, schedulerURI)
 	if err != nil {
-		client.Close()
-		fileStore.Close()
 		return nil, fmt.Errorf("failed to initialize scheduler (uri=%q): %w", schedulerURI, err)
 	}
+	defer func() {
+		if err != nil {
+			sched.Close()
+		}
+	}()
 	startupLog.InfoContext(ctx, "scheduler initialized successfully", "uri", schedulerURI)
 
 	// Determine host check URL based on the scheduler backend.
@@ -508,9 +514,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	} else {
 		domain := EnvOAuthDomain.String()
 		if domain == "" {
-			client.Close()
-			fileStore.Close()
-			sched.Close()
 			return nil, fmt.Errorf("OAUTH_DOMAIN must be set when using an external scheduler (SCHEDULER_URI=%q)", schedulerURI)
 		}
 		if !strings.HasPrefix(domain, "http") {
@@ -522,9 +525,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 	// Generate a JWT scoped to the host-check endpoint.
 	hostCheckToken, err := hostcheck.NewToken(privKey)
 	if err != nil {
-		client.Close()
-		fileStore.Close()
-		sched.Close()
 		return nil, fmt.Errorf("failed to generate host-check JWT: %w", err)
 	}
 	startupLog.InfoContext(ctx, "resolved host check configuration", "schedule", hostCheckSchedule, "scheduler_scheme", schedulerURL.Scheme)
@@ -548,9 +548,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 		if errors.Is(err, scheduler.ErrJobExists) {
 			startupLog.InfoContext(ctx, "host-lost-poll job already scheduled, skipping", "job_name", hostLostJobName)
 		} else {
-			client.Close()
-			fileStore.Close()
-			sched.Close()
 			return nil, fmt.Errorf("failed to schedule host-lost check (schedule=%q): %w", hostCheckSchedule, err)
 		}
 	} else {
@@ -734,9 +731,6 @@ func NewServer(ctx context.Context, options ...func(*Config)) (*Server, error) {
 
 	// Enable HTTP/2
 	if err := http2.ConfigureServer(cfg.srv, &http2.Server{}); err != nil {
-		client.Close()
-		fileStore.Close()
-		sched.Close()
 		return nil, fmt.Errorf("failed to configure http/2: %w", err)
 	}
 

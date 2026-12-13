@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -9,7 +10,32 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/buildprofile"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage"
+	"realm.pub/tavern/internal/filestorage/mem"
 )
+
+type closeTrackingStore struct {
+	filestorage.Store
+	closed bool
+}
+
+func (s *closeTrackingStore) Close() error {
+	s.closed = true
+	return s.Store.Close()
+}
+
+// TestNewServerClosesFileStorageOnFailure ensures a startup failure after
+// file storage is initialized closes it instead of leaking it.
+func TestNewServerClosesFileStorageOnFailure(t *testing.T) {
+	t.Setenv(EnvSecretsManagerPath.Key, filepath.Join(t.TempDir(), "secrets.yaml"))
+	t.Setenv(EnvSchedulerURI.Key, "unknown://")
+	t.Setenv(EnvDisableDefaultTomes.Key, "1")
+
+	store := &closeTrackingStore{Store: mem.New()}
+	_, err := NewServer(context.Background(), ConfigureFileStorage(store))
+	require.ErrorContains(t, err, "failed to initialize scheduler")
+	require.True(t, store.closed, "expected file storage to be closed on startup failure")
+}
 
 func TestEnsureDefaultBuildProfile(t *testing.T) {
 	cases := []struct {
