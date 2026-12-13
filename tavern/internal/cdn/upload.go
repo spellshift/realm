@@ -114,10 +114,6 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 		}
 		defer assembledFile.Close()
 
-		if fi, err := assembledFile.Stat(); err == nil && fi.Size() > DefaultMaxUploadSize {
-			return ErrFileTooLarge
-		}
-
 		newKey := filestorage.NewKey("assets")
 		writer, err := store.NewWriter(ctx, newKey)
 		if err != nil {
@@ -127,13 +123,10 @@ func NewUploadHandler(graph *ent.Client, store filestorage.Store) http.Handler {
 		defer writer.Abort()
 
 		hasher := sha1.New()
-		written, err := io.Copy(io.MultiWriter(writer, hasher), io.LimitReader(assembledFile, DefaultMaxUploadSize+1))
+		written, err := io.Copy(io.MultiWriter(writer, hasher), assembledFile)
 		if err != nil {
 			uploadLog.ErrorContext(ctx, "failed to stream upload to file storage", "asset_name", assetName, "error", err)
 			return fmt.Errorf("failed to store file content: %w", err)
-		}
-		if written > DefaultMaxUploadSize {
-			return ErrFileTooLarge
 		}
 		if err := writer.Close(); err != nil {
 			uploadLog.ErrorContext(ctx, "failed to close file storage writer", "asset_name", assetName, "error", err)

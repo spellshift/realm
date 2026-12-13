@@ -77,14 +77,6 @@ func createBundle(ctx context.Context, client *ent.Client, store filestorage.Sto
 			logging.For("graphql").WarnContext(ctx, "failed to delete orphaned bundle object", "storage_key", bundleKey, "error", delErr)
 		}
 		cancel()
-		if ent.IsConstraintError(err) {
-			existing, qErr := client.Asset.Query().
-				Where(asset.Name(bundleName)).
-				First(ctx)
-			if qErr == nil && existing != nil {
-				return existing, "", nil
-			}
-		}
 		return nil, "", fmt.Errorf("failed to create tome bundle: %w", err)
 	}
 	if bundle == nil {

@@ -424,10 +424,6 @@ func (s *Server) UploadBuildArtifact(stream builderpb.Builder_UploadBuildArtifac
 			}
 		}
 
-		if req.TaskId != 0 && req.TaskId != taskID {
-			return status.Errorf(codes.InvalidArgument, "task_id changed mid-stream: got %d, expected %d", req.TaskId, taskID)
-		}
-
 		if len(req.Chunk) > 0 {
 			if _, err := writer.Write(req.Chunk); err != nil {
 				return status.Errorf(codes.Internal, "write build artifact chunk: %v", err)

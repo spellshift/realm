@@ -8,9 +8,7 @@ import (
 	"image/draw"
 	"image/png"
 	"io"
-	"realm.pub/tavern/internal/filestorage/mem"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,6 +17,7 @@ import (
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/c2/c2test"
 	"realm.pub/tavern/internal/c2/epb"
+	"realm.pub/tavern/internal/filestorage/mem"
 )
 
 // newTestScreenshotPNG builds a valid, solid-color PNG of the given dimensions.
@@ -149,35 +148,4 @@ func TestReportFile_Screenshot(t *testing.T) {
 		assert.True(t, found)
 		assert.Len(t, existingHost.QueryFiles().AllX(ctx), filesBefore)
 	})
-}
-
-// TestReportFile_PreviewTrimsPartialRune asserts a preview cut mid-rune at maxPreviewSize stays valid UTF-8.
-func TestReportFile_PreviewTrimsPartialRune(t *testing.T) {
-	store := mem.New()
-	client, graph, close, mintJWT := c2test.NewWithFileStorage(t, store)
-	defer close()
-	ctx := context.Background()
-
-	beacon := c2test.NewRandomBeacon(ctx, graph)
-	host := beacon.QueryHost().OnlyX(ctx)
-	task := c2test.NewRandomAssignedTask(ctx, graph, beacon.Identifier)
-	token := mintJWT(beacon.ID)
-
-	content := append(bytes.Repeat([]byte("a"), 100*1024-1), []byte("€€")...)
-	rClient, err := client.ReportFile(ctx)
-	require.NoError(t, err)
-	require.NoError(t, rClient.Send(&c2pb.ReportFileRequest{
-		Context: &c2pb.ReportFileRequest_TaskContext{
-			TaskContext: &c2pb.TaskContext{TaskId: int64(task.ID), Jwt: token},
-		},
-		Chunk: &epb.File{Metadata: &epb.FileMetadata{Path: "/tmp/utf8.txt"}, Chunk: content},
-	}))
-	_, err = rClient.CloseAndRecv()
-	require.NoError(t, err)
-
-	files := host.QueryFiles().AllX(ctx)
-	require.Len(t, files, 1)
-	assert.True(t, utf8.Valid(files[0].Preview))
-	assert.Equal(t, content[:100*1024-1], files[0].Preview)
-	assert.Equal(t, uint64(len(content)), files[0].Size)
 }

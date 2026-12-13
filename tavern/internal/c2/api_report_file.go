@@ -61,16 +61,6 @@ func (v *utf8Stream) Add(p []byte) {
 	}
 }
 
-// trimIncompleteUTF8Tail drops up to 3 trailing bytes of a rune cut by truncation.
-func trimIncompleteUTF8Tail(b []byte) []byte {
-	for n := 0; n <= 3 && n < len(b); n++ {
-		if utf8.Valid(b[:len(b)-n]) {
-			return b[:len(b)-n]
-		}
-	}
-	return b
-}
-
 func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	if srv.fileStore == nil {
 		return status.Error(codes.Internal, "file storage is not configured")
@@ -227,9 +217,6 @@ func (srv *Server) ReportFile(stream c2pb.C2_ReportFileServer) error {
 	// kind may have arrived on a later message; re-evaluate now that streaming is done
 	// so a screenshot reported late still becomes a Screenshot (with thumbnail) below.
 	isScreenshot = kind == c2pb.ReportFileKind_REPORT_FILE_KIND_SCREENSHOT
-	if len(preview) == maxPreviewSize && totalBytes > maxPreviewSize {
-		preview = trimIncompleteUTF8Tail(preview)
-	}
 	cleanup := func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()

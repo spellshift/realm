@@ -685,14 +685,6 @@ func TestExecutorIntegration_UploadBuildArtifact(t *testing.T) {
 	assert.Equal(t, finishedAsset.Status, placeholderAfter.Status)
 	assert.Equal(t, finishedAsset.Hash, placeholderAfter.Hash)
 	assert.Equal(t, finishedAsset.LastModifiedAt, placeholderAfter.LastModifiedAt)
-
-	// Mid-stream task_id change must be rejected with InvalidArgument.
-	mismatchStream, err := authClient.UploadBuildArtifact(ctx)
-	require.NoError(t, err)
-	require.NoError(t, mismatchStream.Send(&builderpb.UploadBuildArtifactRequest{TaskId: int64(pendingTask.ID), Chunk: []byte("part1")}))
-	require.NoError(t, mismatchStream.Send(&builderpb.UploadBuildArtifactRequest{TaskId: int64(task.Id), Chunk: []byte("part2")}))
-	_, err = mismatchStream.CloseAndRecv()
-	assert.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
 func TestExecutorIntegration_ClaimAndExecuteWithLocalExecutor(t *testing.T) {
