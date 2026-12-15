@@ -9,6 +9,8 @@ on:
       - '.devcontainer/**'
       - 'tavern/**'
       - 'bin/**'
+      - 'implants/**'
+      - 'embed.go'
       - 'docker/tavern.Dockerfile'
       - 'docker/oauthproxy.Dockerfile'
       - 'go.mod'
@@ -40,6 +42,8 @@ jobs:
             tavern:
               - 'tavern/**'
               - 'bin/**'
+              - 'implants/**'
+              - 'embed.go'
               - 'docker/tavern.Dockerfile'
               - 'docker/oauthproxy.Dockerfile'
               - 'go.mod'

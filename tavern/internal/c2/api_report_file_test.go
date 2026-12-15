@@ -2,6 +2,7 @@ package c2_test
 
 import (
 	"context"
+	"io"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -16,11 +17,13 @@ import (
 	"realm.pub/tavern/internal/c2/epb"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/hostfile"
+	"realm.pub/tavern/internal/filestorage/mem"
 )
 
 func TestReportFile(t *testing.T) {
 	// Setup Dependencies
-	client, graph, close, mintJWT := c2test.New(t)
+	store := mem.New()
+	client, graph, close, mintJWT := c2test.NewWithFileStorage(t, store)
 	defer close()
 	ctx := context.Background()
 
@@ -433,6 +436,14 @@ func TestReportFile(t *testing.T) {
 				}
 				assert.Equal(t, tc.wantPreviewType, testFile.PreviewType)
 				assert.Equal(t, tc.wantPreview, testFile.Preview)
+				if len(tc.wantContent) > 0 {
+					rc, err := store.NewReader(ctx, testFile.StorageKey)
+					require.NoError(t, err)
+					content, err := io.ReadAll(rc)
+					require.NoError(t, err)
+					require.NoError(t, rc.Close())
+					assert.Equal(t, tc.wantContent, content)
+				}
 			}
 		})
 	}

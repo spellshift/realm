@@ -353,6 +353,11 @@ resource "google_project_service" "cloud_scheduler_api" {
   disable_on_destroy = false
 }
 
+resource "google_project_service" "storage_api" {
+  service = "storage.googleapis.com"
+  disable_on_destroy = false
+}
+
 resource "google_sql_database_instance" "tavern-sql-instance" {
   name             = "${local.resource_prefix}-db"
   database_version = "MYSQL_8_0"
@@ -393,6 +398,20 @@ locals {
 resource "google_service_account" "svctavern" {
   account_id = "${local.resource_prefix}-svctavern"
   description = "The service account Realm's Tavern uses to connect to GCP based services. Managed by Terraform."
+}
+
+resource "google_storage_bucket" "tavern_files" {
+  name = "${var.gcp_project}-${local.resource_prefix}-files"
+  location = var.gcp_region
+  uniform_bucket_level_access = true
+  public_access_prevention = "enforced"
+  depends_on = [google_project_service.storage_api]
+}
+
+resource "google_storage_bucket_iam_member" "tavern_files_object_user" {
+  bucket = google_storage_bucket.tavern_files.name
+  role = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.svctavern.email}"
 }
 
 resource "google_secret_manager_secret" "tavern-grpc-priv-key" {
@@ -506,6 +525,10 @@ resource "google_cloud_run_service" "tavern" {
         env {
           name  = "TAVERN_RESOURCE_PREFIX"
           value = local.resource_prefix
+        }
+        env {
+          name  = "FILE_STORAGE_URI"
+          value = "gs://${google_storage_bucket.tavern_files.name}/tavern-files"
         }
         env {
           name = "MYSQL_NET"
@@ -635,6 +658,7 @@ resource "google_cloud_run_service" "tavern" {
   autogenerate_revision_name = true
 
   depends_on = [
+    google_storage_bucket_iam_member.tavern_files_object_user,
     google_project_iam_member.tavern-sqlclient-binding,
     google_secret_manager_secret_iam_binding.tavern-secrets-read-binding,
     google_secret_manager_secret_iam_binding.tavern-secrets-write-binding,

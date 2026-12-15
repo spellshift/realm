@@ -20,6 +20,7 @@ import (
 	"realm.pub/tavern/internal/builder/builderpb"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent"
+	"realm.pub/tavern/internal/filestorage"
 )
 
 // Existing executor fixtures construct tasks directly; capture their profile just
@@ -27,15 +28,17 @@ import (
 func snapshotForTest(t *testing.T, graph *ent.Client, profile *ent.BuildProfile) *builderpb.BuildProfileSnapshot {
 	t.Helper()
 	snapshot := builder.NewProfileSnapshot(profile)
-	bundle, err := builder.SnapshotProfile(context.Background(), graph, snapshot, profile.Tomes)
+	bundle, err := builder.SnapshotProfile(context.Background(), graph, nil, snapshot, profile.Tomes)
 	require.NoError(t, err)
 	require.Empty(t, bundle)
 	return snapshot
 }
 
-func testProfileSnapshotLifecycle(t *testing.T, graph *ent.Client, gql *client.Client, rpc builderpb.BuilderClient, workerID int) {
+func testProfileSnapshotLifecycle(t *testing.T, graph *ent.Client, store filestorage.Store, gql *client.Client, rpc builderpb.BuilderClient, workerID int) {
 	ctx := context.Background()
-	asset := graph.Asset.Create().SetName("inputs/data.txt").SetContent([]byte("original asset")).SaveX(ctx)
+	origData := []byte("original asset")
+	origKey, origHash := storeTestAsset(t, store, origData)
+	asset := graph.Asset.Create().SetName("inputs/data.txt").SetStorageKey(origKey).SetSize(len(origData)).SetHash(origHash).SaveX(ctx)
 	tome := graph.Tome.Create().SetName("original-tome").SetDescription("snapshot test").
 		SetAuthor("test").SetEldritch("print('original')").AddAssets(asset).SaveX(ctx)
 	profile := graph.BuildProfile.Create().SetName("Original Profile").SetDescription("snapshot test").
@@ -99,7 +102,9 @@ func testProfileSnapshotLifecycle(t *testing.T, graph *ent.Client, gql *client.C
 	assert.Equal(t, profile.ID, original.QueryProfile().OnlyX(ctx).ID)
 
 	// Change both the recipe and every mutable source behind its nested tome data.
-	graph.Asset.UpdateOne(asset).SetContent([]byte("updated asset")).SaveX(ctx)
+	updData := []byte("updated asset")
+	updKey, updHash := storeTestAsset(t, store, updData)
+	graph.Asset.UpdateOne(asset).SetStorageKey(updKey).SetSize(len(updData)).SetHash(updHash).SaveX(ctx)
 	graph.Tome.UpdateOne(tome).SetName("updated-tome").SetEldritch("print('updated')").SaveX(ctx)
 	profile = graph.BuildProfile.UpdateOne(profile).SetName("Updated Profile").
 		SetBuildImage("updated:image").SetSetupscript("echo updated setup").
@@ -235,8 +240,8 @@ func testProfileSnapshotLifecycle(t *testing.T, graph *ent.Client, gql *client.C
 	artifact := original.QueryArtifact().OnlyX(ctx)
 	assert.Equal(t, int64(artifact.ID), uploaded.AssetId)
 	assert.Contains(t, artifact.Name, "original-profile")
-	assert.Equal(t, []byte("compiled agent"), artifact.Content)
-	assert.Equal(t, originalBundle.Content, original.QueryBundle().OnlyX(ctx).Content)
+	assert.Equal(t, []byte("compiled agent"), readTestAsset(t, store, artifact.StorageKey))
+	assert.Equal(t, readTestAsset(t, store, originalBundle.StorageKey), readTestAsset(t, store, original.QueryBundle().OnlyX(ctx).StorageKey))
 }
 
 func testProfileTemplateValidation(t *testing.T, graph *ent.Client) {

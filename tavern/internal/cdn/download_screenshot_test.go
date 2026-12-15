@@ -30,11 +30,11 @@ func TestDownloadScreenshot(t *testing.T) {
 	expectedContent := []byte("fake_png_content")
 	existingScreenshot := graph.Screenshot.Create().
 		SetName("test-screenshot.png").
-		SetContent(expectedContent).
+		SetStorageKey(storeFile(expectedContent)).SetSize(uint64(len(expectedContent))).SetHash(hashContent(expectedContent)).
 		SetHost(existingHost).
 		SaveX(ctx)
 
-	handler := cdn.NewScreenshotDownloadHandler(graph, "/download/")
+	handler := cdn.NewScreenshotDownloadHandler(graph, testStore, "/download/")
 
 	tests := []struct {
 		name       string
@@ -67,8 +67,8 @@ func TestDownloadScreenshot(t *testing.T) {
 			wantBody:   []byte(fmt.Sprintf("%s\n", cdn.ErrInvalidFileID.Error())),
 		},
 		{
-			name:   "Cached",
-			reqURL: fmt.Sprintf("/download/%d", existingScreenshot.ID),
+			name:       "Cached",
+			reqURL:     fmt.Sprintf("/download/%d", existingScreenshot.ID),
 			wantStatus: cdn.ErrFileNotModified.StatusCode,
 			wantBody:   []byte(fmt.Sprintf("%s\n", cdn.ErrFileNotModified.Error())),
 		},
@@ -106,7 +106,7 @@ func TestDownloadScreenshot(t *testing.T) {
 		largeContent := []byte("abcdefghijklmnop") // 16 bytes, 4 chunks of 4 bytes
 		largeScreenshot := graph.Screenshot.Create().
 			SetName("large-screenshot.png").
-			SetContent(largeContent).
+			SetStorageKey(storeFile(largeContent)).SetSize(uint64(len(largeContent))).SetHash(hashContent(largeContent)).
 			SetHost(existingHost).
 			SaveX(ctx)
 

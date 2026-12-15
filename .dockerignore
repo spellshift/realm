@@ -1,0 +1,27 @@
+# Git and IDE metadata
+.git
+.gitignore
+
+# Rust build artifacts (prevent go:embed all:implants from baking multi-GB target/ dirs)
+**/target
+**/lcov.info
+
+# Node / frontend dependencies (tavern/internal/www/build is committed and embedded)
+**/node_modules
+
+# Local test credentials, configs, and logs
+.creds
+.env
+.envrc
+.tavern-auth
+.venv
+implants/imix/imix-test-config.json
+*.log
+*.out
+
+# Local build outputs and E2E test reports (keep tavern/internal/www/build)
+/build
+/dist
+tests/e2e/test-results
+tests/e2e/playwright-report
+tests/e2e/screenshots

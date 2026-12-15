@@ -23,7 +23,7 @@ func TestCreateLinkWithExplicitExpiresAt(t *testing.T) {
 	// Create an asset first
 	asset := graph.Asset.Create().
 		SetName("TestAsset2").
-		SetContent([]byte("test content")).
+		SetSize(len("test content")).
 		SaveX(ctx)
 
 	// Create a link with explicit expiresAt

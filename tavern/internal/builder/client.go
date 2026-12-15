@@ -7,16 +7,22 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/semaphore"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
 
 	"realm.pub/tavern/internal/builder/builderpb"
 	"realm.pub/tavern/internal/builder/executor"
@@ -31,7 +37,24 @@ const (
 
 	maxOutputChSize = 64
 	maxErrorChSize  = 64
+
+	// streamReconnectAttempts is the number of reconnect attempts made when a
+	// build output stream breaks mid-build or while reporting completion.
+	streamReconnectAttempts = 3
+
+	// reportCompletionTimeout bounds the detached context used to report task
+	// completion/failure when the builder's parent context is already cancelled.
+	reportCompletionTimeout = 10 * time.Second
 )
+
+// streamRetryBaseDelayNanos is the base backoff delay (in nanoseconds) before
+// retrying a failed output stream reconnect (after an immediate first retry).
+// Stored atomically so tests can override it safely under -race.
+var streamRetryBaseDelayNanos atomic.Int64
+
+func init() {
+	streamRetryBaseDelayNanos.Store(int64(250 * time.Millisecond))
+}
 
 // builderCredentials implements grpc.PerRPCCredentials for mTLS authentication.
 type builderCredentials struct {
@@ -155,6 +178,11 @@ func Run(ctx context.Context, cfg *Config, exec executor.Executor) error {
 	conn, err := grpc.NewClient(parsedUpstream,
 		grpc.WithTransportCredentials(tc),
 		grpc.WithPerRPCCredentials(creds),
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{
+			Time:                60 * time.Second,
+			Timeout:             20 * time.Second,
+			PermitWithoutStream: false,
+		}),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to connect to upstream %q: %w", cfg.Upstream, err)
@@ -218,6 +246,16 @@ func claimAndExecuteTasks(ctx context.Context, cacheDir string, client builderpb
 			if err := sem.Acquire(ctx, 1); err != nil {
 				clientLog.ErrorContext(ctx, "failed to acquire semaphore for build task",
 					"task_id", t.Id, "error", err)
+				outStream := newBuildOutputStream(client, t.Id)
+				if reportErr := outStream.finish(ctx, &builderpb.StreamBuildTaskOutputRequest{
+					TaskId:   t.Id,
+					Error:    fmt.Sprintf("builder stopped before build started: %v", err),
+					Finished: true,
+					ExitCode: -1,
+				}); reportErr != nil {
+					clientLog.ErrorContext(ctx, "failed to report build task cancellation",
+						"task_id", t.Id, "error", reportErr)
+				}
 				return
 			}
 			defer sem.Release(1)
@@ -228,9 +266,206 @@ func claimAndExecuteTasks(ctx context.Context, cacheDir string, client builderpb
 	return nil
 }
 
+// buildOutputStream manages a client-streaming StreamBuildTaskOutput RPC for a
+// single build task. It opens streams lazily, unwraps gRPC io.EOF send errors
+// via CloseAndRecv to surface the underlying status, and transparently
+// reconnects when a long-lived stream drops because the server appends across
+// streams for an unfinished task.
+type buildOutputStream struct {
+	client builderpb.BuilderClient
+	taskID int64
+
+	stream builderpb.Builder_StreamBuildTaskOutputClient
+	cancel context.CancelFunc
+}
+
+func newBuildOutputStream(client builderpb.BuilderClient, taskID int64) *buildOutputStream {
+	return &buildOutputStream{
+		client: client,
+		taskID: taskID,
+	}
+}
+
+func (s *buildOutputStream) closeLocal() {
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	s.stream = nil
+}
+
+func (s *buildOutputStream) open(ctx context.Context) error {
+	streamCtx, cancel := context.WithCancel(ctx)
+	stream, err := s.client.StreamBuildTaskOutput(streamCtx)
+	if err != nil {
+		cancel()
+		return err
+	}
+	s.stream = stream
+	s.cancel = cancel
+	return nil
+}
+
+// resolveStreamSendErr extracts the underlying gRPC status error when a client
+// stream's Send returns io.EOF. In gRPC-Go, Send returns io.EOF whenever the
+// server or transport terminates the stream; the actual error status is only
+// returned by CloseAndRecv.
+func resolveStreamSendErr[Resp any](stream interface{ CloseAndRecv() (Resp, error) }, sendErr error) error {
+	if !errors.Is(sendErr, io.EOF) {
+		return sendErr
+	}
+	if _, recvErr := stream.CloseAndRecv(); recvErr != nil {
+		return recvErr
+	}
+	return sendErr
+}
+
+func isRetryableStreamError(ctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	switch status.Code(err) {
+	case codes.InvalidArgument, codes.NotFound, codes.PermissionDenied, codes.Unauthenticated, codes.FailedPrecondition:
+		return false
+	default:
+		return true
+	}
+}
+
+func sleepStreamRetry(ctx context.Context, attempt int) error {
+	// Retry once immediately so an aged-out proxy stream recovers without
+	// stalling output, then back off exponentially on subsequent attempts.
+	if attempt <= 1 {
+		return ctx.Err()
+	}
+	delay := time.Duration(streamRetryBaseDelayNanos.Load()) << (attempt - 2)
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// send delivers req on the active output stream, opening or reconnecting the
+// stream on transient errors. Returns the underlying error if all attempts fail.
+func (s *buildOutputStream) send(ctx context.Context, req *builderpb.StreamBuildTaskOutputRequest) error {
+	var lastErr error
+	for attempt := 0; attempt <= streamReconnectAttempts; attempt++ {
+		if attempt > 0 {
+			if err := sleepStreamRetry(ctx, attempt); err != nil {
+				return lastErr
+			}
+		}
+
+		if s.stream == nil {
+			if err := s.open(ctx); err != nil {
+				lastErr = err
+				if !isRetryableStreamError(ctx, err) {
+					return err
+				}
+				clientLog.WarnContext(ctx, "failed to open build output stream, retrying",
+					"task_id", s.taskID, "attempt", attempt+1, "error", err)
+				continue
+			}
+		}
+
+		err := s.stream.Send(req)
+		if err == nil {
+			if attempt > 0 {
+				clientLog.InfoContext(ctx, "reconnected build output stream",
+					"task_id", s.taskID, "attempt", attempt)
+			}
+			return nil
+		}
+
+		err = resolveStreamSendErr(s.stream, err)
+		s.closeLocal()
+		lastErr = err
+
+		if !isRetryableStreamError(ctx, err) {
+			return err
+		}
+		clientLog.WarnContext(ctx, "build output stream send failed, reconnecting",
+			"task_id", s.taskID, "attempt", attempt+1, "error", err)
+	}
+	return lastErr
+}
+
+// finish delivers the terminal Finished=true message and closes the stream,
+// reconnecting on a fresh stream if the active stream dropped (for example
+// while idle during artifact upload). If ctx is already cancelled, it falls
+// back to a short-lived detached context so shutdowns still report status.
+func (s *buildOutputStream) finish(ctx context.Context, finalMsg *builderpb.StreamBuildTaskOutputRequest) error {
+	defer s.closeLocal()
+
+	reportCtx := ctx
+	if ctx.Err() != nil {
+		var reportCancel context.CancelFunc
+		reportCtx, reportCancel = context.WithTimeout(logging.DetachContext(ctx), reportCompletionTimeout)
+		defer reportCancel()
+		// Any previously opened stream is bound to the cancelled parent ctx,
+		// so drop it and open a fresh one on reportCtx.
+		s.closeLocal()
+	}
+
+	var lastErr error
+	for attempt := 0; attempt <= streamReconnectAttempts; attempt++ {
+		if attempt > 0 {
+			if err := sleepStreamRetry(reportCtx, attempt); err != nil {
+				return lastErr
+			}
+		}
+
+		if s.stream == nil {
+			if err := s.open(reportCtx); err != nil {
+				lastErr = err
+				if !isRetryableStreamError(reportCtx, err) {
+					return err
+				}
+				clientLog.WarnContext(reportCtx, "failed to open build output stream for completion, retrying",
+					"task_id", s.taskID, "attempt", attempt+1, "error", err)
+				continue
+			}
+		}
+
+		if err := s.stream.Send(finalMsg); err != nil {
+			err = resolveStreamSendErr(s.stream, err)
+			s.closeLocal()
+			lastErr = err
+			if !isRetryableStreamError(reportCtx, err) {
+				return err
+			}
+			clientLog.WarnContext(reportCtx, "failed to send final stream message, retrying",
+				"task_id", s.taskID, "attempt", attempt+1, "error", err)
+			continue
+		}
+
+		if _, err := s.stream.CloseAndRecv(); err != nil {
+			s.closeLocal()
+			lastErr = err
+			if !isRetryableStreamError(reportCtx, err) {
+				return err
+			}
+			clientLog.WarnContext(reportCtx, "failed to close build output stream, retrying",
+				"task_id", s.taskID, "attempt", attempt+1, "error", err)
+			continue
+		}
+
+		s.closeLocal()
+		return nil
+	}
+	return lastErr
+}
+
 // executeTask runs a single build task through the executor, streaming output
 // and errors back to the server via the StreamBuildTaskOutput RPC.
 func executeTask(ctx context.Context, cacheDir string, client builderpb.BuilderClient, exec executor.Executor, task *builderpb.BuildTaskSpec) {
+	outStream := newBuildOutputStream(client, task.Id)
+	defer outStream.closeLocal()
+
 	// Download tomes before starting the build.
 	var tomes []executor.TomeData
 	for _, t := range task.Tomes {
@@ -238,6 +473,15 @@ func executeTask(ctx context.Context, cacheDir string, client builderpb.BuilderC
 		if err != nil {
 			clientLog.ErrorContext(ctx, "failed to download tome",
 				"task_id", task.Id, "tome_id", t.Id, "error", err)
+			if reportErr := outStream.finish(ctx, &builderpb.StreamBuildTaskOutputRequest{
+				TaskId:   task.Id,
+				Error:    fmt.Sprintf("failed to download tome %d: %v", t.Id, err),
+				Finished: true,
+				ExitCode: -1,
+			}); reportErr != nil {
+				clientLog.ErrorContext(ctx, "failed to report tome download failure",
+					"task_id", task.Id, "error", reportErr)
+			}
 			return
 		}
 		tomes = append(tomes, executor.TomeData{
@@ -250,17 +494,10 @@ func executeTask(ctx context.Context, cacheDir string, client builderpb.BuilderC
 			"task_id", task.Id, "tome_id", t.Id, "name", name, "size", len(data))
 	}
 
-	// taskCtx is cancelled if the output stream fails so the executor stops
-	// instead of blocking on channels that nothing is reading anymore.
+	// taskCtx is cancelled if the output stream fails unrecoverably so the
+	// executor stops instead of blocking on channels that nothing is reading.
 	taskCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-
-	stream, err := client.StreamBuildTaskOutput(taskCtx)
-	if err != nil {
-		clientLog.ErrorContext(ctx, "failed to open build output stream",
-			"task_id", task.Id, "error", err)
-		return
-	}
 
 	outputCh := make(chan string, maxOutputChSize)
 	errorCh := make(chan string, maxErrorChSize)
@@ -281,9 +518,9 @@ func executeTask(ctx context.Context, cacheDir string, client builderpb.BuilderC
 				if sendErr != nil {
 					continue // Keep draining so the executor never blocks while exiting.
 				}
-				if err := stream.Send(&builderpb.StreamBuildTaskOutputRequest{
+				if err := outStream.send(taskCtx, &builderpb.StreamBuildTaskOutputRequest{
 					TaskId: task.Id,
-					Output: line,
+					Output: strings.ToValidUTF8(line, "\uFFFD"),
 				}); err != nil {
 					sendErr = err
 					cancel()
@@ -299,9 +536,9 @@ func executeTask(ctx context.Context, cacheDir string, client builderpb.BuilderC
 				if sendErr != nil {
 					continue
 				}
-				if err := stream.Send(&builderpb.StreamBuildTaskOutputRequest{
+				if err := outStream.send(taskCtx, &builderpb.StreamBuildTaskOutputRequest{
 					TaskId: task.Id,
-					Error:  line,
+					Error:  strings.ToValidUTF8(line, "\uFFFD"),
 				}); err != nil {
 					sendErr = err
 					cancel()
@@ -313,8 +550,8 @@ func executeTask(ctx context.Context, cacheDir string, client builderpb.BuilderC
 		}
 	}()
 
-	// Run the build through the executor using taskCtx so a stream failure
-	// cancels the subprocess. The executor closes both channels when done.
+	// Run the build through the executor using taskCtx so an unrecoverable
+	// stream failure cancels the subprocess. The executor closes both channels when done.
 	result, buildErr := exec.Build(taskCtx, executor.BuildSpec{
 		TaskID:          task.Id,
 		TargetOS:        task.TargetOs,
@@ -333,9 +570,19 @@ func executeTask(ctx context.Context, cacheDir string, client builderpb.BuilderC
 	<-collectorDone
 
 	if sendErr != nil {
-		clientLog.ErrorContext(ctx, "stream send failed during build",
-			"task_id", task.Id, "error", sendErr)
-		return
+		if ctx.Err() != nil {
+			if buildErr == nil {
+				buildErr = ctx.Err()
+			}
+		} else {
+			clientLog.ErrorContext(ctx, "stream send failed during build",
+				"task_id", task.Id, "error", sendErr)
+			if buildErr == nil || errors.Is(buildErr, context.Canceled) {
+				buildErr = fmt.Errorf("build aborted: output stream failed: %w", sendErr)
+			} else {
+				buildErr = fmt.Errorf("%w (output stream failed: %v)", buildErr, sendErr)
+			}
+		}
 	}
 
 	// Store the artifact before reporting success so an upload failure is visible
@@ -359,7 +606,7 @@ func executeTask(ctx context.Context, cacheDir string, client builderpb.BuilderC
 		finalMsg.ExitCode = result.ExitCode
 	}
 	if buildErr != nil {
-		finalMsg.Error = buildErr.Error()
+		finalMsg.Error = strings.ToValidUTF8(buildErr.Error(), "\uFFFD")
 		clientLog.ErrorContext(ctx, "build task failed",
 			"task_id", task.Id, "error", buildErr)
 	} else {
@@ -367,16 +614,9 @@ func executeTask(ctx context.Context, cacheDir string, client builderpb.BuilderC
 			"task_id", task.Id)
 	}
 
-	if err := stream.Send(finalMsg); err != nil {
-		clientLog.ErrorContext(ctx, "failed to send final stream message",
+	if err := outStream.finish(ctx, finalMsg); err != nil {
+		clientLog.ErrorContext(ctx, "failed to report build task completion",
 			"task_id", task.Id, "error", err)
-		return
-	}
-
-	if _, err := stream.CloseAndRecv(); err != nil {
-		clientLog.ErrorContext(ctx, "failed to close build output stream",
-			"task_id", task.Id, "error", err)
-		return
 	}
 }
 
@@ -407,7 +647,7 @@ func uploadArtifact(ctx context.Context, client builderpb.BuilderClient, taskID 
 		}
 
 		if err := stream.Send(msg); err != nil {
-			return fmt.Errorf("failed to send artifact chunk: %w", err)
+			return fmt.Errorf("failed to send artifact chunk: %w", resolveStreamSendErr(stream, err))
 		}
 	}
 

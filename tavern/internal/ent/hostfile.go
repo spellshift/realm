@@ -34,13 +34,13 @@ type HostFile struct {
 	Permissions string `json:"permissions,omitempty"`
 	// The size of the file in bytes
 	Size uint64 `json:"size,omitempty"`
-	// A SHA1 digest of the content field
+	// A SHA1 digest of the file content
 	Hash string `json:"hash,omitempty"`
-	// The content of the file
-	Content []byte `json:"content,omitempty"`
+	// Unique object key pointing to the file content in external file storage.
+	StorageKey string `json:"storage_key,omitempty"`
 	// The type of preview available for the file
 	PreviewType hostfile.PreviewType `json:"preview_type,omitempty"`
-	// A preview of the file content (max 512kb)
+	// A preview of the file content (max 100kb)
 	Preview []byte `json:"preview,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the HostFileQuery when eager-loading is set.
@@ -105,11 +105,11 @@ func (*HostFile) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case hostfile.FieldContent, hostfile.FieldPreview:
+		case hostfile.FieldPreview:
 			values[i] = new([]byte)
 		case hostfile.FieldID, hostfile.FieldSize:
 			values[i] = new(sql.NullInt64)
-		case hostfile.FieldPath, hostfile.FieldOwner, hostfile.FieldGroup, hostfile.FieldPermissions, hostfile.FieldHash, hostfile.FieldPreviewType:
+		case hostfile.FieldPath, hostfile.FieldOwner, hostfile.FieldGroup, hostfile.FieldPermissions, hostfile.FieldHash, hostfile.FieldStorageKey, hostfile.FieldPreviewType:
 			values[i] = new(sql.NullString)
 		case hostfile.FieldCreatedAt, hostfile.FieldLastModifiedAt:
 			values[i] = new(sql.NullTime)
@@ -190,11 +190,11 @@ func (hf *HostFile) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				hf.Hash = value.String
 			}
-		case hostfile.FieldContent:
-			if value, ok := values[i].(*[]byte); !ok {
-				return fmt.Errorf("unexpected type %T for field content", values[i])
-			} else if value != nil {
-				hf.Content = *value
+		case hostfile.FieldStorageKey:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field storage_key", values[i])
+			} else if value.Valid {
+				hf.StorageKey = value.String
 			}
 		case hostfile.FieldPreviewType:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -311,8 +311,8 @@ func (hf *HostFile) String() string {
 	builder.WriteString("hash=")
 	builder.WriteString(hf.Hash)
 	builder.WriteString(", ")
-	builder.WriteString("content=")
-	builder.WriteString(fmt.Sprintf("%v", hf.Content))
+	builder.WriteString("storage_key=")
+	builder.WriteString(hf.StorageKey)
 	builder.WriteString(", ")
 	builder.WriteString("preview_type=")
 	builder.WriteString(fmt.Sprintf("%v", hf.PreviewType))

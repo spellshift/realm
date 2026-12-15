@@ -1,12 +1,6 @@
 package schema
 
 import (
-	"context"
-	"fmt"
-
-	"crypto/sha1"
-	"realm.pub/tavern/internal/ent/hook"
-
 	"entgo.io/contrib/entgql"
 	"entgo.io/ent"
 	"entgo.io/ent/dialect"
@@ -14,6 +8,7 @@ import (
 	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
+	"realm.pub/tavern/internal/filestorage"
 )
 
 // HostFile holds the schema definition for the HostFile entity.
@@ -50,16 +45,12 @@ func (HostFile) Fields() []ent.Field {
 		field.String("hash").
 			Optional().
 			MaxLen(100).
-			Comment("A SHA1 digest of the content field"),
-		field.Bytes("content").
-			Optional().
-			SchemaType(map[string]string{
-				dialect.MySQL: "LONGBLOB", // Override MySQL, improve length maximum
-			}).
-			Annotations(
-				entgql.Skip(), // Don't return file content in GraphQL queries
-			).
-			Comment("The content of the file"),
+			Comment("A SHA1 digest of the file content"),
+		field.String("storage_key").
+			NotEmpty().Unique().MaxLen(255).
+			DefaultFunc(func() string { return filestorage.NewKey(filestorage.PrefixHostFiles) }).
+			Annotations(entgql.Skip()).
+			Comment("Unique object key pointing to the file content in external file storage."),
 		field.Enum("preview_type").
 			Values("TEXT", "NONE").
 			Default("NONE").
@@ -72,7 +63,7 @@ func (HostFile) Fields() []ent.Field {
 			Annotations(
 				entgql.Type("String"),
 			).
-			Comment("A preview of the file content (max 512kb)"),
+			Comment("A preview of the file content (max 100kb)"),
 	}
 }
 
@@ -118,44 +109,5 @@ func (HostFile) Annotations() []schema.Annotation {
 func (HostFile) Mixin() []ent.Mixin {
 	return []ent.Mixin{
 		MixinHistory{}, // created_at, last_modified_at
-	}
-}
-
-// Hooks defines middleware for mutations for the ent.
-func (HostFile) Hooks() []ent.Hook {
-	return []ent.Hook{
-		hook.On(HookDeriveHostFileInfo(), ent.OpCreate|ent.OpUpdate|ent.OpUpdateOne),
-	}
-}
-
-// HookDeriveHostFileInfo will update file info (e.g. size, hash) whenever it is mutated.
-func HookDeriveHostFileInfo() ent.Hook {
-	// Get the relevant methods from the HostFile Mutation
-	// See this example: https://github.com/ent/ent/blob/master/entc/integration/hooks/ent/schema/user.go#L98
-	type fMutation interface {
-		Content() ([]byte, bool)
-		SetSize(i uint64)
-		SetHash(s string)
-	}
-
-	return func(next ent.Mutator) ent.Mutator {
-		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-			// Get the file mutation
-			f, ok := m.(fMutation)
-			if !ok {
-				return nil, fmt.Errorf("expected hostfile mutation in schema hook, got: %+v", m)
-			}
-
-			// Set the new size
-			content, _ := f.Content()
-			f.SetSize(uint64(len(content)))
-
-			// Set the new hash (if content exists)
-			if len(content) > 0 {
-				f.SetHash(fmt.Sprintf("%x", sha1.Sum(content)))
-			}
-
-			return next.Mutate(ctx, m)
-		})
 	}
 }

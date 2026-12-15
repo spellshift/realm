@@ -37,7 +37,7 @@ func streamBuildLines(ctx context.Context, log *logging.Logger, r io.Reader, ch 
 		case ch <- scanner.Text():
 		}
 	}
-	if err := scanner.Err(); err != nil {
+	if err := scanner.Err(); err != nil && ctx.Err() == nil {
 		log.ErrorContext(ctx, "build output stream scan stopped early", "error", err)
 	}
 }

@@ -1,8 +1,9 @@
 package c2
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
+	"io"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -10,11 +11,16 @@ import (
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/asset"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/logging"
 )
 
 func (srv *Server) FetchAsset(req *c2pb.FetchAssetRequest, stream c2pb.C2_FetchAssetServer) error {
 	ctx, _ := enrichC2Context(stream.Context())
+
+	if srv.fileStore == nil {
+		return status.Error(codes.Internal, "file storage is not configured")
+	}
 
 	var jwt string
 	if tc := req.GetTaskContext(); tc != nil {
@@ -41,6 +47,18 @@ func (srv *Server) FetchAsset(req *c2pb.FetchAssetRequest, stream c2pb.C2_FetchA
 	if err != nil {
 		return status.Errorf(codes.Internal, "failed to query asset (%q): %v", name, err)
 	}
+	if a.Status != asset.StatusFINISHED {
+		return status.Errorf(codes.NotFound, "asset %q is not ready", name)
+	}
+
+	rc, err := srv.fileStore.NewReader(ctx, a.StorageKey)
+	if errors.Is(err, filestorage.ErrNotFound) {
+		return status.Errorf(codes.NotFound, "asset content not found for %q", name)
+	}
+	if err != nil {
+		return status.Errorf(codes.Internal, "failed to open asset content (%q): %v", name, err)
+	}
+	defer rc.Close()
 
 	// Set Header Metadata
 	stream.SetHeader(metadata.Pairs(
@@ -48,37 +66,32 @@ func (srv *Server) FetchAsset(req *c2pb.FetchAssetRequest, stream c2pb.C2_FetchA
 		"file-size", fmt.Sprintf("%d", a.Size),
 	))
 
-	// Send Asset Chunks
-	buf := bytes.NewBuffer(a.Content)
+	chunkSize := srv.MaxFileChunkSize
+	if chunkSize == 0 {
+		chunkSize = 1024 * 1024
+	}
+	buf := make([]byte, chunkSize)
+
+	// Stream Asset Chunks
 	for {
-		// Check Empty Buffer
-		if buf.Len() < 1 {
+		n, readErr := rc.Read(buf)
+		if n > 0 {
+			if sendErr := stream.Send(&c2pb.FetchAssetResponse{
+				Chunk: buf[:n],
+			}); sendErr != nil {
+				return status.Errorf(codes.Internal, "failed to send file content: %v", sendErr)
+			}
+			reportLog.TraceContext(ctx, "sent asset chunk", "asset_id", a.ID, "chunk_size", n)
+		}
+		if readErr == io.EOF {
 			auditAttrs := make([]any, 0, 8)
 			auditAttrs = append(auditAttrs, logging.AssetAttrs(a.ID, a.Name, a.Hash, a.Size)...)
 			auditAttrs = append(auditAttrs, "beacon_id", beaconID)
 			logging.Audit(ctx, "c2", "c2.asset_fetched", "beacon fetched asset", auditAttrs...)
 			return nil
 		}
-
-		// Determine Chunk Size
-		chunkLen := srv.MaxFileChunkSize
-		if uint64(buf.Len()) < chunkLen {
-			chunkLen = uint64(buf.Len())
+		if readErr != nil {
+			return status.Errorf(codes.Internal, "failed to read file content: %v", readErr)
 		}
-
-		// Read Chunk
-		chunk := make([]byte, chunkLen)
-		if _, err := buf.Read(chunk); err != nil {
-			return status.Errorf(codes.Internal, "failed to read file content: %v", err)
-		}
-
-		// Send Chunk
-		sendErr := stream.Send(&c2pb.FetchAssetResponse{
-			Chunk: chunk,
-		})
-		if sendErr != nil {
-			return status.Errorf(codes.Internal, "failed to send file content: %v", sendErr)
-		}
-		reportLog.TraceContext(ctx, "sent asset chunk", "asset_id", a.ID, "chunk_size", len(chunk))
 	}
 }

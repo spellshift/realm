@@ -2,6 +2,8 @@ package schema_test
 
 import (
 	"context"
+	"crypto/sha1"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,7 +13,7 @@ import (
 	"realm.pub/tavern/internal/ent/enttest"
 )
 
-func TestAssetHooks(t *testing.T) {
+func TestAssetFields(t *testing.T) {
 	graph := enttest.OpenTempDB(t)
 	defer graph.Close()
 
@@ -26,7 +28,7 @@ func TestAssetHooks(t *testing.T) {
 	assert.NotNil(t, testAsset)
 	assert.NotZero(t, testAsset.ID)
 	assert.Equal(t, expectedName, testAsset.Name)
-	assert.Equal(t, string(expectedContent), string(testAsset.Content))
+	assert.NotEmpty(t, testAsset.StorageKey)
 	assert.Equal(t, expectedSize, testAsset.Size)
 	assert.Equal(t, expectedHash, testAsset.Hash)
 	assert.NotZero(t, testAsset.CreatedAt)
@@ -38,7 +40,15 @@ func TestAssetHooks(t *testing.T) {
 	updated := graph.Asset.UpdateOne(testAsset).SetStatus("ERROR").SaveX(context.Background())
 	assert.Equal(t, expectedSize, updated.Size)
 	assert.Equal(t, expectedHash, updated.Hash)
-	assert.Equal(t, expectedContent, updated.Content)
+	assert.Equal(t, testAsset.StorageKey, updated.StorageKey)
+
+	placeholder := graph.Asset.Create().
+		SetName("PendingPlaceholder").
+		SetStatus("IN_PROGRESS").
+		SaveX(context.Background())
+	assert.Equal(t, "", placeholder.Hash)
+	assert.Equal(t, 0, placeholder.Size)
+	assert.NotEmpty(t, placeholder.StorageKey)
 }
 
 func TestMultipleTomes(t *testing.T) {
@@ -69,6 +79,7 @@ func TestMultipleTomes(t *testing.T) {
 func newAsset(graph *ent.Client, name string, content []byte) *ent.Asset {
 	return graph.Asset.Create().
 		SetName(name).
-		SetContent(content).
+		SetSize(len(content)).
+		SetHash(fmt.Sprintf("%x", sha1.Sum(content))).
 		SaveX(context.Background())
 }

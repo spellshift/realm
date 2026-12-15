@@ -11,7 +11,7 @@ import (
 	"realm.pub/tavern/internal/ent/enttest"
 )
 
-func TestHostFileHooks(t *testing.T) {
+func TestHostFileStorageKey(t *testing.T) {
 	graph := enttest.OpenTempDB(t)
 	defer graph.Close()
 
@@ -26,7 +26,7 @@ func TestHostFileHooks(t *testing.T) {
 	assert.NotNil(t, testFile)
 	assert.NotZero(t, testFile.ID)
 	assert.Equal(t, expectedPath, testFile.Path)
-	assert.Equal(t, string(expectedContent), string(testFile.Content))
+	assert.Contains(t, testFile.StorageKey, "hostfiles/")
 	assert.Equal(t, expectedSize, testFile.Size)
 	assert.Equal(t, expectedHash, testFile.Hash)
 	assert.NotZero(t, testFile.CreatedAt)
@@ -65,6 +65,7 @@ func newHostFile(graph *ent.Client, path string, content []byte) *ent.HostFile {
 		SetTask(task).
 		SetHost(host).
 		SetPath(path).
-		SetContent(content).
+		SetSize(uint64(len(content))).
+		SetHash("49cf3b483e2bac1caa333bbd2ee76c889b998241").
 		SaveX(ctx)
 }

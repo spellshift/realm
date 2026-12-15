@@ -14,6 +14,7 @@ import (
 	"realm.pub/tavern/internal/ent"
 	"realm.pub/tavern/internal/ent/enttest"
 	"realm.pub/tavern/internal/ent/tome"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/graphql"
 	tavernhttp "realm.pub/tavern/internal/http"
 
@@ -26,7 +27,8 @@ import (
 )
 
 type testCase struct {
-	State     string `yaml:"state"`
+	State     string            `yaml:"state"`
+	Files     map[string]string `yaml:"files"`
 	Requestor struct {
 		SessionToken string `yaml:"session_token"`
 	} `yaml:"requestor"`
@@ -80,10 +82,19 @@ func runTestCase(t *testing.T, path string) {
 	_, dbErr := db.Exec(tc.State)
 	require.NoError(t, dbErr, "failed to setup test db state")
 
+	store := mem.New()
+	for key, content := range tc.Files {
+		writer, err := store.NewWriter(context.Background(), key)
+		require.NoError(t, err, "failed to open test file %q", key)
+		_, err = writer.Write([]byte(content))
+		require.NoError(t, err, "failed to write test file %q", key)
+		require.NoError(t, writer.Close(), "failed to close test file %q", key)
+	}
+
 	// Server
 	srv := tavernhttp.NewServer(
 		tavernhttp.RouteMap{
-			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, importerFake{graph})),
+			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, importerFake{graph}, graphql.WithFileStorage(store))),
 		},
 		tavernhttp.WithAuthentication(graph),
 	)

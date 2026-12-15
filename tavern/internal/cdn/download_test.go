@@ -24,7 +24,7 @@ func TestDownload(t *testing.T) {
 
 	expectedContent := []byte("file_content")
 	existingAsset := newAsset(graph, "ExistingTestAsset", expectedContent)
-	pendingAsset := graph.Asset.Create().SetName("PendingTestAsset").SetContent([]byte{}).SetStatus("IN_PROGRESS").SaveX(context.Background())
+	pendingAsset := graph.Asset.Create().SetName("PendingTestAsset").SetStatus("IN_PROGRESS").SaveX(context.Background())
 
 	t.Run("Asset", newDownloadTest(
 		graph,
@@ -73,7 +73,7 @@ func TestDownload(t *testing.T) {
 		largeContent := []byte("abcdefghijklmnop") // 16 bytes, 4 chunks of 4 bytes
 		largeAsset := newAsset(graph, "LargeTestAsset", largeContent)
 
-		handler := cdn.NewDownloadHandler(graph, "/download/")
+		handler := cdn.NewDownloadHandler(graph, testStore, "/download/")
 		req := newDownloadRequest(largeAsset.Name)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
@@ -95,7 +95,7 @@ func TestDownload(t *testing.T) {
 func newDownloadTest(graph *ent.Client, req *http.Request, checks ...func(t *testing.T, fileContent []byte, err *errors.HTTP)) func(*testing.T) {
 	return func(t *testing.T) {
 		// Initialize Download Handler
-		handler := cdn.NewDownloadHandler(graph, "/download/")
+		handler := cdn.NewDownloadHandler(graph, testStore, "/download/")
 
 		// Send request and record response
 		w := httptest.NewRecorder()

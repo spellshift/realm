@@ -9,9 +9,6 @@ import (
 )
 
 const (
-	// DefaultRealmRepoURL is the default git repository URL for building realm agents.
-	DefaultRealmRepoURL = "https://github.com/spellshift/realm.git"
-
 	// DefaultBuildImage is the default Docker image for building agents.
 	DefaultBuildImage = "spellshift/devcontainer:main"
 
@@ -27,6 +24,16 @@ const (
 	// be edited or deleted through the API, since it's recreated under this
 	// same name on every restart if missing.
 	DefaultBuildProfileName = "Default"
+
+	// DefaultSetupScript is the default BuildProfile setup script. It copies the
+	// embedded agent source from $REALM_SOURCE_DIR into {{.BuildDir}}/realm and
+	// stages any configured tomes from $REALM_TOMES_DIR.
+	DefaultSetupScript = "mkdir -p {{.BuildDir}} && rm -rf {{.BuildDir}}/realm && cp -r $REALM_SOURCE_DIR {{.BuildDir}}/realm && cd {{.BuildDir}}/realm/implants/imix && rm -rf install_scripts/* && cp -r $REALM_TOMES_DIR/* install_scripts/ 2>/dev/null || true"
+
+	// LegacyDefaultSetupScript is the pre-embed default setup script that cloned
+	// the Realm repository from GitHub. Used to migrate the protected "Default"
+	// build profile on startup when it has not been customized.
+	LegacyDefaultSetupScript = "mkdir -p {{.BuildDir}} && cd {{.BuildDir}} && git clone https://github.com/spellshift/realm.git realm && cd realm/implants/imix && rm -rf install_scripts/* && cp -r /mnt/tomes/* install_scripts/ 2>/dev/null || true"
 )
 
 // DefaultTransports is the default transport configuration for a build task.

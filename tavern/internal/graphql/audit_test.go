@@ -16,6 +16,7 @@ import (
 	"realm.pub/tavern/internal/auth"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent/enttest"
+	"realm.pub/tavern/internal/filestorage/mem"
 	"realm.pub/tavern/internal/graphql"
 	tavernhttp "realm.pub/tavern/internal/http"
 	"realm.pub/tavern/internal/logging"
@@ -81,10 +82,11 @@ func TestMutationAuditEmissionAndScrubbing(t *testing.T) {
 		logging.SetAuditPersister(nil)
 	})
 
-	git := tomes.NewGitImporter(graph)
+	store := mem.New()
+	git := tomes.NewGitImporter(graph, store)
 	srv := tavernhttp.NewServer(
 		tavernhttp.RouteMap{
-			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git)),
+			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithFileStorage(store))),
 		},
 		tavernhttp.WithAuthentication(graph),
 	)

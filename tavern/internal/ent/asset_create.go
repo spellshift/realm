@@ -93,9 +93,25 @@ func (ac *AssetCreate) SetHash(s string) *AssetCreate {
 	return ac
 }
 
-// SetContent sets the "content" field.
-func (ac *AssetCreate) SetContent(b []byte) *AssetCreate {
-	ac.mutation.SetContent(b)
+// SetNillableHash sets the "hash" field if the given value is not nil.
+func (ac *AssetCreate) SetNillableHash(s *string) *AssetCreate {
+	if s != nil {
+		ac.SetHash(*s)
+	}
+	return ac
+}
+
+// SetStorageKey sets the "storage_key" field.
+func (ac *AssetCreate) SetStorageKey(s string) *AssetCreate {
+	ac.mutation.SetStorageKey(s)
+	return ac
+}
+
+// SetNillableStorageKey sets the "storage_key" field if the given value is not nil.
+func (ac *AssetCreate) SetNillableStorageKey(s *string) *AssetCreate {
+	if s != nil {
+		ac.SetStorageKey(*s)
+	}
 	return ac
 }
 
@@ -155,9 +171,7 @@ func (ac *AssetCreate) Mutation() *AssetMutation {
 
 // Save creates the Asset in the database.
 func (ac *AssetCreate) Save(ctx context.Context) (*Asset, error) {
-	if err := ac.defaults(); err != nil {
-		return nil, err
-	}
+	ac.defaults()
 	return withHooks(ctx, ac.sqlSave, ac.mutation, ac.hooks)
 }
 
@@ -184,18 +198,12 @@ func (ac *AssetCreate) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (ac *AssetCreate) defaults() error {
+func (ac *AssetCreate) defaults() {
 	if _, ok := ac.mutation.CreatedAt(); !ok {
-		if asset.DefaultCreatedAt == nil {
-			return fmt.Errorf("ent: uninitialized asset.DefaultCreatedAt (forgotten import ent/runtime?)")
-		}
 		v := asset.DefaultCreatedAt()
 		ac.mutation.SetCreatedAt(v)
 	}
 	if _, ok := ac.mutation.LastModifiedAt(); !ok {
-		if asset.DefaultLastModifiedAt == nil {
-			return fmt.Errorf("ent: uninitialized asset.DefaultLastModifiedAt (forgotten import ent/runtime?)")
-		}
 		v := asset.DefaultLastModifiedAt()
 		ac.mutation.SetLastModifiedAt(v)
 	}
@@ -207,7 +215,14 @@ func (ac *AssetCreate) defaults() error {
 		v := asset.DefaultSize
 		ac.mutation.SetSize(v)
 	}
-	return nil
+	if _, ok := ac.mutation.Hash(); !ok {
+		v := asset.DefaultHash
+		ac.mutation.SetHash(v)
+	}
+	if _, ok := ac.mutation.StorageKey(); !ok {
+		v := asset.DefaultStorageKey()
+		ac.mutation.SetStorageKey(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -250,8 +265,13 @@ func (ac *AssetCreate) check() error {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "Asset.hash": %w`, err)}
 		}
 	}
-	if _, ok := ac.mutation.Content(); !ok {
-		return &ValidationError{Name: "content", err: errors.New(`ent: missing required field "Asset.content"`)}
+	if _, ok := ac.mutation.StorageKey(); !ok {
+		return &ValidationError{Name: "storage_key", err: errors.New(`ent: missing required field "Asset.storage_key"`)}
+	}
+	if v, ok := ac.mutation.StorageKey(); ok {
+		if err := asset.StorageKeyValidator(v); err != nil {
+			return &ValidationError{Name: "storage_key", err: fmt.Errorf(`ent: validator failed for field "Asset.storage_key": %w`, err)}
+		}
 	}
 	return nil
 }
@@ -304,9 +324,9 @@ func (ac *AssetCreate) createSpec() (*Asset, *sqlgraph.CreateSpec) {
 		_spec.SetField(asset.FieldHash, field.TypeString, value)
 		_node.Hash = value
 	}
-	if value, ok := ac.mutation.Content(); ok {
-		_spec.SetField(asset.FieldContent, field.TypeBytes, value)
-		_node.Content = value
+	if value, ok := ac.mutation.StorageKey(); ok {
+		_spec.SetField(asset.FieldStorageKey, field.TypeString, value)
+		_node.StorageKey = value
 	}
 	if nodes := ac.mutation.TomesIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -475,15 +495,15 @@ func (u *AssetUpsert) UpdateHash() *AssetUpsert {
 	return u
 }
 
-// SetContent sets the "content" field.
-func (u *AssetUpsert) SetContent(v []byte) *AssetUpsert {
-	u.Set(asset.FieldContent, v)
+// SetStorageKey sets the "storage_key" field.
+func (u *AssetUpsert) SetStorageKey(v string) *AssetUpsert {
+	u.Set(asset.FieldStorageKey, v)
 	return u
 }
 
-// UpdateContent sets the "content" field to the value that was provided on create.
-func (u *AssetUpsert) UpdateContent() *AssetUpsert {
-	u.SetExcluded(asset.FieldContent)
+// UpdateStorageKey sets the "storage_key" field to the value that was provided on create.
+func (u *AssetUpsert) UpdateStorageKey() *AssetUpsert {
+	u.SetExcluded(asset.FieldStorageKey)
 	return u
 }
 
@@ -609,17 +629,17 @@ func (u *AssetUpsertOne) UpdateHash() *AssetUpsertOne {
 	})
 }
 
-// SetContent sets the "content" field.
-func (u *AssetUpsertOne) SetContent(v []byte) *AssetUpsertOne {
+// SetStorageKey sets the "storage_key" field.
+func (u *AssetUpsertOne) SetStorageKey(v string) *AssetUpsertOne {
 	return u.Update(func(s *AssetUpsert) {
-		s.SetContent(v)
+		s.SetStorageKey(v)
 	})
 }
 
-// UpdateContent sets the "content" field to the value that was provided on create.
-func (u *AssetUpsertOne) UpdateContent() *AssetUpsertOne {
+// UpdateStorageKey sets the "storage_key" field to the value that was provided on create.
+func (u *AssetUpsertOne) UpdateStorageKey() *AssetUpsertOne {
 	return u.Update(func(s *AssetUpsert) {
-		s.UpdateContent()
+		s.UpdateStorageKey()
 	})
 }
 
@@ -911,17 +931,17 @@ func (u *AssetUpsertBulk) UpdateHash() *AssetUpsertBulk {
 	})
 }
 
-// SetContent sets the "content" field.
-func (u *AssetUpsertBulk) SetContent(v []byte) *AssetUpsertBulk {
+// SetStorageKey sets the "storage_key" field.
+func (u *AssetUpsertBulk) SetStorageKey(v string) *AssetUpsertBulk {
 	return u.Update(func(s *AssetUpsert) {
-		s.SetContent(v)
+		s.SetStorageKey(v)
 	})
 }
 
-// UpdateContent sets the "content" field to the value that was provided on create.
-func (u *AssetUpsertBulk) UpdateContent() *AssetUpsertBulk {
+// UpdateStorageKey sets the "storage_key" field to the value that was provided on create.
+func (u *AssetUpsertBulk) UpdateStorageKey() *AssetUpsertBulk {
 	return u.Update(func(s *AssetUpsert) {
-		s.UpdateContent()
+		s.UpdateStorageKey()
 	})
 }
 

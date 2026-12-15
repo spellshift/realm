@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -21,6 +24,7 @@ import (
 	"golang.org/x/oauth2/google"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"realm.pub/tavern/internal/ent"
+	"realm.pub/tavern/internal/filestorage"
 	"realm.pub/tavern/internal/http/stream"
 	"realm.pub/tavern/internal/logging"
 	"realm.pub/tavern/internal/namegen"
@@ -107,7 +111,8 @@ var (
 	// Examples:
 	//   mem://                                                (in-memory, default)
 	//   gcp://projects/{project}/locations/{location}         (GCP Cloud Scheduler)
-	EnvSchedulerURI = EnvString{"SCHEDULER_URI", "mem://"}
+	EnvSchedulerURI   = EnvString{"SCHEDULER_URI", "mem://"}
+	EnvFileStorageURI = EnvString{"FILE_STORAGE_URI", ""}
 
 	// EnvGCPProjectID represents the project id tavern is deployed in for Google Cloud Platform deployments (leave empty otherwise).
 	// EnvGCPPubsubKeepAliveIntervalMs is the interval to publish no-op pubsub messages to help avoid gcppubsub coldstart latency. 0 disables this feature.
@@ -163,6 +168,7 @@ type Config struct {
 	mysqlDSN string
 
 	client       *ent.Client
+	fileStore    filestorage.Store
 	oauth        oauth2.Config
 	userProfiles string
 
@@ -171,6 +177,21 @@ type Config struct {
 	oauthProxyURL       string
 	oauthProxyReturnTo  string
 	oauthProxyKeySource *oauthproxy.KeySource
+}
+
+func ConfigureFileStorage(store filestorage.Store) func(*Config) {
+	return func(cfg *Config) { cfg.fileStore = store }
+}
+
+func (cfg *Config) NewFileStorage(ctx context.Context) (filestorage.Store, error) {
+	if cfg != nil && cfg.fileStore != nil {
+		return cfg.fileStore, nil
+	}
+	uri := EnvFileStorageURI.String()
+	if uri == "" {
+		uri = (&url.URL{Scheme: "file", Path: filepath.Join(os.TempDir(), fmt.Sprintf("%s-files", EnvResourcePrefix.String()))}).String()
+	}
+	return filestorage.New(ctx, uri)
 }
 
 // oauthProxyEnabled reports whether OAuth should be routed through a centralized oauthproxy
@@ -416,9 +437,9 @@ func (cfg *Config) NewShellMuxes(ctx context.Context) (wsMux *stream.Mux, grpcMu
 }
 
 // NewGitImporter configures and returns a new RepoImporter using git.
-func (cfg *Config) NewGitImporter(client *ent.Client) *tomes.GitImporter {
+func (cfg *Config) NewGitImporter(client *ent.Client, store filestorage.Store) *tomes.GitImporter {
 	var options []tomes.GitImportOption
-	return tomes.NewGitImporter(client, options...)
+	return tomes.NewGitImporter(client, store, options...)
 }
 
 // IsDefaultTomeImportEnabled returns true default tomes should be imported.

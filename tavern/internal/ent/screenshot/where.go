@@ -80,9 +80,9 @@ func Hash(v string) predicate.Screenshot {
 	return predicate.Screenshot(sql.FieldEQ(FieldHash, v))
 }
 
-// Content applies equality check predicate on the "content" field. It's identical to ContentEQ.
-func Content(v []byte) predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldEQ(FieldContent, v))
+// StorageKey applies equality check predicate on the "storage_key" field. It's identical to StorageKeyEQ.
+func StorageKey(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldEQ(FieldStorageKey, v))
 }
 
 // Thumbnail applies equality check predicate on the "thumbnail" field. It's identical to ThumbnailEQ.
@@ -350,54 +350,69 @@ func HashContainsFold(v string) predicate.Screenshot {
 	return predicate.Screenshot(sql.FieldContainsFold(FieldHash, v))
 }
 
-// ContentEQ applies the EQ predicate on the "content" field.
-func ContentEQ(v []byte) predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldEQ(FieldContent, v))
+// StorageKeyEQ applies the EQ predicate on the "storage_key" field.
+func StorageKeyEQ(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldEQ(FieldStorageKey, v))
 }
 
-// ContentNEQ applies the NEQ predicate on the "content" field.
-func ContentNEQ(v []byte) predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldNEQ(FieldContent, v))
+// StorageKeyNEQ applies the NEQ predicate on the "storage_key" field.
+func StorageKeyNEQ(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldNEQ(FieldStorageKey, v))
 }
 
-// ContentIn applies the In predicate on the "content" field.
-func ContentIn(vs ...[]byte) predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldIn(FieldContent, vs...))
+// StorageKeyIn applies the In predicate on the "storage_key" field.
+func StorageKeyIn(vs ...string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldIn(FieldStorageKey, vs...))
 }
 
-// ContentNotIn applies the NotIn predicate on the "content" field.
-func ContentNotIn(vs ...[]byte) predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldNotIn(FieldContent, vs...))
+// StorageKeyNotIn applies the NotIn predicate on the "storage_key" field.
+func StorageKeyNotIn(vs ...string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldNotIn(FieldStorageKey, vs...))
 }
 
-// ContentGT applies the GT predicate on the "content" field.
-func ContentGT(v []byte) predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldGT(FieldContent, v))
+// StorageKeyGT applies the GT predicate on the "storage_key" field.
+func StorageKeyGT(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldGT(FieldStorageKey, v))
 }
 
-// ContentGTE applies the GTE predicate on the "content" field.
-func ContentGTE(v []byte) predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldGTE(FieldContent, v))
+// StorageKeyGTE applies the GTE predicate on the "storage_key" field.
+func StorageKeyGTE(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldGTE(FieldStorageKey, v))
 }
 
-// ContentLT applies the LT predicate on the "content" field.
-func ContentLT(v []byte) predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldLT(FieldContent, v))
+// StorageKeyLT applies the LT predicate on the "storage_key" field.
+func StorageKeyLT(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldLT(FieldStorageKey, v))
 }
 
-// ContentLTE applies the LTE predicate on the "content" field.
-func ContentLTE(v []byte) predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldLTE(FieldContent, v))
+// StorageKeyLTE applies the LTE predicate on the "storage_key" field.
+func StorageKeyLTE(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldLTE(FieldStorageKey, v))
 }
 
-// ContentIsNil applies the IsNil predicate on the "content" field.
-func ContentIsNil() predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldIsNull(FieldContent))
+// StorageKeyContains applies the Contains predicate on the "storage_key" field.
+func StorageKeyContains(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldContains(FieldStorageKey, v))
 }
 
-// ContentNotNil applies the NotNil predicate on the "content" field.
-func ContentNotNil() predicate.Screenshot {
-	return predicate.Screenshot(sql.FieldNotNull(FieldContent))
+// StorageKeyHasPrefix applies the HasPrefix predicate on the "storage_key" field.
+func StorageKeyHasPrefix(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldHasPrefix(FieldStorageKey, v))
+}
+
+// StorageKeyHasSuffix applies the HasSuffix predicate on the "storage_key" field.
+func StorageKeyHasSuffix(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldHasSuffix(FieldStorageKey, v))
+}
+
+// StorageKeyEqualFold applies the EqualFold predicate on the "storage_key" field.
+func StorageKeyEqualFold(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldEqualFold(FieldStorageKey, v))
+}
+
+// StorageKeyContainsFold applies the ContainsFold predicate on the "storage_key" field.
+func StorageKeyContainsFold(v string) predicate.Screenshot {
+	return predicate.Screenshot(sql.FieldContainsFold(FieldStorageKey, v))
 }
 
 // ThumbnailEQ applies the EQ predicate on the "thumbnail" field.

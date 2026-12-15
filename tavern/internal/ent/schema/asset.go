@@ -1,19 +1,13 @@
 package schema
 
 import (
-	"context"
-	"fmt"
-
-	"crypto/sha1"
-	"realm.pub/tavern/internal/ent/hook"
-
 	"entgo.io/contrib/entgql"
 	"entgo.io/ent"
-	"entgo.io/ent/dialect"
 	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
+	"realm.pub/tavern/internal/filestorage"
 )
 
 // Asset holds the schema definition for the Asset entity.
@@ -41,16 +35,20 @@ func (Asset) Fields() []ent.Field {
 			).
 			Comment("The size of the asset in bytes"),
 		field.String("hash").
+			Default("").
 			MaxLen(100).
-			Comment("A SHA1 digest of the content field"),
-		field.Bytes("content").
-			SchemaType(map[string]string{
-				dialect.MySQL: "LONGBLOB", // Override MySQL, improve length maximum
+			Comment("A SHA1 digest of the asset content"),
+		field.String("storage_key").
+			NotEmpty().
+			Unique().
+			MaxLen(255).
+			DefaultFunc(func() string {
+				return filestorage.NewKey(filestorage.PrefixAssets)
 			}).
 			Annotations(
-				entgql.Skip(), // Don't return asset content in GraphQL queries
+				entgql.Skip(),
 			).
-			Comment("The content of the asset"),
+			Comment("Unique object key pointing to the asset content in external file storage."),
 	}
 }
 
@@ -94,45 +92,5 @@ func (Asset) Annotations() []schema.Annotation {
 func (Asset) Mixin() []ent.Mixin {
 	return []ent.Mixin{
 		MixinHistory{}, // created_at, last_modified_at
-	}
-}
-
-// Hooks defines middleware for mutations for the ent.
-func (Asset) Hooks() []ent.Hook {
-	return []ent.Hook{
-		hook.On(HookDeriveAssetInfo(), ent.OpCreate|ent.OpUpdate|ent.OpUpdateOne),
-	}
-}
-
-// HookDeriveAssetInfo will update asset info (e.g. size, hash) whenever it is mutated.
-func HookDeriveAssetInfo() ent.Hook {
-	// Get the relevant methods from the Asset Mutation
-	// See this example: https://github.com/ent/ent/blob/master/entc/integration/hooks/ent/schema/user.go#L98
-	type fMutation interface {
-		Content() ([]byte, bool)
-		SetSize(i int)
-		SetHash(s string)
-	}
-
-	return func(next ent.Mutator) ent.Mutator {
-		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-			// Get the asset mutation
-			f, ok := m.(fMutation)
-			if !ok {
-				return nil, fmt.Errorf("expected asset mutation in schema hook, got: %+v", m)
-			}
-
-			// Set the new size
-			content, changed := f.Content()
-			if !changed {
-				return next.Mutate(ctx, m)
-			}
-			f.SetSize(len(content))
-
-			// Set the new hash
-			f.SetHash(fmt.Sprintf("%x", sha1.Sum(content)))
-
-			return next.Mutate(ctx, m)
-		})
 	}
 }

@@ -87,9 +87,17 @@ func (sc *ScreenshotCreate) SetNillableHash(s *string) *ScreenshotCreate {
 	return sc
 }
 
-// SetContent sets the "content" field.
-func (sc *ScreenshotCreate) SetContent(b []byte) *ScreenshotCreate {
-	sc.mutation.SetContent(b)
+// SetStorageKey sets the "storage_key" field.
+func (sc *ScreenshotCreate) SetStorageKey(s string) *ScreenshotCreate {
+	sc.mutation.SetStorageKey(s)
+	return sc
+}
+
+// SetNillableStorageKey sets the "storage_key" field if the given value is not nil.
+func (sc *ScreenshotCreate) SetNillableStorageKey(s *string) *ScreenshotCreate {
+	if s != nil {
+		sc.SetStorageKey(*s)
+	}
 	return sc
 }
 
@@ -155,9 +163,7 @@ func (sc *ScreenshotCreate) Mutation() *ScreenshotMutation {
 
 // Save creates the Screenshot in the database.
 func (sc *ScreenshotCreate) Save(ctx context.Context) (*Screenshot, error) {
-	if err := sc.defaults(); err != nil {
-		return nil, err
-	}
+	sc.defaults()
 	return withHooks(ctx, sc.sqlSave, sc.mutation, sc.hooks)
 }
 
@@ -184,18 +190,12 @@ func (sc *ScreenshotCreate) ExecX(ctx context.Context) {
 }
 
 // defaults sets the default values of the builder before save.
-func (sc *ScreenshotCreate) defaults() error {
+func (sc *ScreenshotCreate) defaults() {
 	if _, ok := sc.mutation.CreatedAt(); !ok {
-		if screenshot.DefaultCreatedAt == nil {
-			return fmt.Errorf("ent: uninitialized screenshot.DefaultCreatedAt (forgotten import ent/runtime?)")
-		}
 		v := screenshot.DefaultCreatedAt()
 		sc.mutation.SetCreatedAt(v)
 	}
 	if _, ok := sc.mutation.LastModifiedAt(); !ok {
-		if screenshot.DefaultLastModifiedAt == nil {
-			return fmt.Errorf("ent: uninitialized screenshot.DefaultLastModifiedAt (forgotten import ent/runtime?)")
-		}
 		v := screenshot.DefaultLastModifiedAt()
 		sc.mutation.SetLastModifiedAt(v)
 	}
@@ -203,7 +203,10 @@ func (sc *ScreenshotCreate) defaults() error {
 		v := screenshot.DefaultSize
 		sc.mutation.SetSize(v)
 	}
-	return nil
+	if _, ok := sc.mutation.StorageKey(); !ok {
+		v := screenshot.DefaultStorageKey()
+		sc.mutation.SetStorageKey(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -233,6 +236,14 @@ func (sc *ScreenshotCreate) check() error {
 	if v, ok := sc.mutation.Hash(); ok {
 		if err := screenshot.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "Screenshot.hash": %w`, err)}
+		}
+	}
+	if _, ok := sc.mutation.StorageKey(); !ok {
+		return &ValidationError{Name: "storage_key", err: errors.New(`ent: missing required field "Screenshot.storage_key"`)}
+	}
+	if v, ok := sc.mutation.StorageKey(); ok {
+		if err := screenshot.StorageKeyValidator(v); err != nil {
+			return &ValidationError{Name: "storage_key", err: fmt.Errorf(`ent: validator failed for field "Screenshot.storage_key": %w`, err)}
 		}
 	}
 	if len(sc.mutation.HostIDs()) == 0 {
@@ -285,9 +296,9 @@ func (sc *ScreenshotCreate) createSpec() (*Screenshot, *sqlgraph.CreateSpec) {
 		_spec.SetField(screenshot.FieldHash, field.TypeString, value)
 		_node.Hash = value
 	}
-	if value, ok := sc.mutation.Content(); ok {
-		_spec.SetField(screenshot.FieldContent, field.TypeBytes, value)
-		_node.Content = value
+	if value, ok := sc.mutation.StorageKey(); ok {
+		_spec.SetField(screenshot.FieldStorageKey, field.TypeString, value)
+		_node.StorageKey = value
 	}
 	if value, ok := sc.mutation.Thumbnail(); ok {
 		_spec.SetField(screenshot.FieldThumbnail, field.TypeBytes, value)
@@ -456,21 +467,15 @@ func (u *ScreenshotUpsert) ClearHash() *ScreenshotUpsert {
 	return u
 }
 
-// SetContent sets the "content" field.
-func (u *ScreenshotUpsert) SetContent(v []byte) *ScreenshotUpsert {
-	u.Set(screenshot.FieldContent, v)
+// SetStorageKey sets the "storage_key" field.
+func (u *ScreenshotUpsert) SetStorageKey(v string) *ScreenshotUpsert {
+	u.Set(screenshot.FieldStorageKey, v)
 	return u
 }
 
-// UpdateContent sets the "content" field to the value that was provided on create.
-func (u *ScreenshotUpsert) UpdateContent() *ScreenshotUpsert {
-	u.SetExcluded(screenshot.FieldContent)
-	return u
-}
-
-// ClearContent clears the value of the "content" field.
-func (u *ScreenshotUpsert) ClearContent() *ScreenshotUpsert {
-	u.SetNull(screenshot.FieldContent)
+// UpdateStorageKey sets the "storage_key" field to the value that was provided on create.
+func (u *ScreenshotUpsert) UpdateStorageKey() *ScreenshotUpsert {
+	u.SetExcluded(screenshot.FieldStorageKey)
 	return u
 }
 
@@ -607,24 +612,17 @@ func (u *ScreenshotUpsertOne) ClearHash() *ScreenshotUpsertOne {
 	})
 }
 
-// SetContent sets the "content" field.
-func (u *ScreenshotUpsertOne) SetContent(v []byte) *ScreenshotUpsertOne {
+// SetStorageKey sets the "storage_key" field.
+func (u *ScreenshotUpsertOne) SetStorageKey(v string) *ScreenshotUpsertOne {
 	return u.Update(func(s *ScreenshotUpsert) {
-		s.SetContent(v)
+		s.SetStorageKey(v)
 	})
 }
 
-// UpdateContent sets the "content" field to the value that was provided on create.
-func (u *ScreenshotUpsertOne) UpdateContent() *ScreenshotUpsertOne {
+// UpdateStorageKey sets the "storage_key" field to the value that was provided on create.
+func (u *ScreenshotUpsertOne) UpdateStorageKey() *ScreenshotUpsertOne {
 	return u.Update(func(s *ScreenshotUpsert) {
-		s.UpdateContent()
-	})
-}
-
-// ClearContent clears the value of the "content" field.
-func (u *ScreenshotUpsertOne) ClearContent() *ScreenshotUpsertOne {
-	return u.Update(func(s *ScreenshotUpsert) {
-		s.ClearContent()
+		s.UpdateStorageKey()
 	})
 }
 
@@ -930,24 +928,17 @@ func (u *ScreenshotUpsertBulk) ClearHash() *ScreenshotUpsertBulk {
 	})
 }
 
-// SetContent sets the "content" field.
-func (u *ScreenshotUpsertBulk) SetContent(v []byte) *ScreenshotUpsertBulk {
+// SetStorageKey sets the "storage_key" field.
+func (u *ScreenshotUpsertBulk) SetStorageKey(v string) *ScreenshotUpsertBulk {
 	return u.Update(func(s *ScreenshotUpsert) {
-		s.SetContent(v)
+		s.SetStorageKey(v)
 	})
 }
 
-// UpdateContent sets the "content" field to the value that was provided on create.
-func (u *ScreenshotUpsertBulk) UpdateContent() *ScreenshotUpsertBulk {
+// UpdateStorageKey sets the "storage_key" field to the value that was provided on create.
+func (u *ScreenshotUpsertBulk) UpdateStorageKey() *ScreenshotUpsertBulk {
 	return u.Update(func(s *ScreenshotUpsert) {
-		s.UpdateContent()
-	})
-}
-
-// ClearContent clears the value of the "content" field.
-func (u *ScreenshotUpsertBulk) ClearContent() *ScreenshotUpsertBulk {
-	return u.Update(func(s *ScreenshotUpsert) {
-		s.ClearContent()
+		s.UpdateStorageKey()
 	})
 }
 

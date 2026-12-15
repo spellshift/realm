@@ -42,7 +42,7 @@ jobs:
           --junitfile results.xml \
           --jsonfile test-output.json \
           --rerun-fails=2 \
-          --packages="./tavern/..." \
+          --packages=". ./tavern/..." \
           -- -v -race -coverprofile='coverage.out' -covermode=atomic
     - name: 🔄 Convert to CTRF
       if: always() # Run even if tests fail so we report the failures

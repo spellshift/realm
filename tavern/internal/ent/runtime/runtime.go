@@ -66,8 +66,6 @@ func init() {
 	// adventure.NameValidator is a validator for the "name" field. It is called by the builders before save.
 	adventure.NameValidator = adventureDescName.Validators[0].(func(string) error)
 	assetMixin := schema.Asset{}.Mixin()
-	assetHooks := schema.Asset{}.Hooks()
-	asset.Hooks[0] = assetHooks[0]
 	assetMixinFields0 := assetMixin[0].Fields()
 	_ = assetMixinFields0
 	assetFields := schema.Asset{}.Fields()
@@ -94,8 +92,30 @@ func init() {
 	asset.SizeValidator = assetDescSize.Validators[0].(func(int) error)
 	// assetDescHash is the schema descriptor for hash field.
 	assetDescHash := assetFields[3].Descriptor()
+	// asset.DefaultHash holds the default value on creation for the hash field.
+	asset.DefaultHash = assetDescHash.Default.(string)
 	// asset.HashValidator is a validator for the "hash" field. It is called by the builders before save.
 	asset.HashValidator = assetDescHash.Validators[0].(func(string) error)
+	// assetDescStorageKey is the schema descriptor for storage_key field.
+	assetDescStorageKey := assetFields[4].Descriptor()
+	// asset.DefaultStorageKey holds the default value on creation for the storage_key field.
+	asset.DefaultStorageKey = assetDescStorageKey.Default.(func() string)
+	// asset.StorageKeyValidator is a validator for the "storage_key" field. It is called by the builders before save.
+	asset.StorageKeyValidator = func() func(string) error {
+		validators := assetDescStorageKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(storage_key string) error {
+			for _, fn := range fns {
+				if err := fn(storage_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	beaconMixin := schema.Beacon{}.Mixin()
 	beaconMixinFields0 := beaconMixin[0].Fields()
 	_ = beaconMixinFields0
@@ -381,8 +401,6 @@ func init() {
 	// hostcredential.SecretValidator is a validator for the "secret" field. It is called by the builders before save.
 	hostcredential.SecretValidator = hostcredentialDescSecret.Validators[0].(func(string) error)
 	hostfileMixin := schema.HostFile{}.Mixin()
-	hostfileHooks := schema.HostFile{}.Hooks()
-	hostfile.Hooks[0] = hostfileHooks[0]
 	hostfileMixinFields0 := hostfileMixin[0].Fields()
 	_ = hostfileMixinFields0
 	hostfileFields := schema.HostFile{}.Fields()
@@ -411,6 +429,26 @@ func init() {
 	hostfileDescHash := hostfileFields[5].Descriptor()
 	// hostfile.HashValidator is a validator for the "hash" field. It is called by the builders before save.
 	hostfile.HashValidator = hostfileDescHash.Validators[0].(func(string) error)
+	// hostfileDescStorageKey is the schema descriptor for storage_key field.
+	hostfileDescStorageKey := hostfileFields[6].Descriptor()
+	// hostfile.DefaultStorageKey holds the default value on creation for the storage_key field.
+	hostfile.DefaultStorageKey = hostfileDescStorageKey.Default.(func() string)
+	// hostfile.StorageKeyValidator is a validator for the "storage_key" field. It is called by the builders before save.
+	hostfile.StorageKeyValidator = func() func(string) error {
+		validators := hostfileDescStorageKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(storage_key string) error {
+			for _, fn := range fns {
+				if err := fn(storage_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	hostprocessMixin := schema.HostProcess{}.Mixin()
 	hostprocessMixinFields0 := hostprocessMixin[0].Fields()
 	_ = hostprocessMixinFields0
@@ -674,8 +712,6 @@ func init() {
 	// scheduledtask.DefaultDisabled holds the default value on creation for the disabled field.
 	scheduledtask.DefaultDisabled = scheduledtaskDescDisabled.Default.(bool)
 	screenshotMixin := schema.Screenshot{}.Mixin()
-	screenshotHooks := schema.Screenshot{}.Hooks()
-	screenshot.Hooks[0] = screenshotHooks[0]
 	screenshotMixinFields0 := screenshotMixin[0].Fields()
 	_ = screenshotMixinFields0
 	screenshotFields := schema.Screenshot{}.Fields()
@@ -704,6 +740,26 @@ func init() {
 	screenshotDescHash := screenshotFields[2].Descriptor()
 	// screenshot.HashValidator is a validator for the "hash" field. It is called by the builders before save.
 	screenshot.HashValidator = screenshotDescHash.Validators[0].(func(string) error)
+	// screenshotDescStorageKey is the schema descriptor for storage_key field.
+	screenshotDescStorageKey := screenshotFields[3].Descriptor()
+	// screenshot.DefaultStorageKey holds the default value on creation for the storage_key field.
+	screenshot.DefaultStorageKey = screenshotDescStorageKey.Default.(func() string)
+	// screenshot.StorageKeyValidator is a validator for the "storage_key" field. It is called by the builders before save.
+	screenshot.StorageKeyValidator = func() func(string) error {
+		validators := screenshotDescStorageKey.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(storage_key string) error {
+			for _, fn := range fns {
+				if err := fn(storage_key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
 	shellMixin := schema.Shell{}.Mixin()
 	shellMixinFields0 := shellMixin[0].Fields()
 	_ = shellMixinFields0
