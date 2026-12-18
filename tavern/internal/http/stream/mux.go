@@ -113,11 +113,12 @@ func (mux *Mux) Start(ctx context.Context) error {
 			case <-ctx.Done():
 				return
 			case msgChan <- pollResult{msg: msg, err: err}:
-				// If context is done, stop.
-				if ctx.Err() != nil {
-					return
-				}
-				// Otherwise, loop again (retry on error).
+			}
+			// gocloud.dev/pubsub.Subscription retries transient errors internally and
+			// latches non-retryable errors permanently, so any returned error is terminal.
+			// Stop polling instead of spinning on the latched error (which floods logs).
+			if err != nil || ctx.Err() != nil {
+				return
 			}
 		}
 	}()
@@ -165,13 +166,13 @@ func (mux *Mux) Start(ctx context.Context) error {
 				return fmt.Errorf("poller exited unexpectedly")
 			}
 			if res.err != nil {
-				// Log error and continue, matching original behavior (retry loop).
-				// Unless context is done.
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
+				// The subscription has permanently failed; surface the error and stop
+				// rather than looping, which previously spun flooding logs.
 				muxLog.ErrorContext(ctx, "mux failed to poll subscription", "error", res.err)
-				continue
+				return res.err
 			}
 
 			// Handle Message
