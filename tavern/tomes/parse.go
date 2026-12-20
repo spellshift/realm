@@ -117,6 +117,11 @@ func UploadTomes(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS
 		}
 
 		if err := uploadTome(ctx, graph, fileSystem, store, entry.Name()); err != nil {
+			if errors.Is(err, errTomeExists) {
+				skippedCount++
+				log.TraceContext(ctx, "skipping existing tome", "tome", entry.Name())
+				continue
+			}
 			// Skip this tome (already rolled back) but keep uploading the rest.
 			tomeErrs = append(tomeErrs, err)
 			continue
@@ -131,6 +136,9 @@ func UploadTomes(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS
 	}
 	return errors.Join(tomeErrs...)
 }
+
+// errTomeExists is returned by uploadTome when a tome with the same metadata name already exists.
+var errTomeExists = errors.New("tome already exists")
 
 // uploadTome loads a single tome directory within its own transaction. On any failure the
 // transaction is rolled back so that no partial rows (such as assets) are left behind.
@@ -150,6 +158,11 @@ func uploadTome(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS,
 	var metadata MetadataDefinition
 	var eldritch string
 	var tomeAssets []*ent.Asset
+	// Other assets are stored only after the tome is known not to exist yet, so a duplicate writes nothing.
+	var pendingAssets []struct {
+		path    string
+		content []byte
+	}
 	if err = fs.WalkDir(fileSystem, dirName, func(path string, d fs.DirEntry, err error) error {
 		// Skip directories
 		if d.IsDir() {
@@ -183,29 +196,47 @@ func uploadTome(ctx context.Context, graph *ent.Client, fileSystem fs.ReadDirFS,
 			return nil
 		}
 
-		// Upload other assets
-		key, hashHex, err := writeAssetToStore(ctx, store, content)
+		// Defer storing other assets until the duplicate check below has run
+		pendingAssets = append(pendingAssets, struct {
+			path    string
+			content []byte
+		}{path, content})
+		return nil
+	}); err != nil {
+		return fmt.Errorf("failed to parse and upload tome %q: %w", dirName, err)
+	}
+
+	// Tomes are identified by metadata name, which may differ from the directory name
+	exists, err := tx.Tome.Query().
+		Where(tome.Name(metadata.Name)).
+		Exist(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to check if tome %q already exists: %w", metadata.Name, err)
+	}
+	if exists {
+		return errTomeExists
+	}
+
+	// Upload other assets
+	for _, pending := range pendingAssets {
+		key, hashHex, err := writeAssetToStore(ctx, store, pending.content)
 		if err != nil {
-			return fmt.Errorf("failed to store tome asset %q: %w", path, err)
+			return fmt.Errorf("failed to store tome asset %q: %w", pending.path, err)
 		}
 		writtenKeys = append(writtenKeys, key)
 
 		a, err := tx.Asset.Create().
-			SetName(path).
+			SetName(pending.path).
 			SetStorageKey(key).
-			SetSize(len(content)).
+			SetSize(len(pending.content)).
 			SetHash(hashHex).
 			SetStatus(asset.StatusFINISHED).
 			Save(ctx)
 		if err != nil {
-			return fmt.Errorf("failed to upload tome asset %q: %w", path, err)
+			return fmt.Errorf("failed to upload tome asset %q: %w", pending.path, err)
 		}
-		log.TraceContext(ctx, "uploaded tome asset", "asset_name", path, "size", len(content))
+		log.TraceContext(ctx, "uploaded tome asset", "asset_name", pending.path, "size", len(pending.content))
 		tomeAssets = append(tomeAssets, a)
-
-		return nil
-	}); err != nil {
-		return fmt.Errorf("failed to parse and upload tome %q: %w", dirName, err)
 	}
 
 	// Marshal Params
