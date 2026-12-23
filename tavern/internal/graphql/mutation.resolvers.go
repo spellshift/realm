@@ -1053,6 +1053,10 @@ func (r *mutationResolver) DeleteBuildProfile(ctx context.Context, profileID int
 
 // CreateBuildTask is the resolver for the createBuildTask field.
 func (r *mutationResolver) CreateBuildTask(ctx context.Context, input models.CreateBuildTaskInput) (*ent.BuildTask, error) {
+	if !auth.IsAdminContext(ctx) && hasBuildProfileOverrides(input) {
+		return nil, fmt.Errorf("%w: overriding build profile fields requires administrative privileges", auth.ErrPermissionDenied)
+	}
+
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin build task transaction: %w", err)
