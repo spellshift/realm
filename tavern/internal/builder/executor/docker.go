@@ -26,7 +26,7 @@ import (
 
 var dockerLog = logging.For("builder.docker")
 
-const PrewarmedTargetDirLabel = "realm.prewarmed-target-dir"
+const prewarmedTargetDirLabel = "realm.prewarmed-target-dir"
 
 // DockerExecutor runs build tasks inside Docker containers.
 // It pulls the specified image, creates a container using the build script
@@ -359,7 +359,7 @@ func (d *DockerExecutor) extractArtifact(ctx context.Context, containerID, path 
 
 // prepareBuildCacheForImage prefers an image-native Cargo target cache.
 func prepareBuildCacheForImage(spec BuildSpec, labels map[string]string) (*container.HostConfig, []string, BuildSpec, error) {
-	if dir := labels[PrewarmedTargetDirLabel]; dir != "" && path.IsAbs(dir) {
+	if dir := strings.TrimSpace(labels[prewarmedTargetDirLabel]); dir != "" && path.IsAbs(dir) {
 		return nil, []string{"CARGO_TARGET_DIR=" + dir}, cachedArtifactSpec(spec, dir), nil
 	}
 	return prepareBuildCache(spec)

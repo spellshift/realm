@@ -131,7 +131,7 @@ func TestPrepareBuildCacheForImage(t *testing.T) {
 		ArtifactPath: "/tmp/realm-build/realm/implants/target/release/imix",
 		Env:          []string{"ARTIFACT_PATH=/tmp/realm-build/realm/implants/target/release/imix", "CARGO_HOME=/custom/cargo"},
 	}
-	host, env, got, err := prepareBuildCacheForImage(spec, map[string]string{PrewarmedTargetDirLabel: "/opt/realm-cache/target"})
+	host, env, got, err := prepareBuildCacheForImage(spec, map[string]string{prewarmedTargetDirLabel: " /opt/realm-cache/target "})
 	require.NoError(t, err)
 	require.Nil(t, host)
 	require.Equal(t, []string{"CARGO_TARGET_DIR=/opt/realm-cache/target"}, env)
@@ -142,7 +142,7 @@ func TestPrepareBuildCacheForImage(t *testing.T) {
 	_, statErr := os.Stat(spec.CacheDir)
 	require.True(t, os.IsNotExist(statErr), "image cache must not create a host cache")
 
-	for _, labels := range []map[string]string{nil, {PrewarmedTargetDirLabel: ""}, {PrewarmedTargetDirLabel: "relative/target"}} {
+	for _, labels := range []map[string]string{nil, {prewarmedTargetDirLabel: ""}, {prewarmedTargetDirLabel: "relative/target"}} {
 		host, env, got, err = prepareBuildCacheForImage(spec, labels)
 		require.NoError(t, err)
 		require.NotNil(t, host)

@@ -1,5 +1,6 @@
+# syntax=docker/dockerfile:1
 ARG TARGETARCH
-FROM alpine:3.21 AS rust-manifests
+FROM --platform=$BUILDPLATFORM alpine:3.21 AS rust-manifests
 COPY implants /manifests/implants
 RUN find /manifests/implants -type f ! -name Cargo.toml ! -name Cargo.lock \
     ! -name rust-toolchain ! -path '*/.cargo/*' -delete && \
