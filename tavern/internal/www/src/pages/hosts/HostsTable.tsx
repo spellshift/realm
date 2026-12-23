@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { formatDistance } from "date-fns";
+import TimestampIcon from "../../components/timestamp-icon/TimestampIcon";
 import Badge from "../../components/tavern-base-ui/badge/Badge";
 import HostTile from "../../components/HostTile";
 import { VirtualizedTable } from "../../components/tavern-base-ui/virtualized-table/VirtualizedTable";
@@ -106,22 +106,11 @@ export const HostsTable = ({ hostIds, hasMore = false, onLoadMore }: HostsTableP
             key: 'last-callback',
             label: 'Last callback',
             width: 'minmax(120px,1fr)',
-            render: (host) => {
-                let formattedLastSeen = 'N/A';
-                if (host.lastSeenAt) {
-                    try {
-                        formattedLastSeen = formatDistance(new Date(host.lastSeenAt), currentDate);
-                    } catch {
-                        formattedLastSeen = 'Invalid date';
-                    }
-                }
-
-                return (
-                    <div className="flex items-center min-w-0">
-                        <span className="truncate">{formattedLastSeen}</span>
-                    </div>
-                );
-            },
+            render: (host) => (
+                <div className="flex items-center min-w-0">
+                    <TimestampIcon timestamp={host.lastSeenAt} now={currentDate} />
+                </div>
+            ),
             renderSkeleton: () => (
                 <div className="flex items-center min-w-0">
                     <div className="h-4 bg-gray-700 rounded animate-pulse w-20"></div>

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { formatDistance } from "date-fns";
+import TimestampIcon from "../../../components/timestamp-icon/TimestampIcon";
 import Badge from "../../../components/tavern-base-ui/badge/Badge";
 import Button from "../../../components/tavern-base-ui/button/Button";
 import { VirtualizedTable } from "../../../components/tavern-base-ui/virtualized-table/VirtualizedTable";
@@ -117,22 +117,11 @@ export const BeaconsTable = ({ beaconIds, hasMore = false, onLoadMore }: Beacons
             key: 'lastSeenAt',
             label: 'Last callback',
             width: 'minmax(120px,1fr)',
-            render: (beacon) => {
-                let formattedLastSeen = 'N/A';
-                if (beacon.lastSeenAt) {
-                    try {
-                        formattedLastSeen = formatDistance(new Date(beacon.lastSeenAt), currentDate);
-                    } catch {
-                        formattedLastSeen = 'Invalid date';
-                    }
-                }
-
-                return (
-                    <div className="flex items-center min-w-0">
-                        <span className="truncate">{formattedLastSeen}</span>
-                    </div>
-                );
-            },
+            render: (beacon) => (
+                <div className="flex items-center min-w-0">
+                    <TimestampIcon timestamp={beacon.lastSeenAt} now={currentDate} />
+                </div>
+            ),
             renderSkeleton: () => (
                 <div className="flex items-center min-w-0">
                     <div className="h-4 bg-gray-700 rounded animate-pulse w-20"></div>
