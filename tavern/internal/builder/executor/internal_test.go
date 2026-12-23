@@ -131,7 +131,13 @@ func TestPrepareBuildCacheForImage(t *testing.T) {
 		ArtifactPath: "/tmp/realm-build/realm/implants/target/release/imix",
 		Env:          []string{"ARTIFACT_PATH=/tmp/realm-build/realm/implants/target/release/imix", "CARGO_HOME=/custom/cargo"},
 	}
-	host, env, got, err := prepareBuildCacheForImage(spec, map[string]string{prewarmedTargetDirLabel: " /opt/realm-cache/target "})
+
+	// Arch-scoped label (devcontainer multi-arch pattern) uses image-native cache on amd64.
+	multiArchLabels := map[string]string{
+		prewarmedTargetDirLabel + ".amd64": " /opt/realm-cache/target ",
+		prewarmedTargetDirLabel + ".arm64": "noop",
+	}
+	host, env, got, err := prepareBuildCacheForImage(spec, multiArchLabels, "amd64")
 	require.NoError(t, err)
 	require.Nil(t, host)
 	require.Equal(t, []string{"CARGO_TARGET_DIR=/opt/realm-cache/target"}, env)
@@ -142,8 +148,25 @@ func TestPrepareBuildCacheForImage(t *testing.T) {
 	_, statErr := os.Stat(spec.CacheDir)
 	require.True(t, os.IsNotExist(statErr), "image cache must not create a host cache")
 
-	for _, labels := range []map[string]string{nil, {prewarmedTargetDirLabel: ""}, {prewarmedTargetDirLabel: "relative/target"}} {
-		host, env, got, err = prepareBuildCacheForImage(spec, labels)
+	// Single-arch custom image using unscoped label still works.
+	host, env, got, err = prepareBuildCacheForImage(spec, map[string]string{prewarmedTargetDirLabel: "/opt/custom-target"}, "amd64")
+	require.NoError(t, err)
+	require.Nil(t, host)
+	require.Equal(t, []string{"CARGO_TARGET_DIR=/opt/custom-target"}, env)
+	require.Equal(t, "/opt/custom-target/release/imix", got.ArtifactPath)
+
+	// arm64 "noop", missing, empty, or relative labels fall back to host cache.
+	for _, tc := range []struct {
+		labels map[string]string
+		arch   string
+	}{
+		{labels: multiArchLabels, arch: "arm64"},
+		{labels: nil, arch: "amd64"},
+		{labels: map[string]string{prewarmedTargetDirLabel: ""}, arch: "amd64"},
+		{labels: map[string]string{prewarmedTargetDirLabel: "noop"}, arch: "amd64"},
+		{labels: map[string]string{prewarmedTargetDirLabel: "relative/target"}, arch: "amd64"},
+	} {
+		host, env, got, err = prepareBuildCacheForImage(spec, tc.labels, tc.arch)
 		require.NoError(t, err)
 		require.NotNil(t, host)
 		require.Equal(t, spec.CacheDir, host.Mounts[0].Source)

@@ -93,11 +93,17 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 	}
 
 	uncachedSpec := spec
-	var labels map[string]string
-	if inspectErr == nil && imageInfo.Config != nil {
-		labels = imageInfo.Config.Labels
+	var (
+		labels map[string]string
+		arch   string
+	)
+	if inspectErr == nil {
+		arch = imageInfo.Architecture
+		if imageInfo.Config != nil {
+			labels = imageInfo.Config.Labels
+		}
 	}
-	hostConfig, cacheEnv, cachedSpec, cacheErr := prepareBuildCacheForImage(spec, labels)
+	hostConfig, cacheEnv, cachedSpec, cacheErr := prepareBuildCacheForImage(spec, labels, arch)
 	if cacheErr != nil {
 		dockerLog.WarnContext(ctx, "failed to prepare build cache directory, building without cache",
 			"task_id", spec.TaskID, "cache_dir", spec.CacheDir, "error", cacheErr)
@@ -358,8 +364,22 @@ func (d *DockerExecutor) extractArtifact(ctx context.Context, containerID, path 
 }
 
 // prepareBuildCacheForImage prefers an image-native Cargo target cache.
-func prepareBuildCacheForImage(spec BuildSpec, labels map[string]string) (*container.HostConfig, []string, BuildSpec, error) {
-	if dir := strings.TrimSpace(labels[prewarmedTargetDirLabel]); dir != "" && path.IsAbs(dir) {
+// It checks realm.prewarmed-target-dir.<arch> first (allowing multi-arch images
+// to mark architectures without a pre-compiled cache as "noop"), then falls back
+// to realm.prewarmed-target-dir for single-arch custom images.
+func prepareBuildCacheForImage(spec BuildSpec, labels map[string]string, arch string) (*container.HostConfig, []string, BuildSpec, error) {
+	dir := ""
+	if arch != "" {
+		if val, ok := labels[prewarmedTargetDirLabel+"."+arch]; ok {
+			dir = val
+		} else {
+			dir = labels[prewarmedTargetDirLabel]
+		}
+	} else {
+		dir = labels[prewarmedTargetDirLabel]
+	}
+	dir = strings.TrimSpace(dir)
+	if dir != "" && path.IsAbs(dir) {
 		return nil, []string{"CARGO_TARGET_DIR=" + dir}, cachedArtifactSpec(spec, dir), nil
 	}
 	return prepareBuildCache(spec)

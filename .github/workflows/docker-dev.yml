@@ -39,6 +39,7 @@ jobs:
             devcontainer:
               - '.devcontainer/**'
               - '.github/workflows/docker-dev.yml'
+              - 'bin/prewarm-cargo-cache.py'
               - 'implants/Cargo.lock'
               - 'implants/Cargo.toml'
               - 'implants/**/Cargo.toml'

@@ -1,12 +1,11 @@
 # syntax=docker/dockerfile:1
-ARG TARGETARCH
 FROM --platform=$BUILDPLATFORM alpine:3.21 AS rust-manifests
 COPY implants /manifests/implants
 RUN find /manifests/implants -type f ! -name Cargo.toml ! -name Cargo.lock \
     ! -name rust-toolchain ! -path '*/.cargo/*' -delete && \
     find /manifests/implants -depth -type d -empty -delete
 
-FROM mcr.microsoft.com/devcontainers/base:trixie AS base
+FROM mcr.microsoft.com/devcontainers/base:trixie
 
 ARG ZIG_VERSION=0.16.0
 
@@ -144,65 +143,13 @@ RUN set -eux; \
     cargo install cargo-zigbuild; \
     cargo +1.89.0 install cargo-xwin --version 0.23.1 --locked
 
+ARG TARGETARCH
 COPY --from=rust-manifests --chown=vscode:vscode /manifests/implants /tmp/realm-prewarm/implants
-
-# Stub workspace targets so Cargo builds external dependencies without needing
-# generated protos, build scripts, or the real agent source.
-RUN <<'SH'
-python3 - <<'PY'
-import pathlib
-import tomllib
-
-root = pathlib.Path('/tmp/realm-prewarm/implants')
-for manifest in root.rglob('Cargo.toml'):
-    data = tomllib.loads(manifest.read_text())
-    if 'package' not in data:
-        continue
-    paths = ['src/lib.rs']
-    if data['package']['name'] in ('imix', 'golem', 'eldritch-lsp'):
-        paths.append('src/main.rs')
-    if 'lib' in data and 'path' in data['lib']:
-        paths.append(data['lib']['path'])
-    paths.extend(target['path'] for target in data.get('bin', []) if 'path' in target)
-    paths.extend(target.get('path', f"benches/{target['name']}.rs") for target in data.get('bench', []))
-    for path in paths:
-        stub = manifest.parent / path
-        stub.parent.mkdir(parents=True, exist_ok=True)
-        stub.write_text('fn main() {}\n' if path.endswith('main.rs') or path in [target.get('path') for target in data.get('bin', [])] else '')
-PY
-cd /tmp/realm-prewarm/implants
-cargo fetch --locked
-SH
-
-FROM base AS prewarm-amd64
-RUN <<'SH'
-set -e
-cd /tmp/realm-prewarm/implants
-export CARGO_TARGET_DIR=/opt/realm-cache/target
-cargo build --release --bin imix --target=x86_64-unknown-linux-musl --locked
-cargo build --release --target=x86_64-pc-windows-gnu --locked
-# Cargo can otherwise reuse stubbed workspace libraries in a real source tree.
-python3 - <<'PY'
-import json
-import subprocess
-
-metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--no-deps', '--format-version=1', '--locked']))
-members = set(metadata['workspace_members'])
-packages = [package['name'] for package in metadata['packages'] if package['id'] in members]
-package_args = [arg for name in packages for arg in ('-p', name)]
-for target in (None, 'x86_64-unknown-linux-musl', 'x86_64-pc-windows-gnu'):
-    command = ['cargo', 'clean', '--release', *package_args]
-    if target:
-        command.extend(('--target', target))
-    subprocess.run(command, check=True)
-PY
-find "$CARGO_TARGET_DIR" -type f \( -name 'imix*' -o -name 'libimix*' \) -path '*/release/*' -delete
-rm -rf /tmp/realm-prewarm
-chmod -R a+rwX "$CARGO_TARGET_DIR" /usr/local/cargo
-SH
-LABEL realm.prewarmed-target-dir="/opt/realm-cache/target"
-
-FROM base AS prewarm-arm64
-RUN rm -rf /tmp/realm-prewarm && chmod -R a+rwX /usr/local/cargo
-
-FROM prewarm-${TARGETARCH} AS final
+COPY --chown=vscode:vscode bin/prewarm-cargo-cache.py /tmp/prewarm-cargo-cache.py
+RUN python3 /tmp/prewarm-cargo-cache.py \
+        --source-dir /tmp/realm-prewarm/implants \
+        --target-dir /opt/realm-cache/target \
+        --arch "${TARGETARCH:-$(dpkg --print-architecture)}" && \
+    rm -f /tmp/prewarm-cargo-cache.py
+LABEL realm.prewarmed-target-dir.amd64="/opt/realm-cache/target" \
+      realm.prewarmed-target-dir.arm64="noop"
