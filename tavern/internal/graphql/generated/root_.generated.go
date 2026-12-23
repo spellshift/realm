@@ -15482,7 +15482,7 @@ scalar Uint64
     ###
     # BuildTask
     ###
-    createBuildTask(input: CreateBuildTaskInput!): BuildTask! @requireRole(role: ADMIN)
+    createBuildTask(input: CreateBuildTaskInput!): BuildTask! @requireRole(role: USER)
 
     ###
     # ScheduledTask
