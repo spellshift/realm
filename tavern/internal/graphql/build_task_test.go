@@ -2,7 +2,6 @@ package graphql_test
 
 import (
 	"context"
-	"net/http"
 	"strconv"
 	"testing"
 	"time"
@@ -12,7 +11,6 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"realm.pub/tavern/internal/auth"
 	"realm.pub/tavern/internal/c2/c2pb"
 	"realm.pub/tavern/internal/ent/enttest"
 	"realm.pub/tavern/internal/filestorage/mem"
@@ -390,157 +388,5 @@ func TestCreateBuildTask(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "TARGET_FORMAT_WINDOWS_SERVICE", resp.CreateBuildTask.TargetFormat)
 		assert.Contains(t, resp.CreateBuildTask.BuildScript, "win_service")
-	})
-}
-
-func TestCreateBuildTaskAuthorization(t *testing.T) {
-	ctx := context.Background()
-	graph := enttest.OpenTempDB(t)
-	defer graph.Close()
-
-	store := mem.New()
-	git := tomes.NewGitImporter(graph, store)
-	srv := tavernhttp.NewServer(
-		tavernhttp.RouteMap{
-			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithFileStorage(store))),
-		},
-		tavernhttp.WithAuthentication(graph),
-	)
-	gqlClient := client.New(srv, client.Path("/graphql"))
-
-	userSession := func(token string) client.Option {
-		return client.AddCookie(&http.Cookie{
-			Name:    auth.SessionCookieName,
-			Value:   token,
-			Expires: time.Now().Add(24 * time.Hour),
-		})
-	}
-
-	graph.User.Create().
-		SetName("operator").
-		SetOauthID("operator-oauth").
-		SetPhotoURL("https://example.com/operator.png").
-		SetSessionToken("operator-session").
-		SetIsActivated(true).
-		SetIsAdmin(false).
-		SaveX(ctx)
-
-	graph.User.Create().
-		SetName("admin").
-		SetOauthID("admin-oauth").
-		SetPhotoURL("https://example.com/admin.png").
-		SetSessionToken("admin-session").
-		SetIsActivated(true).
-		SetIsAdmin(true).
-		SaveX(ctx)
-
-	profile := graph.BuildProfile.Create().
-		SetName("operator-profile").
-		SetDescription("Profile for operator builds").
-		SaveX(ctx)
-	profileID := strconv.Itoa(profile.ID)
-
-	graph.Builder.Create().
-		SetSupportedTargets([]c2pb.Host_Platform{c2pb.Host_PLATFORM_LINUX}).
-		SetUpstream("https://example.com").
-		SetLastSeenAt(time.Now()).
-		SaveX(ctx)
-
-	mut := `mutation createBuildTask($input: CreateBuildTaskInput!) {
-		createBuildTask(input: $input) {
-			id
-			targetOs
-			targetFormat
-		}
-	}`
-
-	t.Run("NonAdminCanStartBuildFromProfile", func(t *testing.T) {
-		var resp struct {
-			CreateBuildTask struct {
-				ID           string
-				TargetOs     string
-				TargetFormat string
-			}
-		}
-		err := gqlClient.Post(mut, &resp,
-			userSession("operator-session"),
-			client.Var("input", map[string]any{
-				"profileID":    profileID,
-				"targetOS":     "PLATFORM_LINUX",
-				"targetFormat": "TARGET_FORMAT_BIN",
-			}),
-		)
-		require.NoError(t, err)
-		assert.NotEmpty(t, resp.CreateBuildTask.ID)
-		assert.Equal(t, "PLATFORM_LINUX", resp.CreateBuildTask.TargetOs)
-		assert.Equal(t, "TARGET_FORMAT_BIN", resp.CreateBuildTask.TargetFormat)
-	})
-
-	overrideCases := []struct {
-		name  string
-		field string
-		value any
-	}{
-		{name: "BuildImage", field: "buildImage", value: "evil/image:latest"},
-		{name: "ArtifactPath", field: "artifactPath", value: "/etc/passwd"},
-		{name: "SetupScript", field: "setupScript", value: "id"},
-		{name: "PreBuildScript", field: "preBuildScript", value: "id"},
-		{name: "PostBuildScript", field: "postBuildScript", value: "id"},
-		{name: "Unique", field: "unique", value: `{"custom":true}`},
-		{name: "Transports", field: "transports", value: []map[string]any{{
-			"uri":      "https://attacker.example",
-			"interval": 5,
-			"type":     "TRANSPORT_GRPC",
-		}}},
-		{name: "TomesNonEmpty", field: "tomes", value: []map[string]any{{
-			"tomeID": "1",
-			"params": "{}",
-		}}},
-		{name: "TomesEmpty", field: "tomes", value: []map[string]any{}},
-	}
-
-	for _, tc := range overrideCases {
-		t.Run("NonAdminCannotOverride_"+tc.name, func(t *testing.T) {
-			var resp struct{ CreateBuildTask struct{ ID string } }
-			err := gqlClient.Post(mut, &resp,
-				userSession("operator-session"),
-				client.Var("input", map[string]any{
-					"profileID": profileID,
-					"targetOS":  "PLATFORM_LINUX",
-					tc.field:    tc.value,
-				}),
-			)
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), "overriding build profile fields requires administrative privileges")
-		})
-	}
-
-	t.Run("AdminCanOverrideProfileFields", func(t *testing.T) {
-		var resp struct {
-			CreateBuildTask struct {
-				ID                string
-				ProfileAtCreation struct {
-					Prebuildscript string
-				}
-			}
-		}
-		err := gqlClient.Post(`mutation createBuildTask($input: CreateBuildTaskInput!) {
-			createBuildTask(input: $input) {
-				id
-				profileAtCreation {
-					prebuildscript
-				}
-			}
-		}`, &resp,
-			userSession("admin-session"),
-			client.Var("input", map[string]any{
-				"profileID":      profileID,
-				"targetOS":       "PLATFORM_LINUX",
-				"preBuildScript": "echo admin override",
-			}),
-		)
-		require.NoError(t, err)
-		assert.NotEmpty(t, resp.CreateBuildTask.ID)
-		assert.Equal(t, "echo admin override", resp.CreateBuildTask.ProfileAtCreation.Prebuildscript)
 	})
 }

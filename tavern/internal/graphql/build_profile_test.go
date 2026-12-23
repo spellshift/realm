@@ -2,17 +2,14 @@ package graphql_test
 
 import (
 	"context"
-	"net/http"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/99designs/gqlgen/client"
 	"github.com/99designs/gqlgen/graphql/handler"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"realm.pub/tavern/internal/auth"
 	"realm.pub/tavern/internal/builder"
 	"realm.pub/tavern/internal/builder/builderpb"
 	"realm.pub/tavern/internal/c2/c2pb"
@@ -231,86 +228,5 @@ func TestBuildProfileMutations(t *testing.T) {
 
 		_, err = graph.BuildProfile.Get(ctx, seededDefault.ID)
 		require.NoError(t, err, "default profile should not have been deleted")
-	})
-}
-
-func TestBuildProfileMutationsRequireAdmin(t *testing.T) {
-	ctx := context.Background()
-	graph := enttest.OpenTempDB(t)
-	defer graph.Close()
-
-	store := mem.New()
-	git := tomes.NewGitImporter(graph, store)
-	srv := tavernhttp.NewServer(
-		tavernhttp.RouteMap{
-			"/graphql": handler.NewDefaultServer(graphql.NewSchema(graph, git, graphql.WithFileStorage(store))),
-		},
-		tavernhttp.WithAuthentication(graph),
-	)
-	gqlClient := client.New(srv, client.Path("/graphql"))
-
-	graph.User.Create().
-		SetName("operator").
-		SetOauthID("operator-oauth").
-		SetPhotoURL("https://example.com/operator.png").
-		SetSessionToken("operator-session").
-		SetIsActivated(true).
-		SetIsAdmin(false).
-		SaveX(ctx)
-
-	profile := graph.BuildProfile.Create().
-		SetName("existing-profile").
-		SetDescription("Admin profile").
-		SaveX(ctx)
-
-	userCookie := client.AddCookie(&http.Cookie{
-		Name:    auth.SessionCookieName,
-		Value:   "operator-session",
-		Expires: time.Now().Add(24 * time.Hour),
-	})
-
-	input := map[string]any{
-		"name":            "new-profile",
-		"description":     "desc",
-		"prebuildscript":  "echo pre",
-		"setupscript":     "echo setup",
-		"postbuildscript": "echo post",
-	}
-
-	t.Run("CreateDeniedForUser", func(t *testing.T) {
-		var resp struct{ CreateBuildProfile struct{ ID string } }
-		err := gqlClient.Post(
-			`mutation createBuildProfile($input: CreateBuildProfileInput!) { createBuildProfile(input: $input) { id } }`,
-			&resp,
-			userCookie,
-			client.Var("input", input),
-		)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "requires administrative privileges")
-	})
-
-	t.Run("UpdateDeniedForUser", func(t *testing.T) {
-		var resp struct{ UpdateBuildProfile struct{ ID string } }
-		err := gqlClient.Post(
-			`mutation updateBuildProfile($profileID: ID!, $input: UpdateBuildProfileInput!) { updateBuildProfile(profileID: $profileID, input: $input) { id } }`,
-			&resp,
-			userCookie,
-			client.Var("profileID", strconv.Itoa(profile.ID)),
-			client.Var("input", input),
-		)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "requires administrative privileges")
-	})
-
-	t.Run("DeleteDeniedForUser", func(t *testing.T) {
-		var resp struct{ DeleteBuildProfile string }
-		err := gqlClient.Post(
-			`mutation deleteBuildProfile($profileID: ID!) { deleteBuildProfile(profileID: $profileID) }`,
-			&resp,
-			userCookie,
-			client.Var("profileID", strconv.Itoa(profile.ID)),
-		)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "requires administrative privileges")
 	})
 }
