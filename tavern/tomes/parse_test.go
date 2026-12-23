@@ -67,6 +67,27 @@ func TestUploadTomes(t *testing.T) {
 	})
 }
 
+func TestUploadTomes_DuplicateMetadataNameIsSkipped(t *testing.T) {
+	ctx := context.Background()
+	graph := enttest.OpenTempDB(t)
+	defer graph.Close()
+
+	// The directory name differs from metadata.yml's name, so only the metadata name identifies the tome.
+	fsys := fstest.MapFS{
+		"dir_name/metadata.yml":  &fstest.MapFile{Data: []byte("name: Metadata Name\nauthor: test\ndescription: dup\ntactic: UNSPECIFIED\nsupport_model: FIRST_PARTY\n")},
+		"dir_name/main.eldritch": &fstest.MapFile{Data: []byte("print('dup')")},
+	}
+	store := mem.New()
+
+	require.NoError(t, tomes.UploadTomes(ctx, graph, fsys, store))
+	// Uploading the same tomes again must skip the existing tome without error.
+	require.NoError(t, tomes.UploadTomes(ctx, graph, fsys, store))
+
+	count, err := graph.Tome.Query().Where(tome.Name("Metadata Name")).Count(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+}
+
 func TestUploadTomes_InvalidTomeDoesNotSkipOthers(t *testing.T) {
 	ctx := context.Background()
 	graph := enttest.OpenTempDB(t)
