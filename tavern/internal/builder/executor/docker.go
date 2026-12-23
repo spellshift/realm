@@ -26,6 +26,8 @@ import (
 
 var dockerLog = logging.For("builder.docker")
 
+const PrewarmedTargetDirLabel = "realm.prewarmed-target-dir"
+
 // DockerExecutor runs build tasks inside Docker containers.
 // It pulls the specified image, creates a container using the build script
 // as the entrypoint, and streams stdout/stderr over the provided channels.
@@ -68,6 +70,10 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 		return nil, fmt.Errorf("error reading image pull output: %w", err)
 	}
 	pullReader.Close()
+	imageInfo, inspectErr := d.client.ImageInspect(ctx, spec.BuildImage)
+	if inspectErr != nil {
+		dockerLog.WarnContext(ctx, "failed to inspect build image, using host cache", "image", spec.BuildImage, "error", inspectErr)
+	}
 
 	// Prepare the local tmp dir with /scripts and /tomes.
 	tmpDir, err := prepareMountDir(spec)
@@ -87,7 +93,11 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 	}
 
 	uncachedSpec := spec
-	hostConfig, cacheEnv, cachedSpec, cacheErr := prepareBuildCache(spec)
+	var labels map[string]string
+	if inspectErr == nil && imageInfo.Config != nil {
+		labels = imageInfo.Config.Labels
+	}
+	hostConfig, cacheEnv, cachedSpec, cacheErr := prepareBuildCacheForImage(spec, labels)
 	if cacheErr != nil {
 		dockerLog.WarnContext(ctx, "failed to prepare build cache directory, building without cache",
 			"task_id", spec.TaskID, "cache_dir", spec.CacheDir, "error", cacheErr)
@@ -347,7 +357,15 @@ func (d *DockerExecutor) extractArtifact(ctx context.Context, containerID, path 
 	return nil, "", fmt.Errorf("no regular file found at %q", path)
 }
 
-// prepareBuildCache returns the optional mount and Cargo settings.
+// prepareBuildCacheForImage prefers an image-native Cargo target cache.
+func prepareBuildCacheForImage(spec BuildSpec, labels map[string]string) (*container.HostConfig, []string, BuildSpec, error) {
+	if dir := labels[PrewarmedTargetDirLabel]; dir != "" && path.IsAbs(dir) {
+		return nil, []string{"CARGO_TARGET_DIR=" + dir}, cachedArtifactSpec(spec, dir), nil
+	}
+	return prepareBuildCache(spec)
+}
+
+// prepareBuildCache returns the optional host mount and Cargo settings.
 func prepareBuildCache(spec BuildSpec) (*container.HostConfig, []string, BuildSpec, error) {
 	if spec.CacheDir == "" {
 		return nil, nil, spec, nil

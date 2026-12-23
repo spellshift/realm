@@ -39,6 +39,11 @@ jobs:
             devcontainer:
               - '.devcontainer/**'
               - '.github/workflows/docker-dev.yml'
+              - 'implants/Cargo.lock'
+              - 'implants/Cargo.toml'
+              - 'implants/**/Cargo.toml'
+              - 'implants/.cargo/**'
+              - 'implants/rust-toolchain'
             tavern:
               - 'tavern/**'
               - 'bin/**'
@@ -96,7 +101,7 @@ jobs:
         with:
           platforms: linux/amd64,linux/arm64
           file: ./.devcontainer/Dockerfile
-          context: ./.devcontainer
+          context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -116,7 +121,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           file: ./.devcontainer/Dockerfile
-          context: ./.devcontainer
+          context: .
           push: true
           tags: ${{ steps.meta_ghcr.outputs.tags }}
           labels: ${{ steps.meta_ghcr.outputs.labels }}
