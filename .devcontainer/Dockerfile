@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1
-FROM --platform=$BUILDPLATFORM alpine:3.21 AS rust-manifests
-COPY implants /manifests/implants
-RUN find /manifests/implants -type f ! -name Cargo.toml ! -name Cargo.lock \
-    ! -name rust-toolchain ! -path '*/.cargo/*' -delete && \
-    find /manifests/implants -depth -type d -empty -delete
+FROM --platform=$BUILDPLATFORM lukemathwalker/cargo-chef:0.1.73-rust-1.91.1-slim-trixie AS planner
+WORKDIR /tmp/realm-build/realm/implants
+COPY implants .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM lukemathwalker/cargo-chef:0.1.73-rust-1.91.1-slim-trixie AS chef
 
 FROM mcr.microsoft.com/devcontainers/base:trixie
 
@@ -144,12 +145,24 @@ RUN set -eux; \
     cargo +1.89.0 install cargo-xwin --version 0.23.1 --locked
 
 ARG TARGETARCH
-COPY --from=rust-manifests --chown=vscode:vscode /manifests/implants /tmp/realm-prewarm/implants
-COPY --chown=vscode:vscode bin/prewarm-cargo-cache.py /tmp/prewarm-cargo-cache.py
-RUN python3 /tmp/prewarm-cargo-cache.py \
-        --source-dir /tmp/realm-prewarm/implants \
-        --target-dir /opt/realm-cache/target \
-        --arch "${TARGETARCH:-$(dpkg --print-architecture)}" && \
-    rm -f /tmp/prewarm-cargo-cache.py
+COPY --from=chef --chown=vscode:vscode /usr/local/cargo/bin/cargo-chef /usr/local/cargo/bin/cargo-chef
+COPY --from=planner --chown=vscode:vscode /tmp/realm-build/realm/implants/recipe.json /tmp/realm-build/realm/implants/recipe.json
+RUN set -eux; \
+    cd /tmp/realm-build/realm/implants; \
+    cargo chef cook --no-build --recipe-path recipe.json; \
+    cargo fetch --locked; \
+    if [ "${TARGETARCH:-$(dpkg --print-architecture)}" = "amd64" ]; then \
+        export CARGO_TARGET_DIR=/opt/realm-cache/target; \
+        cargo chef cook --release --locked --bin imix --target x86_64-unknown-linux-musl --recipe-path recipe.json; \
+        cargo chef cook --release --locked --package imix --target x86_64-pc-windows-gnu --recipe-path recipe.json; \
+        WORKSPACE_PKGS="$(cargo metadata --no-deps --format-version=1 --locked | python3 -c "import json,sys; m=json.load(sys.stdin); ids=set(m['workspace_members']); print(' '.join('-p '+p['name'] for p in m['packages'] if p['id'] in ids))")"; \
+        cargo clean --release $WORKSPACE_PKGS; \
+        cargo clean --release --target x86_64-unknown-linux-musl $WORKSPACE_PKGS; \
+        cargo clean --release --target x86_64-pc-windows-gnu $WORKSPACE_PKGS; \
+        find "$CARGO_TARGET_DIR" -type f \( -name 'imix*' -o -name 'libimix*' \) -path '*/release/*' -delete; \
+        chmod -R a+rwX "$CARGO_TARGET_DIR"; \
+    fi; \
+    rm -rf /tmp/realm-build; \
+    chmod -R a+rwX /usr/local/cargo
 LABEL realm.prewarmed-target-dir.amd64="/opt/realm-cache/target" \
       realm.prewarmed-target-dir.arm64="noop"
