@@ -1,12 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM --platform=$BUILDPLATFORM lukemathwalker/cargo-chef:0.1.73-rust-1.91.1-slim-trixie AS planner
-WORKDIR /tmp/realm-build/realm/implants
-COPY implants .
-RUN cargo chef prepare --recipe-path recipe.json
-
-FROM lukemathwalker/cargo-chef:0.1.73-rust-1.91.1-slim-trixie AS chef
-
-FROM mcr.microsoft.com/devcontainers/base:trixie
+FROM mcr.microsoft.com/devcontainers/base:trixie AS base
 
 ARG ZIG_VERSION=0.16.0
 
@@ -142,11 +135,17 @@ RUN set -eux; \
     rustup component add rustfmt clippy; \
     rustup component add rust-src --toolchain nightly-x86_64-unknown-linux-gnu; \
     cargo install cargo-zigbuild; \
-    cargo +1.89.0 install cargo-xwin --version 0.23.1 --locked
+    cargo +1.89.0 install cargo-xwin --version 0.23.1 --locked; \
+    cargo install cargo-chef --version 0.1.73 --locked
 
+FROM base AS planner
+COPY --chown=vscode:vscode implants /tmp/realm-build/realm/implants
+WORKDIR /tmp/realm-build/realm/implants
+RUN cargo chef prepare --recipe-path /tmp/recipe.json
+
+FROM base
 ARG TARGETARCH
-COPY --from=chef --chown=vscode:vscode /usr/local/cargo/bin/cargo-chef /usr/local/cargo/bin/cargo-chef
-COPY --from=planner --chown=vscode:vscode /tmp/realm-build/realm/implants/recipe.json /tmp/realm-build/realm/implants/recipe.json
+COPY --from=planner --chown=vscode:vscode /tmp/recipe.json /tmp/realm-build/realm/implants/recipe.json
 RUN set -eux; \
     cd /tmp/realm-build/realm/implants; \
     cargo chef cook --no-build --recipe-path recipe.json; \
