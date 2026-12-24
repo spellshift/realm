@@ -42,8 +42,13 @@ func (srv *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	defer func() {
 		duration := time.Since(start)
-		metricHTTPRequests.WithLabelValues(r.RequestURI, r.Method).Inc()
-		metricHTTPLatency.WithLabelValues(r.RequestURI, r.Method).Observe(duration.Seconds())
+		// Label metrics with the request path only: the full request URI can carry secrets in
+		// query parameters (e.g. an oauth assertion), which must never end up as metric label
+		// values. Path-only labels still allow cardinality growth from unique paths, but no
+		// longer leak query strings into /metrics.
+		path := r.URL.Path
+		metricHTTPRequests.WithLabelValues(path, r.Method).Inc()
+		metricHTTPLatency.WithLabelValues(path, r.Method).Observe(duration.Seconds())
 
 		if srv.Logger != nil {
 			if _, isDefault := srv.Logger.(defaultRequestLogger); !isDefault {

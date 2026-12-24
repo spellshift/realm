@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,6 +35,11 @@ const (
 	OAuthProxyNonceCookieName = "oauth-proxy-nonce"
 
 	oauthProxyNonceTTL = 10 * time.Minute
+
+	// maxAssertionBodyBytes caps the request body accepted at /oauth/complete. A legitimate
+	// assertion is a few hundred bytes of base64url; 64 KiB is generous headroom while keeping
+	// the unauthenticated endpoint useless for memory- or disk-exhaustion attacks.
+	maxAssertionBodyBytes = 64 << 10
 )
 
 var (
@@ -282,7 +288,7 @@ func NewProxyLoginHandler(proxyURL, returnTo string) http.Handler {
 			Path:     "/",
 			Secure:   strings.HasPrefix(returnTo, "https://"),
 			HttpOnly: true,
-			SameSite: http.SameSiteLaxMode, // sent on the top-level redirect back from the proxy
+			SameSite: oauthProxyNonceCookieSameSite(returnTo),
 			MaxAge:   int(oauthProxyNonceTTL.Seconds()),
 		})
 
@@ -292,16 +298,63 @@ func NewProxyLoginHandler(proxyURL, returnTo string) http.Handler {
 	})
 }
 
-// NewProxyAssertionHandler returns an http endpoint that verifies a signed identity assertion
-// relayed from the centralized OAuth proxy (after it completed the actual Google consent flow
-// and code exchange on this tenant's behalf), and then completes login exactly as
-// NewOAuthAuthorizationHandler does for a direct OAuth flow.
+// oauthProxyNonceCookieSameSite returns the SameSite attribute for the login nonce cookie and
+// the cookie clearing it, keeping the two in sync.
+//
+// In production the proxy is hosted on a different site than this Tavern (each *.run.app host is
+// its own site, since run.app is on the public suffix list), and the proxy completes the flow
+// with a cross-site form POST back to this endpoint: SameSite=Lax cookies are not attached to
+// cross-site POSTs, so None is required for the nonce to ride along. Login CSRF is still
+// prevented by the nonce binding itself: an attacker cannot obtain an assertion carrying a
+// nonce they never presented. None is never emitted without Secure, since browsers reject that
+// combination outright.
+//
+// For loopback development the proxy and this Tavern are both on localhost, which is same-site
+// (ports are ignored for SameSite), so a Lax cookie rides the form POST without relying on
+// browser-specific exemptions for SameSite=None over plain http.
+func oauthProxyNonceCookieSameSite(returnTo string) http.SameSite {
+	if strings.HasPrefix(returnTo, "https://") {
+		return http.SameSiteNoneMode
+	}
+	return http.SameSiteLaxMode
+}
+
+// NewProxyAssertionHandler returns an http endpoint that accepts a signed identity assertion
+// relayed from the centralized OAuth proxy via an auto-submitting form POST (after the proxy
+// completed the actual Google consent flow and code exchange on this tenant's behalf), and then
+// completes login exactly as NewOAuthAuthorizationHandler does for a direct OAuth flow. The
+// assertion is only read from the POST body, never from the URL, so it cannot end up in access
+// logs, browser history, or Referer headers.
 //
 // returnTo is this Tavern's own /oauth/complete URL; assertions are only accepted if the proxy
 // issued them for exactly that audience, and only for the browser that started the login.
 func NewProxyAssertionHandler(keySource *oauthproxy.KeySource, graph *ent.Client, returnTo string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		ctx := req.Context()
+
+		if req.Method != http.MethodPost {
+			logging.AuditFailure(ctx, "auth", "oauth.login_failed", "oauth proxy callback used disallowed method", "reason", "method_not_allowed")
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "assertion must be submitted via POST", http.StatusMethodNotAllowed)
+			return
+		}
+
+		// Cap and parse the body explicitly before anything else touches it: this endpoint is
+		// unauthenticated, and PostFormValue/ParseMultipartForm on an uncapped body would let an
+		// attacker buffer arbitrary bytes in memory (and spill multipart bodies to temp files).
+		// ParseForm only ever reads url-encoded bodies, so multipart requests are never parsed at
+		// all and simply fail as a missing assertion.
+		req.Body = http.MaxBytesReader(w, req.Body, maxAssertionBodyBytes)
+		if err := req.ParseForm(); err != nil {
+			if errors.As(err, new(*http.MaxBytesError)) {
+				logging.AuditFailure(ctx, "auth", "oauth.login_failed", "oauth proxy callback body too large", "reason", "body_too_large")
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			} else {
+				logging.AuditFailure(ctx, "auth", "oauth.login_failed", "oauth proxy callback body failed to parse", "reason", "invalid_form")
+				http.Error(w, "failed to parse request body", http.StatusBadRequest)
+			}
+			return
+		}
 
 		nonceCookie, err := req.Cookie(OAuthProxyNonceCookieName)
 		if err != nil || nonceCookie.Value == "" {
@@ -310,7 +363,9 @@ func NewProxyAssertionHandler(keySource *oauthproxy.KeySource, graph *ent.Client
 			return
 		}
 
-		assertion := req.FormValue("assertion")
+		// PostFormValue reads the assertion from the POST body only: even on a POST request, an
+		// assertion smuggled into the URL query is ignored so it never needs to be accepted.
+		assertion := req.PostFormValue("assertion")
 		if assertion == "" {
 			logging.AuditFailure(ctx, "auth", "oauth.login_failed", "oauth proxy callback missing assertion", "reason", "missing_assertion")
 			http.Error(w, "missing assertion parameter", http.StatusBadRequest)
@@ -348,7 +403,7 @@ func NewProxyAssertionHandler(keySource *oauthproxy.KeySource, graph *ent.Client
 			Path:     "/",
 			Secure:   strings.HasPrefix(returnTo, "https://"),
 			HttpOnly: true,
-			SameSite: http.SameSiteLaxMode,
+			SameSite: oauthProxyNonceCookieSameSite(returnTo), // must match the cookie being cleared
 			MaxAge:   -1,
 			Expires:  time.Unix(0, 0),
 		})

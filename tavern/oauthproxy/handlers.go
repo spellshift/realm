@@ -1,14 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"io"
 	"net/http"
-	"net/url"
 	"time"
 
 	"realm.pub/tavern/internal/logging"
@@ -27,6 +28,25 @@ const maxClientNonceLen = 128
 
 // maxProfileBytes bounds how much of an upstream userinfo response is read.
 const maxProfileBytes = 64 << 10
+
+// formPostTemplate renders the page that hands the signed assertion to a tenant via an
+// auto-submitting form POST (the OAuth/OIDC "form post" response mode). Delivering the
+// assertion in a request body instead of a redirect query parameter keeps it out of browser
+// history, access/load-balancer logs, Referer headers, and metric labels.
+var formPostTemplate = template.Must(template.New("formPost").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Completing sign in&hellip;</title>
+</head>
+<body onload="document.forms[0].submit()">
+<form method="POST" action="{{.Action}}">
+<input type="hidden" name="assertion" value="{{.Assertion}}">
+<noscript><p>JavaScript is disabled. Click below to complete sign in.</p><button type="submit">Continue</button></noscript>
+</form>
+</body>
+</html>
+`))
 
 // newStartHandler begins a login: validates the tenant's requested return_to against the
 // allow-list, then redirects to Google's consent screen using the proxy's single, shared OAuth
@@ -86,8 +106,8 @@ func newStartHandler(cfg *Config, privKey ed25519.PrivateKey) http.Handler {
 
 // newCallbackHandler is the proxy's single, centrally-registered Google OAuth redirect URI. It
 // exchanges the authorization code using the proxy's own credentials, fetches the verified
-// profile, mints a short-lived signed assertion of it, and redirects the browser back to the
-// tenant's return_to with that assertion attached.
+// profile, mints a short-lived signed assertion of it, and delivers it to the tenant's
+// return_to as an auto-submitting form POST so the assertion never appears in a URL.
 func newCallbackHandler(cfg *Config, privKey ed25519.PrivateKey) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -183,20 +203,30 @@ func newCallbackHandler(cfg *Config, privKey ed25519.PrivateKey) http.Handler {
 			return
 		}
 
-		// returnTo has no query or fragment (enforced by IsAllowedReturnTo), but build the URL
-		// structurally rather than by string concatenation anyway.
-		dest, err := url.Parse(returnTo)
-		if err != nil {
-			proxyLog.ErrorContext(ctx, "failed to parse return_to", "error", err)
+		// Hand the assertion to the tenant via an auto-submitting form POST (form post response
+		// mode) rather than a redirect query parameter, so it is never recorded in browser
+		// history, access logs, Referer headers, or metric labels. returnTo is allow-listed and
+		// carries no query or fragment of its own (enforced by IsAllowedReturnTo); the template
+		// additionally contextually escapes both the action URL and the assertion value. Render
+		// into a buffer first so a failure can still produce a proper 500 response.
+		var page bytes.Buffer
+		if err := formPostTemplate.Execute(&page, struct{ Action, Assertion string }{returnTo, assertion}); err != nil {
+			proxyLog.ErrorContext(ctx, "failed to render form post response", "error", err)
 			http.Error(w, "failed to complete oauth flow", http.StatusInternalServerError)
 			return
 		}
-		q := dest.Query()
-		q.Set("assertion", assertion)
-		dest.RawQuery = q.Encode()
-		redirectURL := dest.String()
+
+		// Never let this page be cached or framed: it embeds a live one-use assertion, and
+		// browser/bfcache restoration would re-submit it after the login nonce was consumed.
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(page.Bytes())
 		proxyLog.InfoContext(ctx, "oauth proxy flow completed", "return_to", returnTo)
-		http.Redirect(w, r, redirectURL, http.StatusFound)
 	})
 }
 
