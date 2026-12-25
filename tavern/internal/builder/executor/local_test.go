@@ -344,7 +344,7 @@ func TestLocalExecutor_Build_ContextCancel(t *testing.T) {
 func TestExtractAgentSource_WritesEmbeddedTree(t *testing.T) {
 	dstDir := filepath.Join(t.TempDir(), "realm")
 	require.NoError(t, realm.ExtractAgentSource(dstDir))
-	for _, p := range []string{"implants/Cargo.toml", "implants/imix/Cargo.toml", "tavern/internal/c2/proto/c2.proto"} {
+	for _, p := range []string{"implants/Cargo.toml", "implants/Cargo.lock", "implants/imix/Cargo.toml", "tavern/internal/c2/proto/c2.proto"} {
 		assert.FileExists(t, filepath.Join(dstDir, filepath.FromSlash(p)))
 	}
 }

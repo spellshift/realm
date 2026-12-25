@@ -1,4 +1,5 @@
-FROM mcr.microsoft.com/devcontainers/base:trixie
+# syntax=docker/dockerfile:1
+FROM mcr.microsoft.com/devcontainers/base:trixie AS base
 
 ARG ZIG_VERSION=0.16.0
 
@@ -13,7 +14,7 @@ ENV RUSTUP_HOME=/usr/local/rustup \
     PNPM_VERSION=latest \
     NVM_VERSION=latest
 
-COPY library-scripts/*.sh library-scripts/*.env /tmp/library-scripts/
+COPY .devcontainer/library-scripts/*.sh .devcontainer/library-scripts/*.env /tmp/library-scripts/
 
 # Install Jekyll
 RUN bash /tmp/library-scripts/jekyll-debian.sh
@@ -90,7 +91,8 @@ RUN rm -rf /var/lib/apt/lists/* && rm -rf /tmp/*
 
 
 RUN install -d -o vscode -g vscode -m 755 $RUSTUP_HOME && \
-    install -d -o vscode -g vscode -m 755 $CARGO_HOME
+    install -d -o vscode -g vscode -m 755 $CARGO_HOME && \
+    install -d -o vscode -g vscode -m 755 /opt/realm-cache/target
 
 RUN apt update && apt install -y direnv && \
     echo 'eval "$(direnv hook bash)"' >> /etc/bash.bashrc
@@ -133,4 +135,33 @@ RUN set -eux; \
     rustup component add rustfmt clippy; \
     rustup component add rust-src --toolchain nightly-x86_64-unknown-linux-gnu; \
     cargo install cargo-zigbuild; \
-    cargo +1.89.0 install cargo-xwin --version 0.23.1 --locked
+    cargo +1.89.0 install cargo-xwin --version 0.23.1 --locked; \
+    cargo install cargo-chef --version 0.1.73 --locked
+
+FROM base AS planner
+COPY --chown=vscode:vscode implants /tmp/realm-build/realm/implants
+WORKDIR /tmp/realm-build/realm/implants
+RUN cargo chef prepare --recipe-path /tmp/recipe.json
+
+FROM base
+ARG TARGETARCH
+COPY --from=planner --chown=vscode:vscode /tmp/recipe.json /tmp/realm-build/realm/implants/recipe.json
+RUN set -eux; \
+    cd /tmp/realm-build/realm/implants; \
+    cargo chef cook --no-build --recipe-path recipe.json; \
+    cargo fetch --locked; \
+    if [ "${TARGETARCH:-$(dpkg --print-architecture)}" = "amd64" ]; then \
+        export CARGO_TARGET_DIR=/opt/realm-cache/target; \
+        cargo chef cook --release --locked --bin imix --target x86_64-unknown-linux-musl --recipe-path recipe.json; \
+        cargo chef cook --release --locked --package imix --target x86_64-pc-windows-gnu --recipe-path recipe.json; \
+        WORKSPACE_PKGS="$(cargo metadata --no-deps --format-version=1 --locked | python3 -c "import json,sys; m=json.load(sys.stdin); ids=set(m['workspace_members']); print(' '.join('-p '+p['name'] for p in m['packages'] if p['id'] in ids))")"; \
+        cargo clean --release $WORKSPACE_PKGS; \
+        cargo clean --release --target x86_64-unknown-linux-musl $WORKSPACE_PKGS; \
+        cargo clean --release --target x86_64-pc-windows-gnu $WORKSPACE_PKGS; \
+        find "$CARGO_TARGET_DIR" -type f \( -name 'imix*' -o -name 'libimix*' \) -path '*/release/*' -delete; \
+        chmod -R a+rwX "$CARGO_TARGET_DIR"; \
+    fi; \
+    rm -rf /tmp/realm-build; \
+    chmod -R a+rwX /usr/local/cargo
+LABEL realm.prewarmed-target-dir.amd64="/opt/realm-cache/target" \
+      realm.prewarmed-target-dir.arm64="noop"

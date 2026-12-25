@@ -26,6 +26,8 @@ import (
 
 var dockerLog = logging.For("builder.docker")
 
+const prewarmedTargetDirLabel = "realm.prewarmed-target-dir"
+
 // DockerExecutor runs build tasks inside Docker containers.
 // It pulls the specified image, creates a container using the build script
 // as the entrypoint, and streams stdout/stderr over the provided channels.
@@ -68,6 +70,10 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 		return nil, fmt.Errorf("error reading image pull output: %w", err)
 	}
 	pullReader.Close()
+	imageInfo, inspectErr := d.client.ImageInspect(ctx, spec.BuildImage)
+	if inspectErr != nil {
+		dockerLog.WarnContext(ctx, "failed to inspect build image, using host cache", "image", spec.BuildImage, "error", inspectErr)
+	}
 
 	// Prepare the local tmp dir with /scripts and /tomes.
 	tmpDir, err := prepareMountDir(spec)
@@ -87,7 +93,17 @@ func (d *DockerExecutor) Build(ctx context.Context, spec BuildSpec, outputCh cha
 	}
 
 	uncachedSpec := spec
-	hostConfig, cacheEnv, cachedSpec, cacheErr := prepareBuildCache(spec)
+	var (
+		labels map[string]string
+		arch   string
+	)
+	if inspectErr == nil {
+		arch = imageInfo.Architecture
+		if imageInfo.Config != nil {
+			labels = imageInfo.Config.Labels
+		}
+	}
+	hostConfig, cacheEnv, cachedSpec, cacheErr := prepareBuildCacheForImage(spec, labels, arch)
 	if cacheErr != nil {
 		dockerLog.WarnContext(ctx, "failed to prepare build cache directory, building without cache",
 			"task_id", spec.TaskID, "cache_dir", spec.CacheDir, "error", cacheErr)
@@ -347,7 +363,29 @@ func (d *DockerExecutor) extractArtifact(ctx context.Context, containerID, path 
 	return nil, "", fmt.Errorf("no regular file found at %q", path)
 }
 
-// prepareBuildCache returns the optional mount and Cargo settings.
+// prepareBuildCacheForImage prefers an image-native Cargo target cache.
+// It checks realm.prewarmed-target-dir.<arch> first (allowing multi-arch images
+// to mark architectures without a pre-compiled cache as "noop"), then falls back
+// to realm.prewarmed-target-dir for single-arch custom images.
+func prepareBuildCacheForImage(spec BuildSpec, labels map[string]string, arch string) (*container.HostConfig, []string, BuildSpec, error) {
+	dir := ""
+	if arch != "" {
+		if val, ok := labels[prewarmedTargetDirLabel+"."+arch]; ok {
+			dir = val
+		} else {
+			dir = labels[prewarmedTargetDirLabel]
+		}
+	} else {
+		dir = labels[prewarmedTargetDirLabel]
+	}
+	dir = strings.TrimSpace(dir)
+	if dir != "" && path.IsAbs(dir) {
+		return nil, []string{"CARGO_TARGET_DIR=" + dir}, cachedArtifactSpec(spec, dir), nil
+	}
+	return prepareBuildCache(spec)
+}
+
+// prepareBuildCache returns the optional host mount and Cargo settings.
 func prepareBuildCache(spec BuildSpec) (*container.HostConfig, []string, BuildSpec, error) {
 	if spec.CacheDir == "" {
 		return nil, nil, spec, nil

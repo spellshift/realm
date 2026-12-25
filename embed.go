@@ -13,8 +13,8 @@ import (
 // `all:<dir>` because //go:embed has no exclusion syntax: a Cargo target/
 // dir from a local `cargo build` (gigabytes) would otherwise be embedded,
 // exceeding Go's ~2GB per-section limit and failing the link.
-// implants/Cargo.lock is omitted too: it is gitignored local state, absent
-// on fresh checkouts, and an unmatched pattern is a compile error.
+// implants/Cargo.lock is committed and embedded so builds use the same
+// dependency versions and can reuse precompiled dependencies.
 // bin/create_file_dll and bin/embedded_files_test are omitted entirely: they
 // are only referenced under #[cfg(debug_assertions)] / #[cfg(test)] (see
 // eldritch-libwindows/build.rs and golem/src/main.rs) while the builder only
@@ -22,7 +22,7 @@ import (
 //
 //go:embed all:implants/imix all:implants/golem all:implants/lib
 //go:embed all:implants/.cargo all:implants/.config
-//go:embed implants/Cargo.toml implants/rust-toolchain implants/rustfmt.toml all:implants/.gitignore
+//go:embed implants/Cargo.toml implants/Cargo.lock implants/rust-toolchain implants/rustfmt.toml all:implants/.gitignore
 //go:embed all:bin/reflective_loader/src all:bin/reflective_loader/.cargo
 //go:embed bin/reflective_loader/Cargo.toml bin/reflective_loader/rust-toolchain
 //go:embed tavern/internal/c2/proto/*.proto
