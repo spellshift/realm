@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use std::env;
 use std::path::PathBuf;
+use std::process::Command;
 use which::which;
 
 // ---- YAML config types (for IMIX_CONFIG parsing) ----
@@ -183,31 +184,37 @@ fn get_pub_key(yaml_config: Option<YamlConfigResult>) {
 
     let status_url = format!("{}/status", base_uri);
 
-    let client = match reqwest::blocking::Client::builder().http1_only().build() {
-        Ok(c) => c,
+    let output = match Command::new("curl")
+        .args(["-fsS", "--http1.1", "--max-time", "5", &status_url])
+        .output()
+    {
+        Ok(output) => output,
         Err(e) => {
-            println!("cargo:warning=Failed to build HTTP client: {}", e);
-            return;
-        }
-    };
-    let response = match client.get(&status_url).send() {
-        Ok(resp) => resp,
-        Err(e) => {
-            println!("cargo:warning=Failed to connect to {}: {}", status_url, e);
+            println!("cargo:warning=Failed to run curl for {}: {}", status_url, e);
             return;
         }
     };
 
-    if !response.status().is_success() {
+    if !output.status.success() {
         println!(
-            "cargo:warning=Failed to fetch status from {}: HTTP {}",
-            status_url,
-            response.status()
+            "cargo:warning=Failed to fetch status from {}: curl exited with {}",
+            status_url, output.status
         );
         return;
     }
 
-    let json = match response.json::<serde_json::Value>() {
+    let body = match String::from_utf8(output.stdout) {
+        Ok(body) => body,
+        Err(e) => {
+            println!(
+                "cargo:warning=Invalid UTF-8 response from {}: {}",
+                status_url, e
+            );
+            return;
+        }
+    };
+
+    let json = match serde_json::from_str::<serde_json::Value>(&body) {
         Ok(json) => json,
         Err(e) => {
             println!(

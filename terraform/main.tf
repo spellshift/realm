@@ -142,8 +142,14 @@ variable "builder_boot_disk_image" {
 
 variable "builder_boot_disk_size" {
   type        = number
-  description = "Boot disk size in GB for the builder compute instance. Only needs room for the COS OS and pulled Docker build images now that the Cargo build cache lives on builder_cache_disk_size's separate disk."
-  default     = 16
+  description = "Boot disk size in GB for the builder compute instance, with room for COS, pulled Docker build images (including pre-warmed Rust caches), and container overlayFS layers."
+  default     = 32
+}
+
+variable "builder_prepull_image" {
+  type        = string
+  description = "Docker image to pull on builder boot. Matches builder.DefaultBuildImage; set to \"\" to skip pre-pulling."
+  default     = "spellshift/devcontainer:main"
 }
 
 variable "builder_cache_disk_size" {
@@ -1286,6 +1292,10 @@ locals {
       mount "$DEVICE" "$MOUNT_POINT"
     fi
     chmod 0777 "$MOUNT_POINT"
+    PREPULL_IMAGE="$(printf '%s' '${base64encode(var.builder_prepull_image)}' | base64 -d)"
+    if [ -n "$PREPULL_IMAGE" ]; then
+      docker pull "$PREPULL_IMAGE" || true
+    fi
   EOT
 
   # Builder config rendered to YAML and written onto the VM host via cloud-config.

@@ -86,7 +86,11 @@ jobs:
       matrix:
         os:
           - ubuntu-latest
-          - macOS-latest
+          # Pinned instead of macos-latest: during GitHub's macOS runner capacity
+          # shortages, queued macos-latest (arm64) jobs are auto-cancelled after
+          # ~15 minutes without ever acquiring a runner. Fixed labels provision
+          # more reliably. Revisit when capacity stabilizes.
+          - macos-15
           - windows-latest
     steps:
     - uses: actions/checkout@v5

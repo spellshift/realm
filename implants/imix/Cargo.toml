@@ -70,7 +70,6 @@ windows-service = { workspace = true }
 static_vcruntime = { workspace = true }
 which = { workspace = true }
 home = "=0.5.11"
-reqwest = { workspace = true, features = ["blocking", "json", "rustls-tls"] }
 serde_json = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_yaml = { workspace = true }
