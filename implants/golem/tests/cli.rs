@@ -1,10 +1,41 @@
 use assert_cmd::cargo_bin; // Find our binary
 use assert_cmd::prelude::*; // Add methods on commands
 use predicates::prelude::*; // Used for writing assertions
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::process::Command; // Run programs
 use std::str;
+use std::thread;
 
 const GOLEM_CLI_TEST_DIR: &str = "../../bin/golem_cli_test";
+
+// Serves `body` over plain HTTP on an ephemeral loopback port and returns the URL.
+// The thread runs until the test process exits; every connection gets one response.
+fn spawn_local_http_server(body: &'static str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("failed to bind loopback");
+    let addr = listener.local_addr().expect("failed to get local addr");
+
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = match stream {
+                Ok(stream) => stream,
+                Err(_) => continue,
+            };
+            // Drain the request head so the client can read our response.
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(response.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+
+    format!("http://{addr}/readme.md")
+}
 // Test running `./golem ./nonexistentdir/run.tome`
 #[test]
 fn test_golem_main_file_not_found() -> anyhow::Result<()> {
@@ -45,11 +76,16 @@ fn test_golem_main_basic_non_interactive() -> anyhow::Result<()> {
 }
 
 // Test running `./golem ../../bin/golem_cli_test/download_test/main.eldritch`
+// Serves the readme from a local HTTP server via GOLEM_TEST_HTTP_URL so the
+// test does not depend on internet access to raw.githubusercontent.com.
 #[test]
 fn test_golem_main_basic_async() -> anyhow::Result<()> {
+    let url = spawn_local_http_server("# Realm\nmock readme served by the golem test\n");
+
     let mut cmd = Command::new(cargo_bin!("golem"));
 
     cmd.arg(format!("{GOLEM_CLI_TEST_DIR}/download_test/main.eldritch"));
+    cmd.env("GOLEM_TEST_HTTP_URL", &url);
     cmd.assert()
         .success()
         .stdout(predicate::str::contains(r#"OKAY!"#));

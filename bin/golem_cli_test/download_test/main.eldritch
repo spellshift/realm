@@ -1,5 +1,11 @@
 def download_stuff_test():
-    content = http.get("https://raw.githubusercontent.com/spellshift/realm/refs/heads/main/README.md")
+    uri = "https://raw.githubusercontent.com/spellshift/realm/refs/heads/main/README.md"
+    # Allow tests to redirect this at a local mock server instead of the network
+    env = process.env()
+    if "GOLEM_TEST_HTTP_URL" in env:
+        uri = env["GOLEM_TEST_HTTP_URL"]
+
+    content = http.get(uri)
     # Allow this to work in both v1 and v2
     if type(content) != "string":
         content = str(content["body"])
