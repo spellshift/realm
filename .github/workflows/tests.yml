@@ -195,6 +195,50 @@ jobs:
         path: implants/junit-implants-${{ matrix.os }}*.xml
         if-no-files-found: ignore
 
+  imix-pedantic-build:
+    name: Imix warnings as errors (${{ matrix.target }}, ${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - x86_64-pc-windows-gnu
+        profile:
+          - dev
+          - release
+    env:
+      IMIX_SERVER_PUBKEY: "pR56vDJZb9b3BL3ZvCXIvgK0r2vCk7FiZ1RjeEhJVyU="
+      XWIN_SDK_VERSION: "10.0.22621"
+      REFLECTIVE_LOADER_TOOLCHAIN: "nightly-2025-11-27"
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install system dependencies
+      run: sudo apt-get update && sudo apt-get install -y libgbm-dev libx11-dev libssl-dev protobuf-compiler pkg-config libclang-dev libxcb1-dev libxrandr-dev libdbus-1-dev libpipewire-0.3-dev libwayland-dev libegl-dev
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: '1.91.1'
+        profile: minimal
+        targets: ${{ matrix.target }}
+    - name: Install Windows cross-compilation dependencies
+      if: matrix.target == 'x86_64-pc-windows-gnu'
+      run: |
+        sudo apt-get install -y clang lld gcc-mingw-w64-x86-64
+        rustup toolchain install nightly-2025-11-27 --profile minimal --component rust-src
+        cargo install cargo-xwin --version 0.21.4 --locked
+    - name: rust-cache
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: "./implants/ -> ../target"
+        key: imix-${{ matrix.target }}-${{ matrix.profile }}
+    - name: Build Imix with warnings denied
+      working-directory: implants
+      env:
+        RUSTFLAGS: "-D warnings"
+      run: cargo build -p imix --profile ${{ matrix.profile }} --target ${{ matrix.target }}
+
   ui-tests:
     runs-on: ${{ matrix.os }}
     strategy:
