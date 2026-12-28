@@ -20,8 +20,6 @@ use std::fs;
 use std::path::Path;
 #[cfg(feature = "stdlib")]
 use std::sync::Arc;
-#[cfg(feature = "stdlib")]
-use std::time::UNIX_EPOCH;
 
 #[cfg(feature = "stdlib")]
 pub fn list(path: Option<String>) -> Result<Vec<BTreeMap<String, Value>>, String> {
@@ -119,6 +117,7 @@ fn get_times_dict(metadata: std::fs::Metadata) -> Value {
 
 #[cfg(feature = "stdlib")]
 pub(crate) fn create_dict_from_file(path: &Path) -> AnyhowResult<BTreeMap<String, Value>> {
+    #[cfg(unix)]
     use alloc::format;
 
     let metadata = fs::metadata(path)?;

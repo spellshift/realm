@@ -1,3 +1,4 @@
+#[cfg(target_os = "windows")]
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -10,6 +11,7 @@ fn make_list(items: Vec<Value>) -> Value {
     Value::List(Arc::new(RwLock::new(items)))
 }
 
+#[cfg(target_os = "windows")]
 fn make_dict(map: BTreeMap<String, Value>) -> Value {
     Value::Dictionary(Arc::new(RwLock::new(
         map.into_iter()

@@ -82,12 +82,12 @@ fn dispatch_output(
                 )),
             };
 
-            if let Err(e) = agent.report_output(req) {
+            if let Err(_e) = agent.report_output(req) {
                 #[cfg(feature = "print_debug")]
                 log::error!(
                     "Failed to report shell task output {}: {}",
                     stc.shell_task_id,
-                    e
+                    _e
                 );
             }
         }
@@ -115,9 +115,9 @@ fn dispatch_output(
             };
             let tx = tx.clone();
             tokio::spawn(async move {
-                if let Err(e) = tx.send(mote).await {
+                if let Err(_e) = tx.send(mote).await {
                     #[cfg(feature = "print_debug")]
-                    log::error!("Failed to send shell output to portal: {}", e);
+                    log::error!("Failed to send shell output to portal: {}", _e);
                 }
             });
         }

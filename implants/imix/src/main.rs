@@ -45,6 +45,8 @@ async fn main() -> Result<()> {
     // Install the default Rustls crypto provider (ring) at process startup.
     // This is required when using proxy connectors (hyper_http_proxy) with Rustls 0.23,
     // which checks for a process-level CryptoProvider rather than an inline one.
+    // Ring remains the configured provider for the supported Imix targets.
+    #[allow(deprecated)]
     rustls::crypto::ring::default_provider()
         .install_default()
         .ok();

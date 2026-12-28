@@ -36,6 +36,8 @@ fn build_bin_create_file_dll() {
     let res = Command::new("cargo")
         .args(["build", "--lib", &format!("--target={target_triple}")])
         .current_dir(test_dll_path)
+        // A parent CARGO_TARGET_DIR would make this nested build wait on its own lock.
+        .env_remove("CARGO_TARGET_DIR")
         .stderr(Stdio::piped())
         .spawn()
         .unwrap()

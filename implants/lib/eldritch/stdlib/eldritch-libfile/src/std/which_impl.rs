@@ -1,5 +1,4 @@
 use alloc::string::{String, ToString};
-use anyhow::{Context, Result};
 
 pub fn which(bin: String) -> Result<String, String> {
     if let Ok(res) = which::which(bin) {

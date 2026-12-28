@@ -1,3 +1,4 @@
+#[cfg(target_os = "windows")]
 use alloc::format;
 use alloc::string::String;
 

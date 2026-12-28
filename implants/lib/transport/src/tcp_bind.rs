@@ -109,10 +109,10 @@ impl Transport for TcpBindTransport {
         let endpoint = tonic::transport::Endpoint::try_from("http://[::]:50051")?;
         let stream_for_connector = stream.clone();
         let channel = endpoint.connect_with_connector_lazy(tower::service_fn(
-            move |uri: tonic::transport::Uri| {
+            move |_uri: tonic::transport::Uri| {
                 let stream_clone = stream_for_connector.clone();
                 #[cfg(feature = "print_debug")]
-                log::debug!("[tcp-bind] connector called for uri: {}", uri);
+                log::debug!("[tcp-bind] connector called for uri: {}", _uri);
                 async move {
                     use tokio_stream::StreamExt;
                     #[cfg(feature = "print_debug")]

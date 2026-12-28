@@ -171,14 +171,15 @@ impl Transport for GRPC {
         http.enforce_http(false);
         http.set_nodelay(true);
 
-        let tls_config = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .expect("failed to set default protocol versions")
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AcceptAllCertVerifier))
-        .with_no_client_auth();
+        // Ring remains the configured provider for the supported Imix targets.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let tls_config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .expect("failed to set default protocol versions")
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AcceptAllCertVerifier))
+            .with_no_client_auth();
 
         let connector = hyper_rustls::HttpsConnectorBuilder::new()
             .with_tls_config(tls_config)

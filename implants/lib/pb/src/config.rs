@@ -298,9 +298,9 @@ impl Config {
                     host.subnet = subnet;
                 }
             }
-            Err(e) => {
+            Err(_e) => {
                 #[cfg(feature = "print_debug")]
-                log::error!("Failed to refresh primary IP and subnet: {}", e);
+                log::error!("Failed to refresh primary IP and subnet: {}", _e);
             }
         }
     }

@@ -123,6 +123,7 @@ fn execute_task(
     let printer = Arc::new(StreamPrinter::new(tx, error_tx));
     let mut interp = setup_interpreter(context.clone(), &tome, agent.clone(), printer.clone());
 
+    #[cfg(feature = "print_debug")]
     let task_id = match &context {
         Context::Task(tc) => tc.task_id,
         _ => 0,
@@ -359,9 +360,9 @@ fn report_result(context: Context, result: Result<Value, String>, agent: &Arc<dy
     };
 
     match result {
-        Ok(v) => {
+        Ok(_v) => {
             #[cfg(feature = "print_debug")]
-            log::info!("task={task_id} Success: {v}");
+            log::info!("task={task_id} Success: {_v}");
 
             let _ = agent.report_output(ReportOutputRequest {
                 message: Some(report_output_request::Message::TaskOutput(
