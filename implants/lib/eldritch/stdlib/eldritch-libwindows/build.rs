@@ -94,6 +94,10 @@ fn build_bin_reflective_loader() {
     assert!(loader_root_path.is_dir());
 
     println!("Starting cargo xwin build for reflective_loader");
+    println!("cargo:rerun-if-env-changed=REFLECTIVE_LOADER_TOOLCHAIN");
+    let toolchain =
+        std::env::var("REFLECTIVE_LOADER_TOOLCHAIN").unwrap_or_else(|_| "nightly".to_string());
+    let toolchain_arg = format!("+{toolchain}");
 
     // Command:
     // cargo xwin build --release \
@@ -103,7 +107,7 @@ fn build_bin_reflective_loader() {
 
     let res_build = Command::new("cargo")
         .args([
-            "+nightly", // -Z flags require nightly
+            &toolchain_arg, // -Z flags require nightly
             "xwin",
             "build",
             "--release",
