@@ -34,10 +34,7 @@ struct YamlConfigResult {
 fn parse_yaml_config() -> Result<Option<YamlConfigResult>, Box<dyn std::error::Error>> {
     let config_yaml = match std::env::var("IMIX_CONFIG") {
         Ok(yaml_content) => yaml_content,
-        Err(_) => {
-            println!("cargo:warning=IMIX_CONFIG not set, skipping YAML config parsing");
-            return Ok(None);
-        }
+        Err(_) => return Ok(None),
     };
 
     let has_callback_uri = std::env::var("IMIX_CALLBACK_URI").is_ok();
@@ -138,13 +135,7 @@ fn parse_yaml_config() -> Result<Option<YamlConfigResult>, Box<dyn std::error::E
 
     if let Some(ref pubkey) = config.server_pubkey {
         println!("cargo:rustc-env=IMIX_SERVER_PUBKEY={}", pubkey);
-        println!("cargo:warning=Using server_pubkey from YAML config");
     }
-
-    println!(
-        "cargo:warning=Successfully parsed YAML config with {} transport(s)",
-        config.transports.len()
-    );
 
     let upstream_uri = config.transports.first().map(|t| t.uri.clone());
 
@@ -157,13 +148,11 @@ fn parse_yaml_config() -> Result<Option<YamlConfigResult>, Box<dyn std::error::E
 fn get_pub_key(yaml_config: Option<YamlConfigResult>) {
     if let Some(ref config) = yaml_config {
         if config.server_pubkey.is_some() {
-            println!("cargo:warning=Server pubkey provided via YAML config, skipping fetch");
             return;
         }
     }
 
     if std::env::var("IMIX_SERVER_PUBKEY").is_ok() {
-        println!("cargo:warning=IMIX_SERVER_PUBKEY already set, skipping fetch");
         return;
     }
 

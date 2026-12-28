@@ -73,7 +73,7 @@ fn read_named_pipe_windows(name: &str, max_bytes: Option<i64>) -> Result<String,
 
         if peek_ok == 0 {
             // Pipe broken or closed
-            let err = ::std::io::Error::last_os_error();
+            break;
         }
 
         if avail > 0 {

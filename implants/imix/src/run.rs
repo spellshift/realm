@@ -26,18 +26,18 @@ fn init_crypto() {
                 #[cfg(feature = "print_debug")]
                 log::info!("Server public key configured");
             }
-            Ok(bytes) => {
+            Ok(_bytes) => {
                 #[cfg(feature = "print_debug")]
                 log::error!(
                     "IMIX_SERVER_PUBKEY decoded to {} bytes, expected 32 — using fallback",
-                    bytes.len()
+                    _bytes.len()
                 );
             }
-            Err(e) => {
+            Err(_e) => {
                 #[cfg(feature = "print_debug")]
                 log::error!(
                     "Failed to base64-decode IMIX_SERVER_PUBKEY: {} — using fallback",
-                    e
+                    _e
                 );
             }
         }
@@ -101,10 +101,10 @@ pub async fn run_agent() -> Result<()> {
             last_interval = new_interval;
         }
 
-        if let Err(e) = sleep_until_next_cycle(&agent, start).await {
+        if let Err(_e) = sleep_until_next_cycle(&agent, start).await {
             #[cfg(feature = "print_debug")]
             log::error!(
-                "Failed to sleep, falling back to last interval {last_interval} sec: {e:#}"
+                "Failed to sleep, falling back to last interval {last_interval} sec: {_e:#}"
             );
 
             // Prevent tight loop on config read failure

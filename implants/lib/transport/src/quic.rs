@@ -138,16 +138,18 @@ impl QuicTransport {
         } else {
             let mut ep = quinn::Endpoint::client("0.0.0.0:0".parse().unwrap())?;
 
-            let mut tls_config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
-                rustls::crypto::ring::default_provider(),
-            ))
-            .with_safe_default_protocol_versions()
-            .expect("failed to set default protocol versions")
-            .dangerous()
-            .with_custom_certificate_verifier(std::sync::Arc::new(
-                crate::tls_utils::AcceptAllCertVerifier,
-            ))
-            .with_no_client_auth();
+            // Ring remains the configured provider for the supported Imix targets.
+            #[allow(deprecated)]
+            let provider = rustls::crypto::ring::default_provider();
+            let mut tls_config =
+                rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(provider))
+                    .with_safe_default_protocol_versions()
+                    .expect("failed to set default protocol versions")
+                    .dangerous()
+                    .with_custom_certificate_verifier(std::sync::Arc::new(
+                        crate::tls_utils::AcceptAllCertVerifier,
+                    ))
+                    .with_no_client_auth();
 
             tls_config.alpn_protocols = vec![b"realm-quic".to_vec()];
 

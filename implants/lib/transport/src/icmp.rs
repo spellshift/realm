@@ -305,6 +305,7 @@ mod platform {
 
 // ── ICMP packet construction ─────────────────────────────────────────────────
 
+#[cfg(any(not(target_os = "windows"), test))]
 fn build_icmp_echo_request(id: u16, seq: u16, payload: &[u8]) -> Vec<u8> {
     let mut pkt = vec![
         8u8,
@@ -323,6 +324,7 @@ fn build_icmp_echo_request(id: u16, seq: u16, payload: &[u8]) -> Vec<u8> {
     pkt
 }
 
+#[cfg(any(not(target_os = "windows"), test))]
 fn icmp_checksum(data: &[u8]) -> u16 {
     let mut sum: u32 = 0;
     let mut i = 0;

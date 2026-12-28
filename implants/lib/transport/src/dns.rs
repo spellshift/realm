@@ -792,13 +792,13 @@ impl DNS {
                                 }
                             }
                         }
-                        Err(e) => {
+                        Err(_e) => {
                             #[cfg(feature = "print_debug")]
                             log::debug!(
                                 "DNS: Retry failed for chunk {} in conv_id={}: {}",
                                 nack_seq,
                                 conv_id,
-                                e
+                                _e
                             );
                             // Retry failed - add back to NACK set
                             nack_set.insert(nack_seq);

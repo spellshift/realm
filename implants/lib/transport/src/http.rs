@@ -210,9 +210,9 @@ impl HTTP {
             for msg in messages {
                 let request_bytes = match marshal_with_codec::<Req, Resp>(msg) {
                     Ok(bytes) => bytes,
-                    Err(err) => {
+                    Err(_err) => {
                         #[cfg(feature = "print_debug")]
-                        log::error!("Failed to marshal streaming message: {}", err);
+                        log::error!("Failed to marshal streaming message: {}", _err);
                         continue;
                     }
                 };
@@ -236,9 +236,9 @@ impl HTTP {
             .await
             {
                 Ok(Ok(resp)) => resp,
-                Ok(Err(err)) => {
+                Ok(Err(_err)) => {
                     #[cfg(feature = "print_debug")]
-                    log::error!("Failed to send short poll HTTP request: {}", err);
+                    log::error!("Failed to send short poll HTTP request: {}", _err);
                     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                     continue;
                 }
@@ -263,11 +263,15 @@ impl HTTP {
                     }
                     let mut buffer = BytesMut::from(bytes.as_ref());
                     let mut send_err = None;
+                    #[cfg(feature = "print_debug")]
                     let mut frame_count = 0;
                     while let Some((_header, encrypted_message)) =
                         grpc_frame::FrameHeader::extract_frame(&mut buffer)
                     {
-                        frame_count += 1;
+                        #[cfg(feature = "print_debug")]
+                        {
+                            frame_count += 1;
+                        }
                         data_received = true;
                         #[cfg(feature = "print_debug")]
                         log::debug!(
@@ -303,9 +307,9 @@ impl HTTP {
                 Err(err) => Err(err),
             };
 
-            if let Err(err) = result {
+            if let Err(_err) = result {
                 #[cfg(feature = "print_debug")]
-                log::error!("Failed to process response frames: {}", err);
+                log::error!("Failed to process response frames: {}", _err);
                 break;
             }
 
