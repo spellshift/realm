@@ -130,3 +130,34 @@ func TestStream_Close(t *testing.T) {
 	_, ok := <-stream.Messages()
 	assert.False(t, ok, "channel should be closed")
 }
+
+// TestMuxStopsOnPermanentError ensures a permanently failed subscription causes
+// Start to return the error promptly instead of spinning in a tight retry loop.
+func TestMuxStopsOnPermanentError(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	topicName := newTopicName("mux-permanent-err")
+	topic, err := pubsub.OpenTopic(ctx, topicName)
+	require.NoError(t, err)
+	defer topic.Shutdown(context.Background())
+
+	sub, err := pubsub.OpenSubscription(ctx, topicName)
+	require.NoError(t, err)
+
+	mux := NewMux(topic, sub)
+	done := make(chan error, 1)
+	go func() { done <- mux.Start(ctx) }()
+
+	// Shutting down the subscription makes Receive return a permanent error.
+	require.NoError(t, sub.Shutdown(ctx))
+
+	select {
+	case err := <-done:
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, context.DeadlineExceeded)
+	case <-time.After(2 * time.Second):
+		t.Fatal("mux.Start did not exit after permanent subscription error")
+	}
+}
